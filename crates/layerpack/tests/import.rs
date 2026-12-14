@@ -215,6 +215,80 @@ fn export_strips_metadata_and_writes_layers_json() {
     assert_eq!(back, report.pack);
 }
 
+/// Writes a PNG with any colour type from raw samples.
+fn png_raw(dir: &Path, name: &str, w: u32, h: u32, color: png::ColorType, data: &[u8]) {
+    let file = File::create(dir.join(name)).unwrap();
+    let mut enc = png::Encoder::new(BufWriter::new(file), w, h);
+    enc.set_color(color);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().unwrap().write_image_data(data).unwrap();
+}
+
+#[test]
+fn export_normalizes_to_rgba_and_gray_weights() {
+    let src = tempfile::tempdir().unwrap();
+    let d = src.path();
+    // RGB background, gray+alpha layer, RGBA weight map.
+    png_raw(
+        d,
+        "00-background.png",
+        W,
+        H,
+        png::ColorType::Rgb,
+        &vec![200; (W * H * 3) as usize],
+    );
+    let ga: Vec<u8> = (0..W * H)
+        .flat_map(|i| [128, if i % 2 == 0 { 0 } else { 255 }])
+        .collect();
+    png_raw(
+        d,
+        "30-subject.png",
+        W,
+        H,
+        png::ColorType::GrayscaleAlpha,
+        &ga,
+    );
+    png(d, "30-subject.weight.png", W, H, opaque);
+
+    let report = inspect_dir(d, &rules()).unwrap();
+    assert!(report.is_valid(), "{:?}", report.problems);
+    let out = tempfile::tempdir().unwrap();
+    export_pack(&report, d, out.path()).unwrap();
+
+    let info = |f: &str| {
+        let r = png::Decoder::new(File::open(out.path().join(f)).unwrap())
+            .read_info()
+            .unwrap();
+        let i = r.info();
+        (i.color_type, i.bit_depth, i.srgb.is_some())
+    };
+    assert_eq!(
+        info("00-background.png"),
+        (png::ColorType::Rgba, png::BitDepth::Eight, true)
+    );
+    assert_eq!(
+        info("30-subject.png"),
+        (png::ColorType::Rgba, png::BitDepth::Eight, true)
+    );
+    assert_eq!(info("30-subject.weight.png").0, png::ColorType::Grayscale);
+}
+
+#[test]
+fn refuses_huge_dimensions_before_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    // Header claims 100000x100000 but holds no pixel data.
+    let file = File::create(dir.path().join("00-background.png")).unwrap();
+    let mut enc = png::Encoder::new(BufWriter::new(file), 100_000, 100_000);
+    enc.set_color(png::ColorType::Rgba);
+    drop(enc.write_header().unwrap());
+    let report = inspect_dir(dir.path(), &rules()).unwrap();
+    assert!(report.problems.contains(&Problem::TooManyPixels {
+        file: "00-background.png".into(),
+        width: 100_000,
+        height: 100_000,
+    }));
+}
+
 #[test]
 fn export_refuses_invalid_pack() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,6 @@
 //! Import checks, docs/contracts/layer-pack.md §1 and §4.
 
-use crate::image::decode;
+use crate::image::{decode, read_header, Format};
 use crate::naming::{classify, FileKind};
 use crate::{Canvas, Layer, LayerPack, LayerPackError, Role, Variants, PACK_VERSION};
 use serde::Serialize;
@@ -20,6 +20,8 @@ pub struct Rules {
     pub background_tolerance: f64,
     /// Share of fully transparent pixels a non-background layer must have.
     pub min_transparent_ratio: f64,
+    /// Largest canvas accepted, in pixels; bigger images are not decoded.
+    pub max_pixels: u64,
 }
 
 impl Default for Rules {
@@ -33,6 +35,7 @@ impl Default for Rules {
             max_total_bytes: 128 * 1024 * 1024,
             background_tolerance: 0.001,
             min_transparent_ratio: 0.05,
+            max_pixels: crate::image::MAX_PIXELS,
         }
     }
 }
@@ -47,6 +50,14 @@ pub enum Problem {
     NotPng {
         file: String,
         reason: String,
+    },
+    TooManyPixels {
+        file: String,
+        width: u32,
+        height: u32,
+    },
+    NotSrgb {
+        file: String,
     },
     FileTooLarge {
         file: String,
@@ -142,7 +153,33 @@ pub fn inspect_dir(dir: &Path, rules: &Rules) -> Result<ImportReport, LayerPackE
             problems.push(Problem::FileTooLarge { file: name, bytes });
             continue;
         }
-        let img = match decode(&dir.join(&name)) {
+        let path = dir.join(&name);
+        let header = match read_header(&path) {
+            Ok(h) => h,
+            Err(e) => {
+                problems.push(Problem::NotPng {
+                    file: name,
+                    reason: e.to_string(),
+                });
+                continue;
+            }
+        };
+        if u64::from(header.width) * u64::from(header.height) > rules.max_pixels {
+            problems.push(Problem::TooManyPixels {
+                file: name,
+                width: header.width,
+                height: header.height,
+            });
+            continue;
+        }
+        if header.non_srgb_profile {
+            problems.push(Problem::NotSrgb { file: name.clone() });
+        }
+        let format = match kind {
+            FileKind::Weight { .. } => Format::Gray,
+            _ => Format::Rgba,
+        };
+        let img = match decode(&path, format) {
             Ok(img) => img,
             Err(e) => {
                 problems.push(Problem::NotPng {
