@@ -21,7 +21,7 @@
 | --- | --- | --- | --- | --- | --- |
 | W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停 | claude | S03 | 待辦 | — |
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 待辦 | — |
-| W03 | 首批轉接器：Twelve Data、Finnhub、Binance、Coinbase、CoinGecko + 台日韓區域型各一家 | claude | W02、區域資料源決策 | 待辦 | — |
+| W03 | 首批轉接器：Twelve Data、Finnhub、Binance、Coinbase、CoinGecko + 台灣富果、韓國 KIS；日本方案待 human 決定（見設計文件「台日韓區域資料源查證」） | claude | W02、區域資料源決策 | 待辦 | — |
 | W04 | 交易所行事曆：時段、假日、時區 | claude | S03 | 待辦 | — |
 | W05 | 訊號引擎 | claude | W02 | 待辦 | — |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
