@@ -7,6 +7,7 @@
 pub trait ProviderAdapter: Send + Sync {
     fn id(&self) -> &'static str;                  // "finnhub"、"binance"、"shioaji"…
     fn markets(&self) -> &[Market];                 // 涵蓋的市場
+    fn exchanges(&self) -> &[&'static str];       // 負責的標的前綴，例如 ["BINANCE"]；資料中樞依此分派標的
     fn needs_key(&self) -> bool;
     fn license(&self) -> LicenseInfo;              // 授權等級與使用者須知，見 docs/data-sources.md
     fn rate_limit(&self) -> RateLimit;              // 每分鐘、每日上限

@@ -1,0 +1,13 @@
+//! Provider adapters (W03). One module per data source; each implements
+//! `tickerscape_provider::ProviderAdapter`. Licensing values must match
+//! docs/data-sources.md.
+
+pub mod binance;
+
+use std::sync::Arc;
+use tickerscape_provider::ProviderAdapter;
+
+/// Every adapter, in priority order (primary sources first).
+pub fn all() -> Vec<Arc<dyn ProviderAdapter>> {
+    vec![Arc::new(binance::Binance::new())]
+}

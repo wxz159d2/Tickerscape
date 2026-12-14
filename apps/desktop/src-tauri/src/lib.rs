@@ -3,7 +3,9 @@
 mod commands;
 mod wallpaper;
 
-use tauri::RunEvent;
+use commands::Core;
+use tauri::{Manager, RunEvent};
+use tickerscape_hub::DataHub;
 
 /// Builds and runs the Tauri application.
 pub fn run() {
@@ -13,8 +15,19 @@ pub fn run() {
             commands::list_providers,
             commands::inspect_layer_pack,
             commands::get_power_state,
+            commands::test_provider,
+            commands::search_assets,
+            commands::set_watchlist,
         ])
         .setup(|app| {
+            let mut hub = DataHub::new();
+            for adapter in tickerscape_providers::all() {
+                hub.register(adapter);
+            }
+            commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
+            app.manage(Core {
+                hub: tokio::sync::Mutex::new(hub),
+            });
             wallpaper::setup(app.handle());
             Ok(())
         })

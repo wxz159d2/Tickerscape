@@ -12,7 +12,7 @@
 | `test_provider` | `provider: string` | `ProviderTestResult` | 連線成功與否、即時或延遲、可用標的數、剩餘額度 |
 | `remove_api_key` | `provider: string` | `void` | |
 | `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱 |
-| `set_watchlist` | `assets: string[]` | `void` | 標的以 `交易所:代號` 表示，例如 `TWSE:2330` |
+| `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目：`{ asset?, provider?, reason }`，`reason` 為 `no_provider`（沒有資料源負責該交易所）、代號格式錯誤訊息，或資料源拒絕的原因 |
 | `list_themes` / `apply_theme` | `themeId`、`monitorId` | | |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
@@ -25,7 +25,7 @@
 | 事件 | 內容 | 說明 |
 | --- | --- | --- |
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
-| `data://quote` | `{ asset, price, changePct, ts, delayed }` | 只送給設定介面與解碼小卡，**絕不**送進主題 |
+| `data://quote` | `{ asset, price, changePct, volume, ts, delayed }`（`price` 為字串以保留精度） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
 | `app://freeze` | `{ on }` | 老闆鍵狀態 |
 | `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| null` | 暫停原因改變時送出；`null` 代表恢復。主題執行環境（W07）收到後降頻或停止 |
 
