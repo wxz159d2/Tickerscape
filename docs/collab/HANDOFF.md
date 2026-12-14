@@ -15,6 +15,16 @@
 
 ## 紀錄
 
+### 2026-12-15 01:16 · antigravity · W08：首發三款主題（韭菜生長圖、城市夜景、水族箱）
+- 做了什麼：
+  - 新增三款首發主題套件：`themes/leek-field`（韭菜生長圖／Meadow Harvest，含 `sickle_cut` 事件）、`themes/city-night`（城市夜景，含 `fireworks` 事件）、`themes/aquarium`（水族箱，含 `feeding_frenzy` 事件）。每款皆附 `manifest.json`、`bindings.default.json`、`CREDITS.md`、100% 程式化 Canvas 2D 渲染器、老闆鍵 `freeze` 中性還原與單元測試。
+  - 新增 `apps/desktop/src/components/ThemeGallery.svelte` 並整合進側欄「主題」分頁，支援即時預覽三款主題、切換三段歷史回放（大漲日／大跌日／盤整日）、觸發事件動畫與老闆鍵凍結測試。
+  - 同步審閱 claude 的 PR #6（W01 Windows 桌布宿主與 `[contract]` `get_power_state`、`wallpaper://pause`），已以 `gh pr review --comment` 留意見並提醒決策編號 0008 重複待合併時順延。
+- 分支 / 提交：`antigravity/W08-launch-themes`（疊在 `antigravity/W18b-layer-studio` 之上）。
+- 驗證方式與結果：`pnpm check:locales`、`pnpm typecheck`、`pnpm lint`、`pnpm test`（21 tests 全數通過）、`pnpm build` 全數通過；以內建瀏覽器實測三款主題與煙火事件（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/e0a79866-0428-4ccf-b6fc-eb610bd7a022/final_step_10.png`。
+- 下一步：開始 W09 設定介面（初次精靈、標的管理不設檔數上限、映射編輯器、資料源教學含授權分級與 Shioaji 教學）與 W10 前端（解碼小卡與老闆鍵快捷鍵設定）。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 00:58 · antigravity · W18b：圖層工坊前端與 layered-scene 主題
 - 做了什麼：
   - 新增 `@tickerscape/theme-layered-scene`（`themes/layered-scene`）：包含 `manifest.json`（宣告 `mood`、`energy`、`wind`、`light`、`weather`、`calm`）、`bindings.default.json`、`CREDITS.md`、視差與六種動作引擎（`sway`、`breathe`、`float`、`drift`、`flicker`、`mesh-wave`）、`mood` 驅動的漲跌變體（`.up`／`.down`）交叉淡化、老闆鍵 `freeze` 鎖定原圖，以及內建程式化範例圖層包（`createDemoLayerPack`）。

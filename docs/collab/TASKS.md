@@ -28,7 +28,7 @@
 | W05 | 訊號引擎 | claude | W02 | 待辦 | — |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待審 | antigravity/W07-theme-runtime |
-| W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |
+| W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待審 | antigravity/W08-launch-themes |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 待辦 | — |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 待辦 | — |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待審 | antigravity/W11-i18n |

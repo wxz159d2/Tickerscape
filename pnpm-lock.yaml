@@ -230,9 +230,18 @@ importers:
       '@tickerscape/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@tickerscape/theme-aquarium':
+        specifier: workspace:*
+        version: link:../../themes/aquarium
+      '@tickerscape/theme-city-night':
+        specifier: workspace:*
+        version: link:../../themes/city-night
       '@tickerscape/theme-layered-scene':
         specifier: workspace:*
         version: link:../../themes/layered-scene
+      '@tickerscape/theme-leek-field':
+        specifier: workspace:*
+        version: link:../../themes/leek-field
       '@tickerscape/theme-sdk':
         specifier: workspace:*
         version: link:../../packages/theme-sdk
@@ -267,7 +276,34 @@ importers:
         specifier: workspace:*
         version: link:../theme-runtime
 
+  themes/aquarium:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/city-night:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
   themes/layered-scene:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/leek-field:
     dependencies:
       '@tickerscape/contracts':
         specifier: workspace:*

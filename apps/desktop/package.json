@@ -12,7 +12,10 @@
   "dependencies": {
     "@tauri-apps/api": "^2.4.0",
     "@tickerscape/contracts": "workspace:*",
+    "@tickerscape/theme-aquarium": "workspace:*",
+    "@tickerscape/theme-city-night": "workspace:*",
     "@tickerscape/theme-layered-scene": "workspace:*",
+    "@tickerscape/theme-leek-field": "workspace:*",
     "@tickerscape/theme-sdk": "workspace:*",
     "intl-messageformat": "^10.7.16",
     "svelte": "^5.25.0"

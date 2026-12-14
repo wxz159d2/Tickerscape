@@ -6,5 +6,9 @@
   "theme.aquarium.name": "アクアリウム",
   "theme.aquarium.desc": "魚群の速さや気泡、水の色がボラティリティとともに静かに変化します。",
   "theme.layeredScene.name": "レイヤーシーン",
-  "theme.layeredScene.desc": "自作の透過 PNG レイヤーを市場シグナルで動く視差壁紙に仕上げます。"
+  "theme.layeredScene.desc": "自作の透過 PNG レイヤーを市場シグナルで動く視差壁紙に仕上げます。",
+  "theme.gallery.replay": "履歴リプレイ",
+  "theme.gallery.triggerEvent": "イベントを再生",
+  "theme.gallery.freeze": "ボスキー凍結",
+  "theme.gallery.activeBadge": "プレビュー中"
 }

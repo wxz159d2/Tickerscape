@@ -1,0 +1,280 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import type { Locale } from "@tickerscape/contracts";
+  import { REPLAY_SCENARIOS, sampleReplay } from "@tickerscape/theme-sdk";
+  import { renderLeekField } from "@tickerscape/theme-leek-field";
+  import { renderCityNight } from "@tickerscape/theme-city-night";
+  import { renderAquarium } from "@tickerscape/theme-aquarium";
+  import { formatMessage } from "../lib/i18n.ts";
+
+  interface Props {
+    locale: Locale;
+  }
+
+  let { locale }: Props = $props();
+  const t = (key: string) => formatMessage(locale, key);
+
+  type ThemeId = "leek-field" | "city-night" | "aquarium";
+  const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
+    {
+      id: "leek-field",
+      nameKey: "theme.leekField.name",
+      descKey: "theme.leekField.desc",
+      eventName: "sickle_cut",
+    },
+    {
+      id: "city-night",
+      nameKey: "theme.cityNight.name",
+      descKey: "theme.cityNight.desc",
+      eventName: "fireworks",
+    },
+    {
+      id: "aquarium",
+      nameKey: "theme.aquarium.name",
+      descKey: "theme.aquarium.desc",
+      eventName: "feeding_frenzy",
+    },
+  ];
+
+  let selected = $state<ThemeId>("leek-field");
+  let scenario = $state<"rally-day" | "crash-day" | "sideways-day">("rally-day");
+  let frozen = $state(false);
+  let eventPulse = $state(0);
+  let canvasEl = $state<HTMLCanvasElement | null>(null);
+
+  let rafId = 0;
+  let startMs = 0;
+  let lastMs = 0;
+
+  function triggerEvent(): void {
+    eventPulse = 1;
+  }
+
+  function frame(nowMs: number): void {
+    rafId = window.requestAnimationFrame(frame);
+    if (!canvasEl) return;
+    const ctx = canvasEl.getContext("2d");
+    if (!ctx) return;
+
+    if (startMs === 0) startMs = nowMs;
+    const dt = lastMs > 0 ? Math.min(0.1, (nowMs - lastMs) / 1000) : 1 / 30;
+    lastMs = nowMs;
+    if (eventPulse > 0) {
+      eventPulse = Math.max(0, eventPulse - dt * 0.75);
+    }
+
+    const sc = REPLAY_SCENARIOS[scenario];
+    const progress = ((nowMs - startMs) % sc.durationMs) / sc.durationMs;
+    const sample = sampleReplay(sc, progress);
+    const mood = sample.params.mood ?? 0.5;
+    const energy = sample.params.energy ?? 0.4;
+    const wind = sample.params.wind ?? 0.3;
+    const light = sample.params.light ?? 0.6;
+    const weather = sample.params.weather ?? 0.2;
+    const timeSec = (nowMs - startMs) / 1000;
+
+    if (selected === "leek-field") {
+      renderLeekField(ctx, {
+        params: { growth: mood, wind, sunlight: light, rain: weather },
+        timeSec,
+        session: sample.session,
+        frozen,
+        cutPulse: eventPulse,
+      });
+    } else if (selected === "city-night") {
+      renderCityNight(ctx, {
+        params: { lights: light, traffic: energy, skyGlow: mood, fog: weather },
+        timeSec,
+        session: sample.session,
+        frozen,
+        fireworksPulse: eventPulse,
+      });
+    } else {
+      renderAquarium(ctx, {
+        params: { activity: energy, buoyancy: mood, bubbles: wind, clarity: light },
+        timeSec,
+        session: sample.session,
+        frozen,
+        feedPulse: eventPulse,
+      });
+    }
+  }
+
+  onMount(() => {
+    rafId = window.requestAnimationFrame(frame);
+  });
+
+  onDestroy(() => {
+    if (rafId) window.cancelAnimationFrame(rafId);
+  });
+
+  const activeMeta = $derived(THEMES.find((item) => item.id === selected) ?? THEMES[0]!);
+</script>
+
+<section class="gallery">
+  <div class="cards" role="radiogroup" aria-label={t("nav.themes")}>
+    {#each THEMES as item (item.id)}
+      <button
+        type="button"
+        class="theme-card"
+        class:selected={selected === item.id}
+        onclick={() => {
+          selected = item.id;
+          eventPulse = 0;
+        }}
+      >
+        <div class="card-top">
+          <strong>{t(item.nameKey)}</strong>
+          {#if selected === item.id}
+            <span class="badge">{t("theme.gallery.activeBadge")}</span>
+          {/if}
+        </div>
+        <p>{t(item.descKey)}</p>
+      </button>
+    {/each}
+  </div>
+
+  <div class="stage-card">
+    <div class="canvas-wrap">
+      <canvas bind:this={canvasEl} width="960" height="540"></canvas>
+    </div>
+
+    <div class="controls">
+      <label class="field">
+        <span>{t("theme.gallery.replay")}</span>
+        <select bind:value={scenario} onchange={() => (startMs = 0)}>
+          <option value="rally-day">{t("layerStudio.preview.scenario.rally")}</option>
+          <option value="crash-day">{t("layerStudio.preview.scenario.crash")}</option>
+          <option value="sideways-day">{t("layerStudio.preview.scenario.sideways")}</option>
+        </select>
+      </label>
+
+      <button type="button" class="btn-secondary" onclick={triggerEvent}>
+        {t("theme.gallery.triggerEvent")} (<code>{activeMeta.eventName}</code>)
+      </button>
+
+      <label class="checkbox-field">
+        <input type="checkbox" bind:checked={frozen} />
+        <span>{t("theme.gallery.freeze")}</span>
+      </label>
+    </div>
+  </div>
+</section>
+
+<style>
+  .gallery {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 0.75rem;
+  }
+
+  .theme-card {
+    text-align: left;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .theme-card.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .theme-card p {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+  }
+
+  .badge {
+    font-size: 0.72rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+  }
+
+  .stage-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .canvas-wrap {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    background: #060a10;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.85rem;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+  }
+
+  .field select {
+    padding: 0.42rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+  }
+
+  .btn-secondary {
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    cursor: pointer;
+    font-size: 0.84rem;
+  }
+
+  .checkbox-field {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.86rem;
+    cursor: pointer;
+  }
+</style>

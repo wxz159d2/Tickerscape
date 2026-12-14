@@ -9,6 +9,7 @@
   } from "./lib/i18n.ts";
   import { getAppInfo, isTauriRuntime, listProviders } from "./lib/ipc.ts";
   import LayerStudio from "./components/LayerStudio.svelte";
+  import ThemeGallery from "./components/ThemeGallery.svelte";
 
   type NavSection = "overview" | "themes" | "layerStudio" | "settings";
   type Appearance = "light" | "dark";
@@ -172,6 +173,8 @@
 
         <p class="muted">{t("status.providersCount", { count: providerCount })}</p>
       </section>
+    {:else if activeSection === "themes"}
+      <ThemeGallery {locale} />
     {:else if activeSection === "layerStudio"}
       <LayerStudio {locale} />
     {:else}

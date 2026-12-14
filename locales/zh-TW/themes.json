@@ -6,5 +6,9 @@
   "theme.aquarium.name": "水族箱",
   "theme.aquarium.desc": "魚群游速、氣泡與水色隨市場波動悄然變化。",
   "theme.layeredScene.name": "圖層工坊場景",
-  "theme.layeredScene.desc": "用你自己的多層透明圖層組成會隨行情律動的個人視差桌布。"
+  "theme.layeredScene.desc": "用你自己的多層透明圖層組成會隨行情律動的個人視差桌布。",
+  "theme.gallery.replay": "歷史回放情境",
+  "theme.gallery.triggerEvent": "觸發事件動畫",
+  "theme.gallery.freeze": "老闆鍵凍結",
+  "theme.gallery.activeBadge": "預覽中"
 }

@@ -1,0 +1,9 @@
+{
+  "themeId": "aquarium",
+  "bindings": [
+    { "signal": "watchlist.volatility", "param": "activity" },
+    { "signal": "watchlist.change", "param": "buoyancy" },
+    { "signal": "watchlist.breadth", "param": "clarity" },
+    { "signal": "portfolio_pnl", "param": "bubbles" }
+  ]
+}
