@@ -111,7 +111,7 @@ type Param = "energy" | "mood" | "wind" | "light" | "weather" | "calm";
 2. 恰有一個 `background` 層，且 alpha 全為 255（容許 0.1% 誤差）。
 3. 其他圖層至少有 5% 透明像素（否則可能是模型沒有去背）。
 4. 變體與權重圖尺寸與原圖層相同。
-5. 清除 EXIF、GPS 等中繼資料後才寫進主題包。
+5. 清除 EXIF、GPS 等中繼資料後才寫進主題包。匯出時一律轉成 8 位元 RGBA 並標記 sRGB；權重圖轉成 8 位元灰階。
 
 匯入器以 `Problem` 回報，介面依 `code` 顯示五語系訊息（字串鍵建議 `layerStudio.problem.<code>`）：
 
@@ -119,6 +119,8 @@ type Param = "energy" | "mood" | "wind" | "light" | "weather" | "calm";
 | --- | --- | --- |
 | `unrecognized_name` | `file` | 檔名不符合 `NN-角色` 格式 |
 | `not_png` | `file`、`reason` | 不是可讀的 PNG |
+| `too_many_pixels` | `file`、`width`、`height` | 超過 8K（7680×4320），不解碼 |
+| `not_srgb` | `file` | 內嵌非 sRGB 的色彩描述檔 |
 | `file_too_large` | `file`、`bytes` | 單檔超過 32 MB |
 | `pack_too_large` | `bytes` | 全部超過 128 MB |
 | `too_few_layers` / `too_many_layers` | `count` | 圖層數不在 2 到 8 之間 |
