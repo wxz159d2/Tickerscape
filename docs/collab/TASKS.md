@@ -7,8 +7,8 @@
 
 | 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
 | --- | --- | --- | --- | --- | --- |
-| S01 | 在 Windows 與 Mac 安裝 Rust 工具鏈（rustup）與 Tauri 2 前置需求；本機已有 Node 24、git、gh，缺 Rust 與 pnpm | human | — | 待辦 | — |
-| S02 | 決定是否建立 GitHub 遠端儲存庫（建議私有起步，MVP 前轉公開） | human | — | 待辦 | — |
+| S01 | 在 Windows 與 Mac 安裝 Rust 工具鏈（rustup）與 Tauri 2 前置需求。Windows 已完成：Rust 1.100.1、pnpm 12.29.0、MSVC Build Tools 2022、WebView2；Mac 尚未安裝 | human | — | 進行中 | — |
+| S02 | 建立 GitHub 遠端儲存庫：已建私有庫 https://github.com/wxz159d2/Tickerscape ，MVP 前轉公開 | human | — | 完成 | — |
 | S03 | 建立 Tauri 2 專案骨架於 `apps/desktop`、Cargo workspace、`rust-toolchain.toml`、CI 建置兩平台 | claude | S01 | 待辦 | — |
 | S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待辦 | — |
 | C01 | 審閱三份契約草案（theme-protocol、ipc、provider-adapter），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
