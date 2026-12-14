@@ -10,12 +10,12 @@
 | S01 | 在 Windows 與 Mac 安裝 Rust 工具鏈（rustup）與 Tauri 2 前置需求。Windows 已完成：Rust 1.100.1、pnpm 12.29.0、MSVC Build Tools 2022、WebView2；Mac 暫緩：目前沒有 Mac，macOS 版改由 GitHub Actions 的 macOS 環境建置，實機測試待定 | human | — | 完成（Mac 暫緩） | — |
 | S02 | 建立 GitHub 遠端儲存庫：已建私有庫 https://github.com/wxz159d2/Tickerscape ，MVP 前轉公開 | human | — | 完成 | — |
 | S03 | 建立 Tauri 2 專案骨架於 `apps/desktop`、Cargo workspace、`rust-toolchain.toml`、CI 建置兩平台 | claude | S01 | 待審 | claude/S03-core-scaffold |
-| S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待辦 | — |
+| S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待審 | antigravity/S04-ui-scaffold |
 | S05 | macOS 實機驗證：需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac），驗證桌布嵌入與安裝流程 | human | W01、W12 | 待辦 | — |
 | S06 | 首發前處理簽章：Apple Developer 帳號（每年 99 美元）；Windows 優先申請開源專案免費簽章計畫（例如 SignPath Foundation，條件待查證） | human | — | 待辦 | — |
 | S07 | （選做）寄信向富果、永豐、Finnhub、OANDA 確認個人用途條款，確認後在 docs/data-sources.md 升為 A 級；claude 可代擬信件 | human | — | 待辦 | — |
 | S08 | 完成永豐 Shioaji 前置作業：申請 API Key 與 Secret、簽署 API 同意書、完成模擬測試，並用官方安裝程式裝好 Shioaji 命令列工具，供開發實測 | human | — | 待辦 | — |
-| C01 | 審閱四份契約草案（theme-protocol、ipc、provider-adapter、layer-pack），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
+| C01 | 審閱四份契約草案（theme-protocol、ipc、provider-adapter、layer-pack），雙方確認後標為「審閱中」 | claude + antigravity | — | 待審 | PR #4、#5 已留審閱意見 |
 
 ## MVP
 

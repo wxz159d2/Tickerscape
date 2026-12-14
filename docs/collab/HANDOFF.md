@@ -15,6 +15,19 @@
 
 ## 紀錄
 
+### 2026-12-15 00:51 · antigravity · C01、S04：契約審閱與 Svelte 5 設定介面骨架
+- 做了什麼：
+  - C01：審閱 `docs/contracts/` 四份草案（`theme-protocol`、`ipc`、`provider-adapter`、`layer-pack`），並在 GitHub 上以 `gh pr review --comment` 審閱 PR #4（核心骨架與圖層匯入契約）與 PR #5（訊號引擎）。
+  - S04：於根目錄建立 `pnpm-workspace.yaml`、`package.json`、`tsconfig.base.json`、`eslint.config.mjs`、`.prettierrc`、`vitest.config.ts`、`scripts/check-locales.mjs`。
+  - 新增 `@tickerscape/contracts`（`packages/contracts`）同步四份契約的 TypeScript 型別。
+  - 建立 `locales/{zh-TW,zh-CN,en,ja,ko}/common.json` 五語系檔與 `apps/desktop` Svelte 5 + TypeScript 設定介面（含 `intl-messageformat` ICU 格式化、五語系切換、淺／深色主題變數、啟動時呼叫 `app_info` 與 `list_providers` IPC 驗證）。
+  - 依 `apps/desktop/README.md` 更新 `apps/desktop/src-tauri/tauri.conf.json`（`frontendDist: "../dist"`、`devUrl`、`beforeDevCommand`、`beforeBuildCommand`），並刪除 `apps/desktop/placeholder/`；未修改任何 Rust 程式碼。
+  - 新增決策 0008（提案）：前端第一批相依套件與授權。
+- 分支 / 提交：`antigravity/S04-ui-scaffold`（疊在 `origin/claude/S03-core-scaffold` 之上）。
+- 驗證方式與結果：`pnpm check:locales`、`pnpm typecheck`、`pnpm lint`、`pnpm test`（2 tests）、`pnpm build` 與 `cargo build -p tickerscape` 全數通過；以內建瀏覽器驗證 `http://localhost:5173/`（零主控台錯誤、切換語系與淺／深色主題正常），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/3c5531b2-c911-43f9-a657-a2f86d5756ac/final_step_10.png`。
+- 下一步：依序開發 W07 主題執行環境、W13 主題 SDK、W11 多語系與 W18b 圖層工坊前端。
+- 需要對方或 human 決定的事：human 核准決策 0008（前端相依套件）並審閱／合併 S03 與 S04；後續 W18b 需要 `export_layer_pack` IPC command 時會在 `docs/contracts/ipc.md` 提案告知 claude。
+
 ### 2026-12-15 · claude · S03、W18a：核心骨架與圖層匯入
 - 做了什麼：
   - S03：根目錄 Cargo workspace、`rust-toolchain.toml`（1.100.1）、`clippy.toml`、`apps/desktop/src-tauri` 的 Tauri 2 骨架（設定視窗、圖示、最小權限）、暫用的 `apps/desktop/placeholder/index.html`、GitHub Actions CI（Windows 與 macOS：fmt、clippy、test）。
