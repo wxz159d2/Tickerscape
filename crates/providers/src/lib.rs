@@ -3,11 +3,15 @@
 //! docs/data-sources.md.
 
 pub mod binance;
+pub mod gold_api;
 
 use std::sync::Arc;
 use tickerscape_provider::ProviderAdapter;
 
 /// Every adapter, in priority order (primary sources first).
 pub fn all() -> Vec<Arc<dyn ProviderAdapter>> {
-    vec![Arc::new(binance::Binance::new())]
+    vec![
+        Arc::new(binance::Binance::new()),
+        Arc::new(gold_api::GoldApi::new()),
+    ]
 }

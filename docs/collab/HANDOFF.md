@@ -19,12 +19,13 @@
 - 做了什麼：
   - `crates/hub`（W02）：`DataHub` 依標的的交易所前綴分派給轉接器（註冊順序即優先順序）、保存每檔最新報價、以 broadcast 分送；`RateLimiter`（token bucket）、`Backoff`（指數退避）。
   - `crates/providers`（W03）：Binance 公開行情轉接器，WebSocket `@miniTicker` 合併串流（只用行情專用網域 `*.binance.vision`）、23 小時主動重連、斷線指數退避；`test` 打 `/api/v3/ping`；`search` 篩 `/api/v3/ticker/price`。錄製回應檔在 `crates/providers/tests/fixtures/binance/`。
+  - gold-api.com 轉接器：`SPOT:XAUUSD` 等四種貴金屬（可換計價幣別，例如 `SPOT:XAUTWD`），每 30 秒輪詢一次（條款要求快取 30 秒）。免費端點沒有前一日收盤，`change_pct` 暫以當日（UTC）第一筆價格為基準，重啟會重設，待歷史快取取代。
   - 契約：`ProviderAdapter` 新增 `exchanges()`；`set_watchlist` 改回傳 `WatchProblem[]`；`data://quote` 補 `volume`，`price` 為字串。
   - Tauri：`list_providers`、`test_provider`、`search_assets`、`set_watchlist` 接上資料中樞；報價只用 `emit_to("settings", "data://quote")` 送給設定視窗，不會送進桌布視窗。
   - 決策 0009（提案）：reqwest、tokio-tungstenite、futures-util、tracing，TLS 用系統原生。
 - 分支 / 提交：`claude/W02-hub-binance`（疊在 W06 之上）。
-- 驗證方式與結果：全部測試通過；`cargo test -p tickerscape-providers -- --ignored` 實連 Binance，1.4 秒內收到 BTCUSDT 報價、搜尋有結果；程式啟動 8 秒未當掉。
-- 下一步：資料中樞的備援切換、健康狀態事件 `data://health`、30 日歷史快取（W05 的成交量比與波動率百分位要用）；其餘轉接器依序做 Coinbase、gold-api.com、Finnhub、OANDA、證交所 OpenAPI、富果、Shioaji（等 S08）。
+- 驗證方式與結果：全部測試通過；`cargo test -p tickerscape-providers -- --ignored` 實連 Binance，1.4 秒內收到 BTCUSDT 報價、搜尋有結果；實連 gold-api.com 收到金價；程式啟動 8 秒未當掉。
+- 下一步：資料中樞的備援切換、健康狀態事件 `data://health`、30 日歷史快取（W05 的成交量比與波動率百分位要用）；其餘轉接器依序做 Coinbase、Finnhub、OANDA、證交所 OpenAPI、富果、Shioaji（等 S08）。
 - 需要對方或 human 決定的事：決策 0009 待 human 事後確認。
 
 ### 2026-12-15 · claude · W06：綁定引擎與密碼本
