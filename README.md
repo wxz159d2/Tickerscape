@@ -2,9 +2,13 @@
 
 > See the market. Nobody else will.
 
-Tickerscape turns live market data into ambient desktop art. Bring your own API keys, pick a theme, and your wallpaper quietly reflects stocks, indices, precious metals, commodities, FX, and crypto — readable to you, invisible to everyone else.
+Tickerscape turns live market data into ambient desktop art. Bring your own API keys, pick a theme, and your wallpaper quietly reflects stocks, indices, precious metals, crude oil, FX, and crypto — readable to you, invisible to everyone else.
 
 **Status:** pre-alpha, project setup. Not yet buildable.
+
+## Free, open source, for personal use
+
+Tickerscape is free and open source, made for personal use. There is no paid tier, subscription, in-app purchase or paid theme store.
 
 ## Supported markets and data licensing
 
@@ -12,21 +16,20 @@ Tickerscape does not provide market data. You sign up with a data provider yours
 
 - **A — Explicitly allowed:** the provider's terms explicitly allow use in third-party software.
 - **B — Public data:** public, no-account market data from an exchange or official source.
-- **C — Personal use:** the terms allow personal, non-commercial use and do not mention third-party software. Viewing your own data on your own computer reads as personal use, but we have not yet received written confirmation from the provider.
+- **C — Personal use:** the terms allow personal, non-commercial use and do not mention third-party software. A free, personal-use app showing your own data on your own computer reads as personal use, but we have not received written confirmation from the provider.
 
-| Market | Free | Paid or with an account | Tier |
+| Market | What you get | What you need | Tier |
 | --- | --- | --- | --- |
-| Crypto | Real-time (Binance, Coinbase public feeds) | — | B |
-| US stocks and ETFs | Real-time (Finnhub free key) | Full-market real-time (Massive, later) | C / A |
-| Precious metals | Updated every 30 s (gold-api.com) | — | A |
-| FX, oil, global index CFDs | Real-time (OANDA demo account) | — | C |
-| Taiwan stocks | End-of-day (TWSE/TPEx OpenAPI) | Real-time (Fugle paid plan or partner broker) | B / C |
-| Korea stocks | — | 15–20 min delayed (EODHD); real-time for KIS account holders | C |
-| China A-shares, Europe | — | Delayed or real-time (EODHD) | C |
-| Japan stocks | Not supported at launch; Nikkei 225 via CFD | — | C |
-| Hong Kong stocks | Not supported at launch | — | — |
+| Crypto | Real-time prices; market sentiment index | Nothing (sentiment needs a free CoinMarketCap key) | B / A |
+| US stocks and ETFs | Real-time | Free Finnhub key | C |
+| Precious metals | Updated about every 30 s | Nothing | A |
+| FX | Real-time | Free OANDA demo account | C |
+| Crude oil | Real-time | Free OANDA demo account | C |
+| Global indices | Real-time (CFD prices); US indices also via ETFs | Free OANDA demo account, or Finnhub | C |
+| Taiwan stocks | Real-time | SinoPac brokerage account (Shioaji, free), or a Fugle account (real-time needs a paid plan or a partner broker) | C |
+| Taiwan stocks, no account | End-of-day | Nothing (TWSE/TPEx OpenAPI) | B |
 
-Unofficial or scraping APIs (such as unofficial Yahoo Finance endpoints) and APIs whose terms forbid third-party programs are never supported. This summary is not legal advice; read your provider's terms. Full details (in Traditional Chinese): [docs/data-sources.md](docs/data-sources.md).
+Japan, Korea, Hong Kong, China A-share and European individual stocks are not supported at launch. Unofficial or scraping APIs (such as unofficial Yahoo Finance endpoints) and APIs whose terms forbid third-party programs are never supported. For brokerage APIs that can place orders (Shioaji), Tickerscape only reads market data. This summary is not legal advice; read your provider's terms. Full details (in Traditional Chinese): [docs/data-sources.md](docs/data-sources.md).
 
 ## Repository layout
 

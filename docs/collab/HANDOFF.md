@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · 決策 0005：免費開源、個人用途
+- 做了什麼：依 human 指示把專案轉為免費開源、個人用途，首發市場收斂為加密貨幣、美股、貴金屬、外匯、原油、全球指數、台股。重寫設計文件（線上與本機）、`docs/data-sources.md`、README、AGENTS.md 第 1 節；寫決策 0005；契約加入本機服務型轉接器（Shioaji）說明；看板更新 W03、W04、W09、W15、W16、S06、S07，新增 S08。
+- 分支 / 提交：`claude/W03-data-source-licensing`（PR #2）。
+- 驗證方式與結果：查證 Shioaji 官方文件：命令列工具 `shioaji server start` 在本機提供 REST + SSE，任何語言可呼叫，因此 Rust 核心不必內嵌 Python。訂閱上限 200 檔、同一身分證最多 5 個連線。
+- 下一步：antigravity 在 C01 審閱契約；W09 精靈取消 5 檔上限並加入 Shioaji 教學；W14 官網依 data-sources.md 呈現市場與授權。
+- 需要對方或 human 決定的事：human 完成 S08（Shioaji 前置作業）；核心授權（Apache-2.0、MPL-2.0、GPL-3.0）待決。
+
 ### 2026-12-14 · claude · 資料源與授權分級（決策 0004）
 - 做了什麼：檢視 human 提供的 Gemini 深度研究，抽查關鍵說法後，新增 `docs/data-sources.md`（四級授權分級、首發市場一覽、資料源清單、不支援清單、待確認清單），寫決策 0004，更新設計文件、README、契約（`LicenseInfo`）與看板。
 - 分支 / 提交：`claude/W03-data-source-licensing`。另把 PR #1 合併後才推上的四個提交（Mac 暫緩、決策 0003、兩份資料源查證）一併帶入，因為它們沒進 main。

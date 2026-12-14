@@ -13,7 +13,7 @@
 
 1. **macOS 驗證**：安裝檔一律由 GitHub Actions 的 macOS 環境建置；實機驗證在需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac）。
 2. **簽章**：開發期間不簽章；首發前申請 Apple Developer 帳號（每年 99 美元）與 Windows 程式碼簽章服務。
-3. **標的上限**：MVP 即實施免費版 1 組追蹤清單、最多 5 檔；Pro（v1.1）無上限。
+3. **標的上限**：MVP 即實施免費版 1 組追蹤清單、最多 5 檔；Pro（v1.1）無上限。（已被 0005 取消）
 4. **自動更新**：使用 GitHub Releases 存放安裝檔與 Tauri 更新資訊。私有庫的 Release 一般使用者無法下載，因此公開發布前須將儲存庫轉為公開。
 
 ## 影響

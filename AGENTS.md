@@ -5,12 +5,13 @@ Antigravity 直接讀取本檔；Claude Code 透過 `CLAUDE.md` 匯入本檔。�
 
 ## 1. 專案是什麼
 
-Tickerscape（理財鑑賞家）是開源動態桌布：把使用者自備 API Key 取得的國際行情，轉成風景或抽象畫，讓人看桌面就能感知市場而旁人看不出。完整設計見 [docs/design.md](docs/design.md)。
+Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌布：把使用者自備 API Key 取得的行情，轉成風景或抽象畫，讓人看桌面就能感知市場而旁人看不出。完整設計見 [docs/design.md](docs/design.md)。
 
 已定案（變更須先寫決策紀錄，見第 6 節）：
 - Windows 與 macOS 同步首發，各有安裝版與免安裝版；Linux 之後以社群為主。
 - 介面語系：zh-TW、zh-CN、en、ja、ko。
-- MVP 全免費開源；Pro 於 v1.1、主題市集於 v1.2。
+- 免費開源、個人用途：沒有付費版、訂閱、內購或付費市集（決策 0005）。
+- 首發市場：加密貨幣、美股、貴金屬、外匯、原油、全球指數、台股；資料源與授權以 [docs/data-sources.md](docs/data-sources.md) 為準。
 - 首發主題：韭菜生長圖（leek-field）、城市夜景（city-night）、水族箱（aquarium）。
 - 技術：Tauri 2（Rust 核心）+ Svelte/TypeScript 介面 + WebGL2 主題。
 
