@@ -4,6 +4,7 @@ members = [
     "apps/desktop/src-tauri",
     "crates/provider",
     "crates/layerpack",
+    "crates/signals",
 ]
 
 [workspace.package]

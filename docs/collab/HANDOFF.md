@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W05：訊號引擎（第一版）
+- 做了什麼：新增 `crates/signals`。`SignalEngine` 接收 `Quote`，算出 `<標的>.change_pct`、`.change_intraday`（近 15 分鐘）、`.volatility`（近 30 分鐘對數報酬標準差）、`.distance_to_alert`，以及 `watchlist.breadth`、`watchlist.change`、`watchlist.volatility`、`portfolio_pnl`。每個訊號附建議的滿刻度區間，交給 W06 換算成 0 到 1。各市場的漲跌滿刻度：加密 ±10%、台美股 ±5%、原油 ±4%、貴金屬與指數 ±3%、外匯 ±1%。設計文件標準訊號表補上 `watchlist.change`。
+- 分支 / 提交：`claude/W05-signal-engine`（疊在 `claude/S03-core-scaffold` 之上）。
+- 驗證方式與結果：7 個單元測試通過；clippy 無警告。
+- 下一步：`volume_ratio` 與波動率的 30 日百分位需要歷史資料，等 W02 資料中樞的快取；`market_session` 與 `data_health` 由 W04 行事曆與 W02 提供。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 · claude · S03、W18a：核心骨架與圖層匯入
 - 做了什麼：
   - S03：根目錄 Cargo workspace、`rust-toolchain.toml`（1.100.1）、`clippy.toml`、`apps/desktop/src-tauri` 的 Tauri 2 骨架（設定視窗、圖示、最小權限）、暫用的 `apps/desktop/placeholder/index.html`、GitHub Actions CI（Windows 與 macOS：fmt、clippy、test）。
