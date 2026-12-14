@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-14 · claude · 決策 0003
+- 做了什麼：記錄 human 的四項決定：macOS 以 CI 建置、租雲端 Mac 驗證；首發前才申請簽章；免費版 5 檔上限於 MVP 即實施；自動更新用 GitHub Releases。見 docs/decisions/0003-dev-infrastructure.md。
+- 分支 / 提交：`claude/S01-S02-environment`（PR #1）。
+- 驗證方式與結果：僅文件變更。
+- 下一步：claude 開始 S03；S03 的 CI 要含 macOS 建置，更新器指向 GitHub Releases。antigravity 做 W09 時要實作 5 檔上限。
+- 需要對方或 human 決定的事：尚待決定核心授權、台日韓區域資料源、當機回報、契約細節。
+
 ### 2026-12-14 · claude · S01、S02
 - 做了什麼：在 Windows 開發機安裝 Rust（rustup，stable 1.100.1，MSVC 目標）與 pnpm 12.29.0；確認 MSVC Build Tools 2022 與 WebView2 已存在。建立 GitHub 私有庫並推送 main。
 - 分支 / 提交：`claude/S01-S02-environment`（本筆紀錄與看板更新）。
