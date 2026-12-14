@@ -113,6 +113,24 @@ type Param = "energy" | "mood" | "wind" | "light" | "weather" | "calm";
 4. 變體與權重圖尺寸與原圖層相同。
 5. 清除 EXIF、GPS 等中繼資料後才寫進主題包。
 
+匯入器以 `Problem` 回報，介面依 `code` 顯示五語系訊息（字串鍵建議 `layerStudio.problem.<code>`）：
+
+| `code` | 其他欄位 | 意思 |
+| --- | --- | --- |
+| `unrecognized_name` | `file` | 檔名不符合 `NN-角色` 格式 |
+| `not_png` | `file`、`reason` | 不是可讀的 PNG |
+| `file_too_large` | `file`、`bytes` | 單檔超過 32 MB |
+| `pack_too_large` | `bytes` | 全部超過 128 MB |
+| `too_few_layers` / `too_many_layers` | `count` | 圖層數不在 2 到 8 之間 |
+| `no_background` / `multiple_backgrounds` | — | 背景層不是恰好一個 |
+| `too_small` | `width`、`height` | 畫布小於 1920×1080 |
+| `size_mismatch` | `file`、`width`、`height` | 與畫布尺寸不同 |
+| `background_not_opaque` | `file`、`ratio` | 背景有透明像素 |
+| `layer_not_transparent` | `file`、`ratio` | 透明像素不到 5%，可能沒去背 |
+| `orphan_file` | `file` | 變體或權重圖找不到對應圖層 |
+
+實作：`crates/layerpack`（`inspect_dir`、`export_pack`）。
+
 ## 5. Prompt 範本
 
 工坊依使用者選的圖層數與風格產生 prompt，五語系介面都提供，但送給模型的 prompt 一律用英文（目前影像模型對英文指令最穩定）。範本放在 `packages/theme-sdk/layer-prompts/`，可由社群改進。基本範本：

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Settings window may call the core commands only.",
+  "windows": ["settings"],
+  "permissions": ["core:default"]
+}
