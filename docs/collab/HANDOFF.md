@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W01：桌布引擎（Windows 部分）
+- 做了什麼：新增 `crates/wallpaper`：Windows 上把視窗掛到桌面圖示後方的 WorkerW（同時支援 Windows 11 24H2 起 WorkerW 在 Progman 底下的新結構與舊結構），移除視窗框線讓畫面填滿螢幕；結束時重新套用原本的桌布避免殘影；讀取全螢幕程式與電池狀態。Tauri 端每個螢幕開一個無邊框視窗（`wallpaper-N`，載入 `wallpaper.html`），每 2 秒檢查並在暫停原因改變時送出 `wallpaper://pause`；新增 `get_power_state` command。ipc 契約已更新。決策 0008（提案）：`windows` 套件。
+- 分支 / 提交：`claude/W01-wallpaper-windows`（疊在 W05 之上）。
+- 驗證方式與結果：在 Windows 11（24H2 結構、單螢幕 2560×1440）以 `TICKERSCAPE_WALLPAPER=1` 實測：視窗的父視窗為 WorkerW，視窗與 WebView 都是 (0, 0, 2560, 1440)；結束後桌布恢復。clippy、測試通過。未測：多螢幕、高 DPI 縮放、舊版 Windows 10 結構、macOS。
+- 下一步：桌布模式暫時用環境變數 `TICKERSCAPE_WALLPAPER=1` 開啟，W09 設定介面做好後改由設定控制；`wallpaper.html` 是暫用畫面，W07 主題執行環境接手。macOS 待 S05。程式被強制結束時不會重新套用桌布，可能留下最後一格畫面，直到 Windows 重繪桌面。
+- 需要對方或 human 決定的事：human 核准決策 0008。
+
 ### 2026-12-15 · claude · W05：訊號引擎（第一版）
 - 做了什麼：新增 `crates/signals`。`SignalEngine` 接收 `Quote`，算出 `<標的>.change_pct`、`.change_intraday`（近 15 分鐘）、`.volatility`（近 30 分鐘對數報酬標準差）、`.distance_to_alert`，以及 `watchlist.breadth`、`watchlist.change`、`watchlist.volatility`、`portfolio_pnl`。每個訊號附建議的滿刻度區間，交給 W06 換算成 0 到 1。各市場的漲跌滿刻度：加密 ±10%、台美股 ±5%、原油 ±4%、貴金屬與指數 ±3%、外匯 ±1%。設計文件標準訊號表補上 `watchlist.change`。
 - 分支 / 提交：`claude/W05-signal-engine`（疊在 `claude/S03-core-scaffold` 之上）。

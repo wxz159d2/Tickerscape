@@ -19,6 +19,8 @@ serde.workspace = true
 serde_json.workspace = true
 tickerscape-provider = { path = "../../../crates/provider" }
 tickerscape-layerpack = { path = "../../../crates/layerpack" }
+tickerscape-wallpaper = { path = "../../../crates/wallpaper" }
+tracing.workspace = true
 
 [lints]
 workspace = true

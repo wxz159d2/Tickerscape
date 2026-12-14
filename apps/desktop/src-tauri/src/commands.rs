@@ -36,3 +36,9 @@ pub async fn inspect_layer_pack(dir: PathBuf) -> Result<ImportReport, String> {
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())
 }
+
+/// Full-screen and battery state, for the settings UI and auto-pause (F08).
+#[tauri::command]
+pub fn get_power_state() -> tickerscape_wallpaper::PowerState {
+    tickerscape_wallpaper::power_state()
+}

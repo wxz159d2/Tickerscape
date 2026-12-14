@@ -5,6 +5,7 @@ members = [
     "crates/provider",
     "crates/layerpack",
     "crates/signals",
+    "crates/wallpaper",
 ]
 
 [workspace.package]
@@ -21,11 +22,13 @@ rust_decimal = { version = "1", features = ["serde-str"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+tracing = "0.1"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Only platform FFI modules may opt out, with a module-level allow and a reason.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"
