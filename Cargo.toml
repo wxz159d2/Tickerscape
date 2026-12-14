@@ -6,6 +6,7 @@ members = [
     "crates/layerpack",
     "crates/signals",
     "crates/wallpaper",
+    "crates/bindings",
 ]
 
 [workspace.package]
