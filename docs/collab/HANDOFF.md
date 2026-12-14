@@ -15,6 +15,16 @@
 
 ## 紀錄
 
+### 2026-12-15 00:52 · antigravity · W07：主題執行環境
+- 做了什麼：建立 `@tickerscape/theme-runtime`（`packages/theme-runtime`），實作 `theme-protocol` v0 宿主端：
+  - `createSandboxedIframe`：以 `sandbox="allow-scripts"` 與 `referrerpolicy="no-referrer"` 建立隔離 iframe。
+  - `ThemeChannel`：處理 `ready` → `init` 交握、依主題 `manifest.json` 白名單過濾並將 `params` 限制在 `0..1`（丟棄未宣告鍵）、白名單過濾 `event`、即時送出老闆鍵 `freeze` 與 `session` 狀態。
+  - `PerfBudget`：依主題回報的 `perf`（`fps`、`frameMs`）自動降頻（30 → 20 → 15 → 10 fps）與恢復，並支援外部上限（省電／遮蔽暫停）。
+- 分支 / 提交：`antigravity/W07-theme-runtime`（疊在 `antigravity/S04-ui-scaffold` 之上）。
+- 驗證方式與結果：`pnpm typecheck`、`pnpm lint`、`pnpm test`（5 tests 全數通過）。
+- 下一步：開始 W13 主題 SDK、範本、本機預覽與歷史回放資料。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 00:51 · antigravity · C01、S04：契約審閱與 Svelte 5 設定介面骨架
 - 做了什麼：
   - C01：審閱 `docs/contracts/` 四份草案（`theme-protocol`、`ipc`、`provider-adapter`、`layer-pack`），並在 GitHub 上以 `gh pr review --comment` 審閱 PR #4（核心骨架與圖層匯入契約）與 PR #5（訊號引擎）。
