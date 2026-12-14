@@ -15,6 +15,17 @@
 
 ## 紀錄
 
+### 2026-12-15 00:53 · antigravity · W13：主題 SDK、範本與歷史回放資料
+- 做了什麼：建立 `@tickerscape/theme-sdk`（`packages/theme-sdk`）：
+  - `connectTheme` 與 `ParamSmoother`：主題端 `theme-protocol` v0 連線、參數平滑插值、FPS 限速、老闆鍵凍結即時重繪與 `perf` 回報。
+  - `REPLAY_SCENARIOS` 與 `sampleReplay`：內建「大漲日（`rally-day`）、大跌日（`crash-day`）、盤整日（`sideways-day`）」三段歷史回放資料與插值器。
+  - `layer-prompts/base.txt`、`layer-prompts/variants.txt` 與 `generateLayerSplitPrompt` / `generateVariantPrompt`：依 `docs/contracts/layer-pack.md` §5 實作英文 prompt 產生器與標準檔名（自動 `-a`/`-b` 後綴）。
+  - `templates/starter/`：最小主題範本（`manifest.json`、`bindings.default.json`、`CREDITS.md`）。
+- 分支 / 提交：`antigravity/W13-theme-sdk`（疊在 `antigravity/W07-theme-runtime` 之上）。
+- 驗證方式與結果：`pnpm typecheck`、`pnpm lint`、`pnpm test`（9 tests 全數通過）。
+- 下一步：開始 W11 多語系（五語系字串、標的在地名稱、格式化）。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 00:52 · antigravity · W07：主題執行環境
 - 做了什麼：建立 `@tickerscape/theme-runtime`（`packages/theme-runtime`），實作 `theme-protocol` v0 宿主端：
   - `createSandboxedIframe`：以 `sandbox="allow-scripts"` 與 `referrerpolicy="no-referrer"` 建立隔離 iframe。

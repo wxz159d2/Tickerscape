@@ -252,6 +252,15 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/theme-sdk:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@tickerscape/theme-runtime':
+        specifier: workspace:*
+        version: link:../theme-runtime
+
 packages:
 
   '@esbuild/aix-ppc64@0.25.12':

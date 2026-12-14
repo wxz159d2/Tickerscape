@@ -1,0 +1,7 @@
+{
+  "themeId": "starter-template",
+  "bindings": [
+    { "signal": "watchlist.change", "param": "mood" },
+    { "signal": "watchlist.volatility", "param": "energy" }
+  ]
+}

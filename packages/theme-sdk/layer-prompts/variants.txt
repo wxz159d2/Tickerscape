@@ -1,0 +1,4 @@
+Using the attached layer, create two variants with identical size, framing and alignment:
+"{ID}.up.png": the same scene in a brighter, warmer, optimistic mood.
+"{ID}.down.png": the same scene in a darker, cooler, overcast mood.
+Change only lighting, color and weather. Do not move, add or remove any object.
