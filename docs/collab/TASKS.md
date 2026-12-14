@@ -1,0 +1,41 @@
+# 任務看板
+
+規則：只做「負責」是自己或「—」（未認領）的任務。認領時把「負責」改成自己、「狀態」改為「進行中」、填分支。狀態值：待辦、進行中、待審、卡住、完成。
+編號 W 對應設計文件「開發內容」；S 為專案起步任務；C 為契約任務。
+
+## 起步（先做）
+
+| 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
+| --- | --- | --- | --- | --- | --- |
+| S01 | 在 Windows 與 Mac 安裝 Rust 工具鏈（rustup）與 Tauri 2 前置需求；本機已有 Node 24、git、gh，缺 Rust 與 pnpm | human | — | 待辦 | — |
+| S02 | 決定是否建立 GitHub 遠端儲存庫（建議私有起步，MVP 前轉公開） | human | — | 待辦 | — |
+| S03 | 建立 Tauri 2 專案骨架於 `apps/desktop`、Cargo workspace、`rust-toolchain.toml`、CI 建置兩平台 | claude | S01 | 待辦 | — |
+| S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待辦 | — |
+| C01 | 審閱三份契約草案（theme-protocol、ipc、provider-adapter），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
+
+## MVP
+
+| 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
+| --- | --- | --- | --- | --- | --- |
+| W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停 | claude | S03 | 待辦 | — |
+| W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 待辦 | — |
+| W03 | 首批轉接器：Twelve Data、Finnhub、Binance、Coinbase、CoinGecko + 台日韓區域型各一家 | claude | W02、區域資料源決策 | 待辦 | — |
+| W04 | 交易所行事曆：時段、假日、時區 | claude | S03 | 待辦 | — |
+| W05 | 訊號引擎 | claude | W02 | 待辦 | — |
+| W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
+| W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待辦 | — |
+| W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |
+| W09 | 設定介面：精靈、標的管理、映射編輯器、資料源教學 | antigravity | S04、C01 | 待辦 | — |
+| W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 待辦 | — |
+| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待辦 | — |
+| W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新 | claude | S03 | 待辦 | — |
+| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待辦 | — |
+| W14 | 官網與文件站（五語系） | antigravity | W11 | 待辦 | — |
+
+## 之後
+
+| 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
+| --- | --- | --- | --- | --- | --- |
+| W15 | Pro 功能（v1.1） | — | MVP | 待辦 | — |
+| W16 | 主題市集（v1.2） | — | W15 | 待辦 | — |
+| W17 | Linux（社群） | — | MVP | 待辦 | — |

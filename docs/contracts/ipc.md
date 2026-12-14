@@ -1,0 +1,30 @@
+# 設定介面 ↔ 核心 IPC（草案 v0）
+
+設定介面透過 Tauri `invoke` 呼叫核心 command，並監聽核心事件。命名：command 用 `snake_case` 動詞開頭，事件用 `領域://名稱`。
+
+## Commands（介面 → 核心）
+
+| Command | 參數 | 回傳 | 說明 |
+| --- | --- | --- | --- |
+| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、教學頁 ID |
+| `recommend_providers` | `markets: Market[]` | `ProviderInfo[]` | 涵蓋所選市場的最少 Key 組合 |
+| `save_api_key` | `provider: string, key: string` | `void` | 存進系統鑰匙圈或加密檔；之後介面再也拿不到原文 |
+| `test_provider` | `provider: string` | `ProviderTestResult` | 連線成功與否、即時或延遲、可用標的數、剩餘額度 |
+| `remove_api_key` | `provider: string` | `void` | |
+| `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱 |
+| `set_watchlist` | `assets: string[]` | `void` | 標的以 `交易所:代號` 表示，例如 `TWSE:2330` |
+| `list_themes` / `apply_theme` | `themeId`、`monitorId` | | |
+| `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
+| `set_boss_hotkey` | `accelerator: string` | `void` | |
+
+## Events（核心 → 介面）
+
+| 事件 | 內容 | 說明 |
+| --- | --- | --- |
+| `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
+| `data://quote` | `{ asset, price, changePct, ts, delayed }` | 只送給設定介面與解碼小卡，**絕不**送進主題 |
+| `app://freeze` | `{ on }` | 老闆鍵狀態 |
+
+## 待決
+
+- 型別定義的單一來源：由 Rust 以 `ts-rs` 或 `specta` 自動產生 TypeScript 型別（建議），或手寫同步。
