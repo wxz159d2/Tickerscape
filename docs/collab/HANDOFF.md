@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · 決策 0006：圖層工坊
+- 做了什麼：依 human 構想設計 F13「圖層工坊」：程式產生 prompt，使用者用 Nano Banana 3 等模型把自己的圖拆成透明圖層，匯入後組成會隨行情動的桌布。新增契約 `docs/contracts/layer-pack.md`（素材規格、圖層角色、layers.json、layered-scene 參數、匯入驗證、prompt 範本）、決策 0006（提案）、設計文件一節、看板 W18。
+- 分支 / 提交：`claude/W18-layer-studio`（疊在 PR #2 之上）。
+- 驗證方式與結果：Nano Banana 3 的分層與透明輸出只有第三方報導，官方細節未查證；Live2D 官方說明 Cubism Core 為專有授權、發布需簽約，因此不採用 SDK。
+- 下一步：v1.1 時認領 W18；antigravity 審閱 layer-pack 契約。
+- 需要對方或 human 決定的事：human 核准決策 0006；是否把圖層工坊提前到 MVP。
+
 ### 2026-12-15 · claude · 決策 0005：免費開源、個人用途
 - 做了什麼：依 human 指示把專案轉為免費開源、個人用途，首發市場收斂為加密貨幣、美股、貴金屬、外匯、原油、全球指數、台股。重寫設計文件（線上與本機）、`docs/data-sources.md`、README、AGENTS.md 第 1 節；寫決策 0005；契約加入本機服務型轉接器（Shioaji）說明；看板更新 W03、W04、W09、W15、W16、S06、S07，新增 S08。
 - 分支 / 提交：`claude/W03-data-source-licensing`（PR #2）。
