@@ -35,6 +35,7 @@
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
 | W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待辦 | — |
 | W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 待辦 | — |
+| W18 | 圖層工坊（MVP，決策 0006）：prompt 產生器、圖層匯入與驗證（核心）、layered-scene 主題與工坊介面（前端）；規格見 docs/contracts/layer-pack.md | — | W07、W13 | 待辦 | — |
 
 ## 之後
 
