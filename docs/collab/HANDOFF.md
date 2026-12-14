@@ -15,6 +15,20 @@
 
 ## 紀錄
 
+### 2026-12-15 01:20 · antigravity · W09、W10（介面）：設定精靈、標的管理、映射編輯器與解碼小卡
+- 做了什麼：
+  - 新增 `apps/desktop/src/lib/providers.ts`：依 `docs/data-sources.md` 同步全部 7 類首發市場與 10 家首發資料源（授權等級 A/B/C、是否需 Key、是否需券商開戶、是否延遲、本機服務）與最少 Key 組合推薦演算法（`recommendProvidersForMarkets`）。
+  - 新增五語系 `locales/{zh-TW,zh-CN,en,ja,ko}/settings.json` 並掛載至 `i18n.ts`。
+  - 新增 `apps/desktop/src/components/SettingsPanel.svelte` 並整合進側欄「設定」：
+    1. **資料源與設定精靈**：7 類市場切換、推薦資料源、授權等級徽章（A/B/C）、即時／延遲／需開戶標記、密碼欄 Key 輸入、以及完整 4 步驟永豐 Shioaji 本機服務安裝與簽署教學。
+    2. **追蹤清單**：不設人為檔數上限（決策 0005），支援在地名稱顯示與熱門標的快速加入。
+    3. **映射密碼本**：四款主題的視覺參數對標準市場訊號映射與反向開關。
+    4. **隱身與解碼小卡（W10 介面）**：全域老闆鍵快捷鍵設定、漲跌配色偏好、解碼小卡與模擬老闆鍵即時隱藏／還原。
+- 分支 / 提交：`antigravity/W09-settings-ui`（疊在 `antigravity/W08-launch-themes` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 5 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（23 tests 全數通過）、`pnpm build` 全數通過；以內建瀏覽器實測四分頁與老闆鍵凍結／解除（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/4e0b92f2-4274-4e32-b057-2b30d0dc9c25/final_step_14.png`。
+- 下一步：開始 W14 五語系官網與文件站（含「支援市場與資料授權」頁）。
+- 需要對方或 human 決定的事：W10 核心端（全域老闆鍵與處理程序中性化）待 claude 實作後與介面串接。
+
 ### 2026-12-15 01:16 · antigravity · W08：首發三款主題（韭菜生長圖、城市夜景、水族箱）
 - 做了什麼：
   - 新增三款首發主題套件：`themes/leek-field`（韭菜生長圖／Meadow Harvest，含 `sickle_cut` 事件）、`themes/city-night`（城市夜景，含 `fireworks` 事件）、`themes/aquarium`（水族箱，含 `feeding_frenzy` 事件）。每款皆附 `manifest.json`、`bindings.default.json`、`CREDITS.md`、100% 程式化 Canvas 2D 渲染器、老闆鍵 `freeze` 中性還原與單元測試。

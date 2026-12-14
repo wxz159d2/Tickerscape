@@ -3,37 +3,42 @@ import { LOCALES, type LayerPackProblem, type Locale } from "@tickerscape/contra
 
 import enCommon from "@locales/en/common.json";
 import enLayerStudio from "@locales/en/layer-studio.json";
+import enSettings from "@locales/en/settings.json";
 import enSymbols from "@locales/en/symbols.json";
 import enThemes from "@locales/en/themes.json";
 
 import jaCommon from "@locales/ja/common.json";
 import jaLayerStudio from "@locales/ja/layer-studio.json";
+import jaSettings from "@locales/ja/settings.json";
 import jaSymbols from "@locales/ja/symbols.json";
 import jaThemes from "@locales/ja/themes.json";
 
 import koCommon from "@locales/ko/common.json";
 import koLayerStudio from "@locales/ko/layer-studio.json";
+import koSettings from "@locales/ko/settings.json";
 import koSymbols from "@locales/ko/symbols.json";
 import koThemes from "@locales/ko/themes.json";
 
 import zhCnCommon from "@locales/zh-CN/common.json";
 import zhCnLayerStudio from "@locales/zh-CN/layer-studio.json";
+import zhCnSettings from "@locales/zh-CN/settings.json";
 import zhCnSymbols from "@locales/zh-CN/symbols.json";
 import zhCnThemes from "@locales/zh-CN/themes.json";
 
 import zhTwCommon from "@locales/zh-TW/common.json";
 import zhTwLayerStudio from "@locales/zh-TW/layer-studio.json";
+import zhTwSettings from "@locales/zh-TW/settings.json";
 import zhTwSymbols from "@locales/zh-TW/symbols.json";
 import zhTwThemes from "@locales/zh-TW/themes.json";
 
 type Catalog = Record<string, string>;
 
 const CATALOGS: Record<Locale, Catalog> = {
-  "zh-TW": { ...zhTwCommon, ...zhTwThemes, ...zhTwLayerStudio },
-  "zh-CN": { ...zhCnCommon, ...zhCnThemes, ...zhCnLayerStudio },
-  en: { ...enCommon, ...enThemes, ...enLayerStudio },
-  ja: { ...jaCommon, ...jaThemes, ...jaLayerStudio },
-  ko: { ...koCommon, ...koThemes, ...koLayerStudio },
+  "zh-TW": { ...zhTwCommon, ...zhTwThemes, ...zhTwLayerStudio, ...zhTwSettings },
+  "zh-CN": { ...zhCnCommon, ...zhCnThemes, ...zhCnLayerStudio, ...zhCnSettings },
+  en: { ...enCommon, ...enThemes, ...enLayerStudio, ...enSettings },
+  ja: { ...jaCommon, ...jaThemes, ...jaLayerStudio, ...jaSettings },
+  ko: { ...koCommon, ...koThemes, ...koLayerStudio, ...koSettings },
 };
 
 const SYMBOLS: Record<Locale, Catalog> = {

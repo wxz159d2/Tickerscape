@@ -9,6 +9,7 @@
   } from "./lib/i18n.ts";
   import { getAppInfo, isTauriRuntime, listProviders } from "./lib/ipc.ts";
   import LayerStudio from "./components/LayerStudio.svelte";
+  import SettingsPanel from "./components/SettingsPanel.svelte";
   import ThemeGallery from "./components/ThemeGallery.svelte";
 
   type NavSection = "overview" | "themes" | "layerStudio" | "settings";
@@ -177,6 +178,8 @@
       <ThemeGallery {locale} />
     {:else if activeSection === "layerStudio"}
       <LayerStudio {locale} />
+    {:else if activeSection === "settings"}
+      <SettingsPanel {locale} />
     {:else}
       <section class="card">
         <p class="muted">{t("placeholder.comingSoon")}</p>
