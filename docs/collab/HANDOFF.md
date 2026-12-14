@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-14 · claude · 區域資料源查證
+- 做了什麼：查證台日韓行情 API 的費用、即時性與條款，結果寫入設計文件「台日韓區域資料源查證」。台灣建議富果，韓國建議 KIS；日本 kabuステーション API 禁止第三方程式、J-Quants 限私人使用且只有收盤資料，目前沒有合規的即時來源。
+- 分支 / 提交：`claude/S01-S02-environment`（PR #1）。
+- 驗證方式與結果：J-Quants 與 KIS 官方頁面拒絕自動讀取，相關條款引自搜尋結果，需人工再確認。
+- 下一步：human 決定日本首發方案；之後寫成決策紀錄並更新 provider-adapter 契約。
+- 需要對方或 human 決定的事：日本首發用什麼資料；是否向富果、KIS 書面確認第三方開源程式的使用條款。
+
 ### 2026-12-14 · claude · 決策 0003
 - 做了什麼：記錄 human 的四項決定：macOS 以 CI 建置、租雲端 Mac 驗證；首發前才申請簽章；免費版 5 檔上限於 MVP 即實施；自動更新用 GitHub Releases。見 docs/decisions/0003-dev-infrastructure.md。
 - 分支 / 提交：`claude/S01-S02-environment`（PR #1）。
