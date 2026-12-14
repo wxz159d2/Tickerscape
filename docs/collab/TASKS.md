@@ -11,6 +11,8 @@
 | S02 | 建立 GitHub 遠端儲存庫：已建私有庫 https://github.com/wxz159d2/Tickerscape ，MVP 前轉公開 | human | — | 完成 | — |
 | S03 | 建立 Tauri 2 專案骨架於 `apps/desktop`、Cargo workspace、`rust-toolchain.toml`、CI 建置兩平台 | claude | S01 | 待辦 | — |
 | S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待辦 | — |
+| S05 | macOS 實機驗證：需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac），驗證桌布嵌入與安裝流程 | human | W01、W12 | 待辦 | — |
+| S06 | 首發前申請 Apple Developer 帳號（每年 99 美元）與 Windows 程式碼簽章服務 | human | — | 待辦 | — |
 | C01 | 審閱三份契約草案（theme-protocol、ipc、provider-adapter），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
 
 ## MVP
@@ -25,10 +27,10 @@
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待辦 | — |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |
-| W09 | 設定介面：精靈、標的管理、映射編輯器、資料源教學 | antigravity | S04、C01 | 待辦 | — |
+| W09 | 設定介面：精靈、標的管理（免費版上限 5 檔）、映射編輯器、資料源教學 | antigravity | S04、C01 | 待辦 | — |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 待辦 | — |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待辦 | — |
-| W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新 | claude | S03 | 待辦 | — |
+| W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
 | W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待辦 | — |
 | W14 | 官網與文件站（五語系） | antigravity | W11 | 待辦 | — |
 
