@@ -15,6 +15,16 @@
 
 ## 紀錄
 
+### 2026-12-15 00:55 · antigravity · W11：五語系多語系、標的在地名稱與格式
+- 做了什麼：
+  - 於 `locales/{zh-TW,zh-CN,en,ja,ko}/` 補齊 `symbols.json`（七類首發市場常見標的在地名稱）、`themes.json`（首發三主題與 `layered-scene`，其中「韭菜」於 en/ja/ko 依規範在地化）與 `layer-studio.json`（含契約 `layer-pack` §4 全部 13 個 `layerStudio.problem.<code>` ICU 訊息）。
+  - 擴充 `apps/desktop/src/lib/i18n.ts`：新增 `localizeSymbol`、`formatPercent`、`formatPrice`、`formatBytes`、`formatDateTime` 與 `formatLayerProblem`。
+  - 補齊單元測試驗證 5 語系 × 4 命名空間鍵一致性與全部 13 個 Problem 代碼格式化。
+- 分支 / 提交：`antigravity/W11-i18n`（疊在 `antigravity/W13-theme-sdk` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 4 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（12 tests 全數通過）。
+- 下一步：開始 W18b 圖層工坊前端（`themes/layered-scene` 主題與工坊介面）。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 00:53 · antigravity · W13：主題 SDK、範本與歷史回放資料
 - 做了什麼：建立 `@tickerscape/theme-sdk`（`packages/theme-sdk`）：
   - `connectTheme` 與 `ParamSmoother`：主題端 `theme-protocol` v0 連線、參數平滑插值、FPS 限速、老闆鍵凍結即時重繪與 `perf` 回報。
