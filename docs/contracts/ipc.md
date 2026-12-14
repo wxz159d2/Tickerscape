@@ -6,7 +6,7 @@
 
 | Command | 參數 | 回傳 | 說明 |
 | --- | --- | --- | --- |
-| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、教學頁 ID |
+| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、授權資訊（`LicenseInfo`：等級 A／B／C、是否需開戶、是否延遲、出處標示、條款連結、查證日期）、教學頁 ID |
 | `recommend_providers` | `markets: Market[]` | `ProviderInfo[]` | 涵蓋所選市場的最少 Key 組合 |
 | `save_api_key` | `provider: string, key: string` | `void` | 存進系統鑰匙圈或加密檔；之後介面再也拿不到原文 |
 | `test_provider` | `provider: string` | `ProviderTestResult` | 連線成功與否、即時或延遲、可用標的數、剩餘額度 |

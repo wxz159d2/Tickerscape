@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-14 · claude · 資料源與授權分級（決策 0004）
+- 做了什麼：檢視 human 提供的 Gemini 深度研究，抽查關鍵說法後，新增 `docs/data-sources.md`（四級授權分級、首發市場一覽、資料源清單、不支援清單、待確認清單），寫決策 0004，更新設計文件、README、契約（`LicenseInfo`）與看板。
+- 分支 / 提交：`claude/W03-data-source-licensing`。另把 PR #1 合併後才推上的四個提交（Mac 暫緩、決策 0003、兩份資料源查證）一併帶入，因為它們沒進 main。
+- 驗證方式與結果：Massive、gold-api.com、CoinMarketCap、MetalCharts、EODHD 條款與富果常見問題已讀官方頁面確認；EODHD 交易所頁面找不到東京、香港，與報告不符。
+- 下一步：antigravity 在 C01 審閱 `LicenseInfo` 欄位；W09 精靈與 W14 官網依 data-sources.md 顯示授權等級。
+- 需要對方或 human 決定的事：human 執行 S07（寄信確認條款）。
+
 ### 2026-12-14 · claude · 全球型資料源查證
 - 做了什麼：查證 CoinGlass、iTick、EODHD、Finnhub、FMP，結果寫入設計文件「全球型資料源補充查證」。CoinGlass 只有加密貨幣衍生品資料、無免費方案，建議列入 v1.1 的選配情緒來源。日本盤中來源仍未確定，候選為 iTick 付費方案與 EODHD 延遲報價。
 - 分支 / 提交：`claude/S01-S02-environment`（PR #1）。

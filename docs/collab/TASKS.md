@@ -13,6 +13,7 @@
 | S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待辦 | — |
 | S05 | macOS 實機驗證：需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac），驗證桌布嵌入與安裝流程 | human | W01、W12 | 待辦 | — |
 | S06 | 首發前申請 Apple Developer 帳號（每年 99 美元）與 Windows 程式碼簽章服務 | human | — | 待辦 | — |
+| S07 | 寄信向富果、Finnhub、EODHD、OANDA、韓國投資證券與 Koscom、立花証券取得書面確認（問題見 docs/data-sources.md 第 7 節）；claude 可代擬信件 | human | — | 待辦 | — |
 | C01 | 審閱三份契約草案（theme-protocol、ipc、provider-adapter），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
 
 ## MVP
@@ -21,18 +22,18 @@
 | --- | --- | --- | --- | --- | --- |
 | W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停 | claude | S03 | 待辦 | — |
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 待辦 | — |
-| W03 | 首批轉接器：Twelve Data、Finnhub、Binance、Coinbase、CoinGecko + 台灣富果、韓國 KIS；日本方案待 human 決定（見設計文件「台日韓區域資料源查證」） | claude | W02、區域資料源決策 | 待辦 | — |
+| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0004）：Binance、Coinbase、CoinMarketCap、Finnhub、gold-api.com、OANDA、證交所與櫃買 OpenAPI、富果、EODHD、韓國投資證券 KIS；每個轉接器附授權資訊 | claude | W02 | 待辦 | — |
 | W04 | 交易所行事曆：時段、假日、時區 | claude | S03 | 待辦 | — |
 | W05 | 訊號引擎 | claude | W02 | 待辦 | — |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待辦 | — |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |
-| W09 | 設定介面：精靈、標的管理（免費版上限 5 檔）、映射編輯器、資料源教學 | antigravity | S04、C01 | 待辦 | — |
+| W09 | 設定介面：精靈、標的管理（免費版上限 5 檔）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲） | antigravity | S04、C01 | 待辦 | — |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 待辦 | — |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待辦 | — |
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
 | W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待辦 | — |
-| W14 | 官網與文件站（五語系） | antigravity | W11 | 待辦 | — |
+| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 待辦 | — |
 
 ## 之後
 
