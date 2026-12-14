@@ -34,7 +34,7 @@
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待審 | antigravity/W11-i18n |
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
 | W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待審 | antigravity/W13-theme-sdk |
-| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 待辦 | — |
+| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 待審 | antigravity/W14-website |
 | W18a | 圖層工坊（核心，決策 0006）：layers.json 型別、圖層匯入驗證（契約 layer-pack §4）、清除 EXIF、寫入主題包 | claude | S03 | 待審 | claude/S03-core-scaffold |
 | W18b | 圖層工坊（前端，決策 0006）：prompt 產生器（契約 layer-pack §5）、layered-scene 主題（視差、動作、網格變形、心情變體）、工坊編輯介面 | antigravity | W07、W13 | 待審 | antigravity/W18b-layer-studio |
 

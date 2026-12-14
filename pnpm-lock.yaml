@@ -312,6 +312,31 @@ importers:
         specifier: workspace:*
         version: link:../../packages/theme-sdk
 
+  website:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      '@tickerscape/theme-aquarium':
+        specifier: workspace:*
+        version: link:../themes/aquarium
+      '@tickerscape/theme-city-night':
+        specifier: workspace:*
+        version: link:../themes/city-night
+      '@tickerscape/theme-leek-field':
+        specifier: workspace:*
+        version: link:../themes/leek-field
+      svelte:
+        specifier: ^5.25.0
+        version: 5.61.0(@typescript-eslint/types@8.75.0)
+    devDependencies:
+      '@sveltejs/vite-plugin-svelte':
+        specifier: ^5.0.3
+        version: 5.1.1(supports-color@7.2.0)(svelte@5.61.0(@typescript-eslint/types@8.75.0))(vite@6.4.6)
+      vite:
+        specifier: ^6.2.2
+        version: 6.4.6
+
 packages:
 
   '@esbuild/aix-ppc64@0.25.12':

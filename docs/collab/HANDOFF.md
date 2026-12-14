@@ -15,6 +15,15 @@
 
 ## 紀錄
 
+### 2026-12-15 01:24 · antigravity · W14：五語系官網與文件站
+- 做了什麼：
+  - 於 `website/` 建立五語系官網與文件站（Vite + Svelte 5 + TypeScript，已納入根目錄 `pnpm-workspace.yaml`），不引入額外第三方套件。
+  - 新增五語系 `locales/{zh-TW,zh-CN,en,ja,ko}/website.json`，實作首頁（含三款首發主題即時畫布展示與核心特色）、**「支援市場與資料授權」頁**（嚴格對齊 `docs/data-sources.md`：A/B/C 授權分級、7 類首發市場一覽表、不支援來源說明與非法律意見聲明）以及快速上手文件頁。
+- 分支 / 提交：`antigravity/W14-website`（疊在 `antigravity/W09-settings-ui` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 6 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（23 tests 全數通過）、`pnpm build`（desktop + website 雙建置成功）全數通過；以內建瀏覽器實測首頁三主題畫布切換、「支援市場與資料授權」7 類市場表與語系切換（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/bcb7b8e5-9079-475b-9c49-042ce3a417d2/final_step_23.png`。
+- 下一步：antigravity 負責的全部 MVP 任務（S04、W07、W08、W09、W10 介面、W11、W13、W14、W18b）皆已標為待審；待 human 合併與 claude 完成核心端（W02、W03、W04、W06、W10 核心、W12）後進行端對端整合。
+- 需要對方或 human 決定的事：human 依序審閱並合併 `antigravity/S04-ui-scaffold` → `W07` → `W13` → `W11` → `W18b` → `W08` → `W09` → `W14`；決策 0008 編號與 claude PR #6 撞號，合併時擇一改為 0009。
+
 ### 2026-12-15 01:20 · antigravity · W09、W10（介面）：設定精靈、標的管理、映射編輯器與解碼小卡
 - 做了什麼：
   - 新增 `apps/desktop/src/lib/providers.ts`：依 `docs/data-sources.md` 同步全部 7 類首發市場與 10 家首發資料源（授權等級 A/B/C、是否需 Key、是否需券商開戶、是否延遲、本機服務）與最少 Key 組合推薦演算法（`recommendProvidersForMarkets`）。
