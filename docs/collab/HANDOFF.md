@@ -15,12 +15,47 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · 決策 0005：免費開源、個人用途
+- 做了什麼：依 human 指示把專案轉為免費開源、個人用途，首發市場收斂為加密貨幣、美股、貴金屬、外匯、原油、全球指數、台股。重寫設計文件（線上與本機）、`docs/data-sources.md`、README、AGENTS.md 第 1 節；寫決策 0005；契約加入本機服務型轉接器（Shioaji）說明；看板更新 W03、W04、W09、W15、W16、S06、S07，新增 S08。
+- 分支 / 提交：`claude/W03-data-source-licensing`（PR #2）。
+- 驗證方式與結果：查證 Shioaji 官方文件：命令列工具 `shioaji server start` 在本機提供 REST + SSE，任何語言可呼叫，因此 Rust 核心不必內嵌 Python。訂閱上限 200 檔、同一身分證最多 5 個連線。
+- 下一步：antigravity 在 C01 審閱契約；W09 精靈取消 5 檔上限並加入 Shioaji 教學；W14 官網依 data-sources.md 呈現市場與授權。
+- 需要對方或 human 決定的事：human 完成 S08（Shioaji 前置作業）；核心授權（Apache-2.0、MPL-2.0、GPL-3.0）待決。
+
+### 2026-12-14 · claude · 資料源與授權分級（決策 0004）
+- 做了什麼：檢視 human 提供的 Gemini 深度研究，抽查關鍵說法後，新增 `docs/data-sources.md`（四級授權分級、首發市場一覽、資料源清單、不支援清單、待確認清單），寫決策 0004，更新設計文件、README、契約（`LicenseInfo`）與看板。
+- 分支 / 提交：`claude/W03-data-source-licensing`。另把 PR #1 合併後才推上的四個提交（Mac 暫緩、決策 0003、兩份資料源查證）一併帶入，因為它們沒進 main。
+- 驗證方式與結果：Massive、gold-api.com、CoinMarketCap、MetalCharts、EODHD 條款與富果常見問題已讀官方頁面確認；EODHD 交易所頁面找不到東京、香港，與報告不符。
+- 下一步：antigravity 在 C01 審閱 `LicenseInfo` 欄位；W09 精靈與 W14 官網依 data-sources.md 顯示授權等級。
+- 需要對方或 human 決定的事：human 執行 S07（寄信確認條款）。
+
+### 2026-12-14 · claude · 全球型資料源查證
+- 做了什麼：查證 CoinGlass、iTick、EODHD、Finnhub、FMP，結果寫入設計文件「全球型資料源補充查證」。CoinGlass 只有加密貨幣衍生品資料、無免費方案，建議列入 v1.1 的選配情緒來源。日本盤中來源仍未確定，候選為 iTick 付費方案與 EODHD 延遲報價。
+- 分支 / 提交：`claude/S01-S02-environment`（PR #1）。
+- 驗證方式與結果：Finnhub 定價頁需瀏覽器、FMP 拒絕自動讀取，兩家未查到。
+- 下一步：等 human 決定日本首發方案，以及是否寫信向業者確認條款。
+- 需要對方或 human 決定的事：同上。
+
+### 2026-12-14 · claude · 區域資料源查證
+- 做了什麼：查證台日韓行情 API 的費用、即時性與條款，結果寫入設計文件「台日韓區域資料源查證」。台灣建議富果，韓國建議 KIS；日本 kabuステーション API 禁止第三方程式、J-Quants 限私人使用且只有收盤資料，目前沒有合規的即時來源。
+- 分支 / 提交：`claude/S01-S02-environment`（PR #1）。
+- 驗證方式與結果：J-Quants 與 KIS 官方頁面拒絕自動讀取，相關條款引自搜尋結果，需人工再確認。
+- 下一步：human 決定日本首發方案；之後寫成決策紀錄並更新 provider-adapter 契約。
+- 需要對方或 human 決定的事：日本首發用什麼資料；是否向富果、KIS 書面確認第三方開源程式的使用條款。
+
+### 2026-12-14 · claude · 決策 0003
+- 做了什麼：記錄 human 的四項決定：macOS 以 CI 建置、租雲端 Mac 驗證；首發前才申請簽章；免費版 5 檔上限於 MVP 即實施；自動更新用 GitHub Releases。見 docs/decisions/0003-dev-infrastructure.md。
+- 分支 / 提交：`claude/S01-S02-environment`（PR #1）。
+- 驗證方式與結果：僅文件變更。
+- 下一步：claude 開始 S03；S03 的 CI 要含 macOS 建置，更新器指向 GitHub Releases。antigravity 做 W09 時要實作 5 檔上限。
+- 需要對方或 human 決定的事：尚待決定核心授權、台日韓區域資料源、當機回報、契約細節。
+
 ### 2026-12-14 · claude · S01、S02
 - 做了什麼：在 Windows 開發機安裝 Rust（rustup，stable 1.100.1，MSVC 目標）與 pnpm 12.29.0；確認 MSVC Build Tools 2022 與 WebView2 已存在。建立 GitHub 私有庫並推送 main。
 - 分支 / 提交：`claude/S01-S02-environment`（本筆紀錄與看板更新）。
 - 驗證方式與結果：`rustc --version`、`cargo --version`、`pnpm --version` 皆正常；`origin/main` 已追蹤。
 - 下一步：claude 開始 S03（Tauri 骨架）；antigravity 可開始 C01（契約審閱）。
-- 需要對方或 human 決定的事：Mac 端尚未安裝 Rust 與 Xcode Command Line Tools（S01 未完成部分）。新開的終端機才會讀到 cargo 的 PATH，已開著的 Antigravity 需重開。私有庫在 GitHub 免費方案無法設定 main 分支保護，目前靠規則約束。
+- 需要對方或 human 決定的事：human 目前沒有 Mac，Mac 端環境暫緩；macOS 建置需改走 CI，實機測試方式待定。新開的終端機才會讀到 cargo 的 PATH，已開著的 Antigravity 需重開。私有庫在 GitHub 免費方案無法設定 main 分支保護，目前靠規則約束。
 
 ### 2026-12-14 · claude · 專案起步
 - 做了什麼：建立共同開發架構：`AGENTS.md`（共用規則）、`CLAUDE.md`、`GEMINI.md`（各代理入口）、`docs/collab/`（任務看板、交接紀錄）、`docs/contracts/`（三份契約草案）、`docs/conventions/`（四份規範）、`docs/decisions/`（決策紀錄）、目錄骨架。

@@ -5,13 +5,29 @@
 ```rust
 #[async_trait]
 pub trait ProviderAdapter: Send + Sync {
-    fn id(&self) -> &'static str;                  // "twelvedata"、"finnhub"、"binance"…
+    fn id(&self) -> &'static str;                  // "finnhub"、"binance"、"shioaji"…
     fn markets(&self) -> &[Market];                 // 涵蓋的市場
     fn needs_key(&self) -> bool;
+    fn license(&self) -> LicenseInfo;              // 授權等級與使用者須知，見 docs/data-sources.md
     fn rate_limit(&self) -> RateLimit;              // 每分鐘、每日上限
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError>;
     async fn subscribe(&self, assets: &[AssetId], tx: QuoteSender) -> Result<SubscriptionHandle, AdapterError>;
+}
+
+pub enum LicenseTier {
+    ExplicitlyAllowed, // A：條款明文允許用於第三方軟體
+    PublicData,        // B：公開行情，免帳號免 Key
+    PersonalUse,       // C：限個人使用，未取得書面確認
+}
+
+pub struct LicenseInfo {
+    pub tier: LicenseTier,
+    pub needs_brokerage_account: bool,  // 是否需在券商開戶
+    pub delayed: bool,                  // 預設方案是否為延遲行情
+    pub attribution: Option<&'static str>, // 必須顯示的資料來源字樣（若條款要求）
+    pub terms_url: &'static str,        // 資料商條款連結
+    pub verified_on: &'static str,      // 最後查證日期，例如 "2026-12-14"
 }
 
 pub struct Quote {
@@ -26,6 +42,10 @@ pub struct Quote {
 
 規則：
 - 轉接器不得把 Key 寫進日誌或錯誤訊息。
+- `license()` 的內容必須與 `docs/data-sources.md` 一致；條款變動時兩邊一起改。
+- 「不支援」等級的資料源不得實作轉接器。
+- **本機服務型轉接器**（例如 Shioaji）：資料源本身是使用者電腦上的官方服務（`shioaji server start`，localhost 的 REST + SSE）。轉接器負責偵測服務是否安裝、啟動與健康檢查，`test()` 要回報「未安裝」「未登入」「未完成永豐簽署或模擬測試」等可讀狀態。
+- 對可以下單的券商介面，轉接器只能呼叫行情相關端點，不得呼叫下單、帳務端點。
 - 支援 WebSocket 的資料源優先用推播；否則依 `rate_limit` 輪詢。
 - 標的代號一律轉成 `交易所:代號` 的統一格式。
 - 每個轉接器附錄製好的回應檔供測試（`crates/providers/tests/fixtures/<id>/`）。
