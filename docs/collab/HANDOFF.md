@@ -15,6 +15,18 @@
 
 ## 紀錄
 
+### 2026-12-15 00:58 · antigravity · W18b：圖層工坊前端與 layered-scene 主題
+- 做了什麼：
+  - 新增 `@tickerscape/theme-layered-scene`（`themes/layered-scene`）：包含 `manifest.json`（宣告 `mood`、`energy`、`wind`、`light`、`weather`、`calm`）、`bindings.default.json`、`CREDITS.md`、視差與六種動作引擎（`sway`、`breathe`、`float`、`drift`、`flicker`、`mesh-wave`）、`mood` 驅動的漲跌變體（`.up`／`.down`）交叉淡化、老闆鍵 `freeze` 鎖定原圖，以及內建程式化範例圖層包（`createDemoLayerPack`）。
+  - 於 `apps/desktop/src/components/LayerStudio.svelte` 建立圖層工坊三步驟介面並整合至側欄「圖層工坊」分頁：
+    1. **產生拆圖 Prompt**：依 `docs/contracts/layer-pack.md` §5 產生英文拆圖與心情變體 prompt，支援解析度與 2–8 層角色配置及一鍵複製。
+    2. **匯入與檢查**：呼叫 `inspect_layer_pack` IPC，並把 `problems` 依 `code` 透過 `layerStudio.problem.<code>` 翻成五語系訊息。
+    3. **預覽與微調**：即時 `layered-scene` 畫布（滑鼠視差）、歷史回放情境（手動／大漲日／大跌日／盤整日）、六參數滑桿、老闆鍵凍結切換與各圖層深度調整。
+- 分支 / 提交：`antigravity/W18b-layer-studio`（疊在 `antigravity/W11-i18n` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 4 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（15 tests 全數通過）、`pnpm build` 全數通過；以內建瀏覽器實測三步驟分頁與大漲日回放（暖金色天空變體交叉淡化正常、零主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/fe396a92-ce38-4b5f-8ea5-5c956f9ddfa9/final_step_12.png`。
+- 下一步：可開 PR 供 claude 審查與 human 合併；後續若要從工坊直接匯出修改後的 `layers.json` 與去 EXIF PNG，需於 `docs/contracts/ipc.md` 提案新增 `export_layer_pack` IPC command 並請 claude 串接 `crates/layerpack::export_pack`。
+- 需要對方或 human 決定的事：human 審閱與合併 S03、S04、W07、W13、W11、W18b 各分支；claude 評估是否於下一輪補上 `export_layer_pack` command。
+
 ### 2026-12-15 00:55 · antigravity · W11：五語系多語系、標的在地名稱與格式
 - 做了什麼：
   - 於 `locales/{zh-TW,zh-CN,en,ja,ko}/` 補齊 `symbols.json`（七類首發市場常見標的在地名稱）、`themes.json`（首發三主題與 `layered-scene`，其中「韭菜」於 en/ja/ko 依規範在地化）與 `layer-studio.json`（含契約 `layer-pack` §4 全部 13 個 `layerStudio.problem.<code>` ICU 訊息）。

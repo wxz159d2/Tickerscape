@@ -230,6 +230,12 @@ importers:
       '@tickerscape/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@tickerscape/theme-layered-scene':
+        specifier: workspace:*
+        version: link:../../themes/layered-scene
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
       intl-messageformat:
         specifier: ^10.7.16
         version: 10.7.18
@@ -260,6 +266,15 @@ importers:
       '@tickerscape/theme-runtime':
         specifier: workspace:*
         version: link:../theme-runtime
+
+  themes/layered-scene:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
 
 packages:
 

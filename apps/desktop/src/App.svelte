@@ -8,6 +8,7 @@
     LOCALES,
   } from "./lib/i18n.ts";
   import { getAppInfo, isTauriRuntime, listProviders } from "./lib/ipc.ts";
+  import LayerStudio from "./components/LayerStudio.svelte";
 
   type NavSection = "overview" | "themes" | "layerStudio" | "settings";
   type Appearance = "light" | "dark";
@@ -171,6 +172,8 @@
 
         <p class="muted">{t("status.providersCount", { count: providerCount })}</p>
       </section>
+    {:else if activeSection === "layerStudio"}
+      <LayerStudio {locale} />
     {:else}
       <section class="card">
         <p class="muted">{t("placeholder.comingSoon")}</p>
