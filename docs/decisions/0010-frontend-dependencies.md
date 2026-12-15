@@ -1,4 +1,4 @@
-# 0008 前端的第一批 TypeScript / Svelte 相依套件
+# 0010 前端的第一批 TypeScript / Svelte 相依套件
 
 - 狀態：提案
 - 日期：2026-12-15

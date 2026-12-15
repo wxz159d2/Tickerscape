@@ -15,6 +15,17 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · 整合核心與介面
+- 做了什麼：把 `antigravity/W14-website`（內含 S04、W07、W13、W11、W18b、W08、W09、W14）與核心合併；只有看板與交接紀錄有衝突，兩邊內容都保留。
+  - 前端相依套件的決策由 0008 改編號為 **0010**（0008 已給 windows 套件、0009 給網路套件）；較早紀錄中提到的前端「決策 0008」即現在的 0010。
+  - `apps/desktop/public/wallpaper.html`：桌布測試畫面放進前端建置輸出，否則桌布視窗是空白。
+- 驗證方式與結果：前端 23 項測試、型別檢查、lint、語系檢查、Rust 測試通過；Windows 上實際開啟，四個頁面可用，Binance、gold-api、Shioaji 報價都送到設定視窗；human 實測回報功能正常。
+- 下一步（antigravity）：
+  - `SettingsPanel.svelte` 的「儲存 Key」目前不會真的保存，畫面卻說已加密保存，請先停用或標示；核心的鑰匙圈指令完成後再接上。
+  - 貴金屬代號 `METAL:XAUUSD` 改為契約的 `SPOT:XAUUSD`；Shioaji 不需要在 Tickerscape 輸入 Key。
+  - 追蹤清單接上 `set_watchlist`、解碼小卡接上 `data://quote`。
+- 需要對方或 human 決定的事：決策 0009、0010 待 human 核准。
+
 ### 2026-12-15 · claude · W03 Shioaji 轉接器；S08 完成
 - 做了什麼：
   - human 完成 S08：簽署、模擬測試、建立行情＋正式環境權限的 Key，本機服務以正式模式登入成功（Shioaji 1.8.1）。
