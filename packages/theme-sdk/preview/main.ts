@@ -1,4 +1,4 @@
-import type { SessionState, ThemeManifest } from "@tickerscape/contracts";
+import type { Locale, SessionState, ThemeManifest } from "@tickerscape/contracts";
 import {
   createIframeTransport,
   createSandboxedIframe,
@@ -6,11 +6,42 @@ import {
 } from "@tickerscape/theme-runtime";
 import { REPLAY_SCENARIOS, sampleReplay } from "../src/replay.ts";
 
+type Catalog = Record<string, string>;
+
+function detectBrowserLocale(): Locale {
+  const langs = navigator.languages?.length ? navigator.languages : [navigator.language || "en"];
+  for (const raw of langs) {
+    const tag = raw.toLowerCase();
+    if (tag.startsWith("zh-tw") || tag.startsWith("zh-hk") || tag.startsWith("zh-hant")) {
+      return "zh-TW";
+    }
+    if (tag.startsWith("zh")) return "zh-CN";
+    if (tag.startsWith("ja")) return "ja";
+    if (tag.startsWith("ko")) return "ko";
+    if (tag.startsWith("en")) return "en";
+  }
+  return "en";
+}
+
 async function boot(): Promise<void> {
-  const manifestRes = await fetch("/__tickerscape/manifest.json");
+  const [manifestRes, guestHtmlRes, localesRes] = await Promise.all([
+    fetch("/__tickerscape/manifest.json"),
+    fetch("/__tickerscape/guest.html"),
+    fetch("/__tickerscape/locales.json"),
+  ]);
   const manifest = (await manifestRes.json()) as ThemeManifest;
-  const guestHtmlRes = await fetch("/__tickerscape/guest.html");
   const guestHtml = await guestHtmlRes.text();
+  const catalogs = (await localesRes.json()) as Partial<Record<Locale, Catalog>>;
+
+  const locale = detectBrowserLocale();
+  document.documentElement.lang = locale;
+  const t = (key: string): string => catalogs[locale]?.[key] ?? catalogs.en?.[key] ?? key;
+
+  document.title = t("preview.title");
+  for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) {
+    const key = el.dataset.i18n;
+    if (key) el.textContent = t(key);
+  }
 
   const titleEl = document.getElementById("theme-title");
   const metaEl = document.getElementById("theme-meta");
@@ -45,7 +76,7 @@ async function boot(): Promise<void> {
 
   const channel = new ThemeChannel(createIframeTransport(iframe), {
     manifest,
-    locale: "en",
+    locale,
     initialParams: currentParams,
     onPerf(sample, effectiveFps) {
       if (perfFpsEl) perfFpsEl.textContent = String(sample.fps);
@@ -88,6 +119,7 @@ async function boot(): Promise<void> {
   }
 
   // Dynamic event buttons from manifest.json
+  const declaredEventNames = new Set(manifest.events.map((e) => e.name));
   if (manifest.events.length === 0 && eventsSection) {
     eventsSection.style.display = "none";
   } else {
@@ -107,30 +139,27 @@ async function boot(): Promise<void> {
   type ReplayMode = "manual" | "rally-day" | "crash-day" | "sideways-day";
   let replayMode: ReplayMode = "manual";
   let replayStartMs = performance.now();
+  let lastProgress = 0;
   const replayButtons = new Map<string, HTMLButtonElement>();
 
   function setReplay(mode: ReplayMode): void {
     replayMode = mode;
     replayStartMs = performance.now();
+    lastProgress = 0;
     for (const [key, b] of replayButtons) {
       b.classList.toggle("active", key === mode);
     }
   }
 
-  const replayOptions: { id: ReplayMode; label: string }[] = [
-    { id: "manual", label: "Manual" },
-    { id: "rally-day", label: "Rally Day" },
-    { id: "crash-day", label: "Crash Day" },
-    { id: "sideways-day", label: "Sideways" },
-  ];
-  for (const opt of replayOptions) {
+  const replayOptions: ReplayMode[] = ["manual", "rally-day", "crash-day", "sideways-day"];
+  for (const mode of replayOptions) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = opt.label;
-    if (opt.id === "manual") btn.classList.add("active");
-    btn.addEventListener("click", () => setReplay(opt.id));
+    btn.textContent = t(`preview.replay.${mode}`);
+    if (mode === "manual") btn.classList.add("active");
+    btn.addEventListener("click", () => setReplay(mode));
     replayBox.appendChild(btn);
-    replayButtons.set(opt.id, btn);
+    replayButtons.set(mode, btn);
   }
 
   // Market sessions (pre / open / post / closed)
@@ -139,7 +168,7 @@ async function boot(): Promise<void> {
   for (const s of sessions) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = s;
+    btn.textContent = t(`preview.session.${s}`);
     if (s === "open") btn.classList.add("active");
     btn.addEventListener("click", () => {
       for (const [k, b] of sessionButtons) b.classList.toggle("active", k === s);
@@ -167,11 +196,13 @@ async function boot(): Promise<void> {
   fps30Btn?.addEventListener("click", () => applyFps(30));
   fps10Btn?.addEventListener("click", () => applyFps(10));
 
-  // Push replay parameters once per second (matching production 1 Hz cadence)
+  // Push replay parameters and fire keyframe events once per crossing
   window.setInterval(() => {
     if (replayMode === "manual" || frozen) return;
     const scenario = REPLAY_SCENARIOS[replayMode];
-    const progress = ((performance.now() - replayStartMs) % scenario.durationMs) / scenario.durationMs;
+    const progress =
+      ((performance.now() - replayStartMs) % scenario.durationMs) / scenario.durationMs;
+    const wrapped = progress < lastProgress;
     const sample = sampleReplay(scenario, progress);
     const mood = sample.params.mood ?? 0.5;
     const energy = sample.params.energy ?? 0.4;
@@ -190,7 +221,13 @@ async function boot(): Promise<void> {
         mapped[k] = mood;
       } else if (k === "traffic" || k === "activity" || k === "flow") {
         mapped[k] = energy;
-      } else if (k === "sunlight" || k === "lights" || k === "clarity" || k === "streams" || k === "brightness") {
+      } else if (
+        k === "sunlight" ||
+        k === "lights" ||
+        k === "clarity" ||
+        k === "streams" ||
+        k === "brightness"
+      ) {
         mapped[k] = light;
       } else if (k === "rain" || k === "fog" || k === "mist") {
         mapped[k] = weather;
@@ -209,6 +246,23 @@ async function boot(): Promise<void> {
     }
     channel.sendParams(mapped);
     channel.setSession(sample.session);
+
+    // Fire any keyframe event crossed since last tick, once per pass
+    for (const kf of scenario.keyframes) {
+      if (!kf.event) continue;
+      const crossed = wrapped
+        ? kf.at > lastProgress || kf.at <= progress
+        : kf.at > lastProgress && kf.at <= progress;
+      if (crossed) {
+        const targetEvent = declaredEventNames.has(kf.event.name)
+          ? kf.event.name
+          : manifest.events[0]?.name;
+        if (targetEvent) {
+          channel.sendEvent(targetEvent, kf.event.intensity);
+        }
+      }
+    }
+    lastProgress = progress;
   }, 500);
 }
 

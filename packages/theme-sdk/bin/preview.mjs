@@ -35,6 +35,14 @@ if (!existsSync(entryTs)) {
 
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 
+const previewLocales = {};
+for (const code of ["en", "zh-TW", "zh-CN", "ja", "ko"]) {
+  const locPath = resolve(repoRoot, "locales", code, "preview.json");
+  if (existsSync(locPath)) {
+    previewLocales[code] = JSON.parse(readFileSync(locPath, "utf8"));
+  }
+}
+
 // Load Vite from the existing workspace (no new third-party packages required).
 const viteEntry = resolve(repoRoot, "apps/desktop/node_modules/vite/dist/node/index.js");
 const vite = await import(pathToFileURL(viteEntry).href);
@@ -194,6 +202,11 @@ const server = await vite.createServer({
             res.end(JSON.stringify(manifest));
             return;
           }
+          if (req.url === "/__tickerscape/locales.json") {
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify(previewLocales));
+            return;
+          }
           if (req.url === "/__tickerscape/guest.html") {
             res.setHeader("Content-Type", "text/html; charset=utf-8");
             res.end(guestHtml);
@@ -207,4 +220,4 @@ const server = await vite.createServer({
 });
 
 await server.listen();
-console.log(`[theme:preview] Theme "${manifest.id}" (${themeArg}) ready at http://localhost:${port}/`);
+console.log(`[theme:preview] Theme "${manifest.id}" (${themeArg}) ready at http://127.0.0.1:${port}/`);

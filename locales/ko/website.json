@@ -60,7 +60,7 @@
   "site.docs.step3Desc": "부추 밭 성장도, 비 오는 도시 야경, 심해 산호 수족관, 유광 수묵 중 선택하거나 레이어 스튜디오에서 직접 시차 배경화면을 구성하세요.",
   "site.docs.gettingStarted.bossKeyTitle": "보스 키와 개인정보 보호",
   "site.docs.gettingStarted.bossKeyDesc": "언제든 보스 키를 누르면 100ms 이내에 시장 신호가 전혀 없는 평온한 중립 화면으로 고정됩니다. 테마는 가격, 종목 코드, API 키를 절대 받지 않습니다.",
-  "site.docs.providers.intro": "아래 데이터 소스 정보는 모두 docs/data-sources.md를 기준으로 작성되었습니다. 현재 코어 어댑터는 Binance, gold-api.com, SinoPac Shioaji만 구현되었으며 나머지는 계획 중입니다.",
+  "site.docs.providers.intro": "아래 데이터 소스 정보는 모두 docs/data-sources.md를 기준으로 작성되었습니다. 현재 코어 어댑터는 Binance, gold-api.com, Finnhub, SinoPac Shioaji가 구현되었으며 나머지는 계획 중입니다.",
   "site.docs.providers.statusImplemented": "구현 완료",
   "site.docs.providers.statusPlanned": "계획 중",
   "site.docs.providers.colProvider": "데이터 소스",

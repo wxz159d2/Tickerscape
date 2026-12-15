@@ -60,7 +60,7 @@
   "site.docs.step3Desc": "ニラ畑の成長・雨窓の夜景・水族館・流光水墨から選ぶか、レイヤースタジオで独自の視差壁紙を作成します。",
   "site.docs.gettingStarted.bossKeyTitle": "ボスキーとプライバシー",
   "site.docs.gettingStarted.bossKeyDesc": "ボスキーを押すと 100ms 以内に相場の手がかりがない穏やかな中立画面へ凍結します。テーマは価格・銘柄コード・API キーを受け取りません。",
-  "site.docs.providers.intro": "以下の情報はすべて docs/data-sources.md に基づいています。現在コアで実装済みのアダプタは Binance・gold-api.com・永豊 Shioaji のみで、その他は計画中です。",
+  "site.docs.providers.intro": "以下の情報はすべて docs/data-sources.md に基づいています。現在コアで実装済みのアダプタは Binance・gold-api.com・Finnhub・永豊 Shioaji で、その他は計画中です。",
   "site.docs.providers.statusImplemented": "実装済み",
   "site.docs.providers.statusPlanned": "計画中",
   "site.docs.providers.colProvider": "データソース",

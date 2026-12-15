@@ -13,7 +13,7 @@
 
   interface ProviderDocRow {
     name: string;
-    marketsKey: string;
+    marketsKeys: readonly string[];
     implemented: boolean;
     tier: string;
     accountKey: string;
@@ -21,11 +21,11 @@
   }
 
   // Strictly sourced from docs/data-sources.md.
-  // Only Binance, gold-api.com, and SinoPac Shioaji are implemented; all others are Planned.
+  // Binance, gold-api.com, Finnhub, and SinoPac Shioaji are implemented; all others are Planned.
   const PROVIDERS: readonly ProviderDocRow[] = [
     {
       name: "Binance",
-      marketsKey: "market.crypto",
+      marketsKeys: ["market.crypto"],
       implemented: true,
       tier: "B",
       accountKey: "site.docs.providers.accountNone",
@@ -33,15 +33,23 @@
     },
     {
       name: "gold-api.com",
-      marketsKey: "market.precious_metal",
+      marketsKeys: ["market.precious_metal"],
       implemented: true,
       tier: "A",
       accountKey: "site.docs.providers.accountNone",
       latencyKey: "site.docs.providers.latency30s",
     },
     {
+      name: "Finnhub",
+      marketsKeys: ["market.us_stock"],
+      implemented: true,
+      tier: "C",
+      accountKey: "site.docs.providers.accountFreeKey",
+      latencyKey: "site.docs.providers.latencyRealtime",
+    },
+    {
       name: "SinoPac Shioaji",
-      marketsKey: "market.tw_stock",
+      marketsKeys: ["market.tw_stock"],
       implemented: true,
       tier: "C",
       accountKey: "site.docs.providers.accountBroker",
@@ -49,7 +57,7 @@
     },
     {
       name: "Coinbase",
-      marketsKey: "market.crypto",
+      marketsKeys: ["market.crypto"],
       implemented: false,
       tier: "B",
       accountKey: "site.docs.providers.accountNone",
@@ -57,23 +65,15 @@
     },
     {
       name: "CoinMarketCap",
-      marketsKey: "market.crypto",
+      marketsKeys: ["market.crypto"],
       implemented: false,
       tier: "A",
       accountKey: "site.docs.providers.accountFreeKey",
       latencyKey: "site.docs.providers.latency15s",
     },
     {
-      name: "Finnhub",
-      marketsKey: "market.us_stock",
-      implemented: false,
-      tier: "C",
-      accountKey: "site.docs.providers.accountFreeKey",
-      latencyKey: "site.docs.providers.latencyRealtime",
-    },
-    {
       name: "Alpaca",
-      marketsKey: "market.us_stock",
+      marketsKeys: ["market.us_stock"],
       implemented: false,
       tier: "C",
       accountKey: "site.docs.providers.accountFreeKey",
@@ -81,7 +81,7 @@
     },
     {
       name: "MetalCharts",
-      marketsKey: "market.precious_metal",
+      marketsKeys: ["market.precious_metal"],
       implemented: false,
       tier: "A",
       accountKey: "site.docs.providers.accountFreeKey",
@@ -89,7 +89,12 @@
     },
     {
       name: "OANDA v20",
-      marketsKey: "market.fx",
+      marketsKeys: [
+        "market.fx",
+        "market.crude_oil",
+        "market.global_index",
+        "market.precious_metal",
+      ],
       implemented: false,
       tier: "C",
       accountKey: "site.docs.providers.accountDemo",
@@ -97,7 +102,7 @@
     },
     {
       name: "Fugle",
-      marketsKey: "market.tw_stock",
+      marketsKeys: ["market.tw_stock"],
       implemented: false,
       tier: "C",
       accountKey: "site.docs.providers.accountFugle",
@@ -105,7 +110,7 @@
     },
     {
       name: "TWSE / TPEx OpenAPI",
-      marketsKey: "market.tw_stock",
+      marketsKeys: ["market.tw_stock"],
       implemented: false,
       tier: "B",
       accountKey: "site.docs.providers.accountNone",
@@ -176,7 +181,7 @@
             {#each PROVIDERS as row (row.name)}
               <tr>
                 <td><strong>{row.name}</strong></td>
-                <td>{t(locale, row.marketsKey)}</td>
+                <td>{row.marketsKeys.map((k) => t(locale, k)).join(" · ")}</td>
                 <td>
                   <span class="status-chip" class:impl={row.implemented}>
                     {t(
