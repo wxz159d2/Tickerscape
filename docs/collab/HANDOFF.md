@@ -52,6 +52,22 @@
 - 下一步：配額重置後產出 G5 三張候選、G4 螢光池三張候選，以及已選定之 G2-B、G3-C 拆圖層定稿。
 - 需要對方或 human 決定的事：確認 G5 的原創主角設定（旅人持提燈／或改純風景無人物花丘），生圖前可微調。
 
+### 2026-12-15 21:57 · antigravity · W09：設定介面與主題畫廊接上核心 IPC
+- 做了什麼：
+  - 同步 `@tickerscape/contracts`（`packages/contracts/src/ipc.ts`）與 `apps/desktop/src/lib/ipc.ts`：對齊 `data://quote`（`price: string`、`volume`）、`WatchProblem`、`WallpaperState`、`PowerState`，補齊 `test_provider`、`search_assets`、`set_watchlist`、`list_themes`、`apply_theme`、`get_wallpaper_state`、`get_power_state` 與 `listenQuotes`（`data://quote`）。
+  - `apps/desktop/src/components/SettingsPanel.svelte`：
+    - 暫停「儲存 Key」輸入與按鈕並標示核心鑰匙圈尚在開發中，不再誤導已儲存。
+    - `shioaji` 改為 `needsKey: false`（顯示於本機 Shioaji CLI 登入，不在 Tickerscape 輸入 Key），並為核心已註冊的資料源加上「測試連線」（`test_provider`）按鈕與五語系狀態回報。
+    - 貴金屬代號由 `METAL:XAUUSD`/`METAL:XAGUSD` 統一改為契約的 `SPOT:XAUUSD`/`SPOT:XAGUSD`（五語系 `symbols.json` 同步更新）。
+    - 追蹤清單接上 `set_watchlist`（顯示 `WatchProblem[]`）與 `search_assets`（搜尋即時加入）。
+    - 解碼小卡改訂閱 `data://quote` 即時事件顯示真實 `price`、`changePct` 與 `delayed` 標記，移除假數據。
+  - `apps/desktop/src/components/ThemeGallery.svelte`：新增「套用到桌布」（呼叫 `apply_theme`）按鈕，啟動時呼叫 `get_wallpaper_state` 標記目前桌布主題。
+  - 五語系（`zh-TW`、`zh-CN`、`en`、`ja`、`ko`）補齊 `settings.json`、`themes.json`、`symbols.json` 全部新鍵。
+- 分支 / 提交：`antigravity/W09-core-wiring`（從最新 `main` `d6e852f` 開出）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 6 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（35 tests 全數通過）、`pnpm build`（desktop + theme-frame + website）全數通過；以內建瀏覽器實測「主題」套用按鈕與「設定」四分頁（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/86c5040b-4a6e-40d9-8d8d-bce33fe456be/final_step_12.png`。
+- 下一步：待 claude 完成鑰匙圈指令（`save_api_key`／`remove_api_key`）與 `get_bindings`／`set_bindings` 後再解鎖對應欄位；另外 PR #13 的 G1 9 張預覽圖可依 claude 修正後的樣張頁重出（待 PR #13 併入或另行更新）。
+- 需要對方或 human 決定的事：審閱並合併本 PR。
+
 ### 2026-12-15 · claude · W08d 雨窗夜城改用底圖 A
 - 做了什麼：human 選定 G1 候選 A。`themes/city-night` 以 `assets/city.webp`（由 `final/g1/rain-window-city.webp` 縮成 2560×1440）取代程式畫的城市；另以程式算出天空遮罩 `assets/sky-mask.webp`，讓天空隨漲跌由冷藍變成晚霞。車流消失點 (0.61, 0.325)。來源、prompt、條款連結寫在主題的 `CREDITS.md`。
 - 分支 / 提交：`claude/W08d-city-plate`（從 `claude/W01-live-wallpaper` 開出，等 PR #14 合併後再對 `main` 開 PR）

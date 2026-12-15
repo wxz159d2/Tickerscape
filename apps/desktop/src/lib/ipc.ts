@@ -1,5 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppInfo, ImportReport, ProviderInfo } from "@tickerscape/contracts";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  AppInfo,
+  AssetInfo,
+  DataQuoteEvent,
+  ImportReport,
+  PowerState,
+  ProviderInfo,
+  ProviderTestResult,
+  WallpaperState,
+  WatchProblem,
+} from "@tickerscape/contracts";
 
 declare global {
   interface Window {
@@ -19,6 +30,48 @@ export async function listProviders(): Promise<ProviderInfo[]> {
   return invoke<ProviderInfo[]>("list_providers");
 }
 
+export async function testProvider(provider: string): Promise<ProviderTestResult> {
+  return invoke<ProviderTestResult>("test_provider", { provider });
+}
+
+export async function searchAssets(query: string): Promise<AssetInfo[]> {
+  return invoke<AssetInfo[]>("search_assets", { query });
+}
+
+export async function getWatchlist(): Promise<string[]> {
+  return invoke<string[]>("get_watchlist");
+}
+
+export async function setWatchlist(assets: string[]): Promise<WatchProblem[]> {
+  return invoke<WatchProblem[]>("set_watchlist", { assets });
+}
+
+export async function listThemes(): Promise<string[]> {
+  return invoke<string[]>("list_themes");
+}
+
+export async function applyTheme(themeId: string): Promise<void> {
+  return invoke<void>("apply_theme", { themeId });
+}
+
+export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
+  return invoke<void>("set_wallpaper_enabled", { enabled });
+}
+
+export async function getWallpaperState(): Promise<WallpaperState> {
+  return invoke<WallpaperState>("get_wallpaper_state");
+}
+
+export async function getPowerState(): Promise<PowerState> {
+  return invoke<PowerState>("get_power_state");
+}
+
 export async function inspectLayerPack(dir: string): Promise<ImportReport> {
   return invoke<ImportReport>("inspect_layer_pack", { dir });
+}
+
+export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Promise<UnlistenFn> {
+  return listen<DataQuoteEvent>("data://quote", (event) => {
+    handler(event.payload);
+  });
 }

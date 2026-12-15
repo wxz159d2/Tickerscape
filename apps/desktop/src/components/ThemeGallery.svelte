@@ -7,13 +7,20 @@
   import { renderAquarium } from "@tickerscape/theme-aquarium";
   import { renderInkFlow } from "@tickerscape/theme-ink-flow";
   import { formatMessage } from "../lib/i18n.ts";
+  import {
+    applyTheme,
+    getWallpaperState,
+    isTauriRuntime,
+    setWallpaperEnabled,
+  } from "../lib/ipc.ts";
 
   interface Props {
     locale: Locale;
   }
 
   let { locale }: Props = $props();
-  const t = (key: string) => formatMessage(locale, key);
+  const t = (key: string, values?: Record<string, string | number>) =>
+    formatMessage(locale, key, values);
 
   type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow";
   const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
@@ -44,6 +51,11 @@
   ];
 
   let selected = $state<ThemeId>("leek-field");
+  let activeWallpaperTheme = $state<string | null>(null);
+  let wallpaperEnabled = $state<boolean>(false);
+  let togglingWallpaper = $state(false);
+  let applyError = $state("");
+  let applying = $state(false);
   let scenario = $state<"rally-day" | "crash-day" | "sideways-day">("rally-day");
   let frozen = $state(false);
   let eventPulse = $state(0);
@@ -55,6 +67,43 @@
 
   function triggerEvent(): void {
     eventPulse = 1;
+  }
+
+  async function applySelectedTheme(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    applying = true;
+    applyError = "";
+    try {
+      await applyTheme(selected);
+      activeWallpaperTheme = selected;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      applyError =
+        msg === "unsupported_platform"
+          ? t("theme.gallery.unsupportedPlatform")
+          : t("theme.gallery.applyError", { error: msg });
+    } finally {
+      applying = false;
+    }
+  }
+
+  async function toggleWallpaper(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    togglingWallpaper = true;
+    applyError = "";
+    const next = !wallpaperEnabled;
+    try {
+      await setWallpaperEnabled(next);
+      wallpaperEnabled = next;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      applyError =
+        msg === "unsupported_platform"
+          ? t("theme.gallery.unsupportedPlatform")
+          : t("theme.gallery.applyError", { error: msg });
+    } finally {
+      togglingWallpaper = false;
+    }
   }
 
   function frame(nowMs: number): void {
@@ -117,6 +166,16 @@
 
   onMount(() => {
     rafId = window.requestAnimationFrame(frame);
+    if (isTauriRuntime()) {
+      void getWallpaperState()
+        .then((state) => {
+          wallpaperEnabled = state.enabled;
+          activeWallpaperTheme = state.themeId;
+        })
+        .catch(() => {
+          // Wallpaper state unavailable
+        });
+    }
   });
 
   onDestroy(() => {
@@ -150,6 +209,50 @@
   </div>
 
   <div class="stage-card">
+    <div class="wallpaper-bar">
+      <div class="wallpaper-status">
+        <span class="dot" class:on={wallpaperEnabled} aria-hidden="true"></span>
+        <span>
+          {wallpaperEnabled ? t("theme.gallery.wallpaperOn") : t("theme.gallery.wallpaperOff")}
+        </span>
+        {#if !wallpaperEnabled && isTauriRuntime()}
+          <span class="saved-hint">{t("theme.gallery.applySavedNote")}</span>
+        {/if}
+      </div>
+
+      <div class="wallpaper-actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          disabled={!isTauriRuntime() || togglingWallpaper}
+          title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
+          onclick={() => void toggleWallpaper()}
+        >
+          {wallpaperEnabled
+            ? t("theme.gallery.disableWallpaper")
+            : t("theme.gallery.enableWallpaper")}
+        </button>
+
+        <button
+          type="button"
+          class="btn-primary"
+          disabled={!isTauriRuntime() || applying || activeWallpaperTheme === selected}
+          title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
+          onclick={() => void applySelectedTheme()}
+        >
+          {#if activeWallpaperTheme === selected}
+            {wallpaperEnabled ? t("theme.gallery.applied") : t("theme.gallery.selectedSaved")}
+          {:else}
+            {t("theme.gallery.apply")}
+          {/if}
+        </button>
+      </div>
+    </div>
+
+    {#if applyError}
+      <p class="apply-error">{applyError}</p>
+    {/if}
+
     <div class="canvas-wrap">
       <canvas bind:this={canvasEl} width="960" height="540"></canvas>
     </div>
@@ -232,14 +335,57 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
-    padding: 1rem;
+    padding: 0.9rem 1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 0.75rem;
+  }
+
+  .wallpaper-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .wallpaper-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .saved-hint {
+    font-size: 0.78rem;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+
+  .dot.on {
+    background: var(--status-ok);
+  }
+
+  .wallpaper-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .canvas-wrap {
     width: 100%;
+    max-height: 320px;
     aspect-ratio: 16 / 9;
     border-radius: 10px;
     overflow: hidden;
@@ -274,6 +420,28 @@
     border-radius: 8px;
     border: 1px solid var(--border-subtle);
     background: var(--bg-elevated);
+  }
+
+  .btn-primary {
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.84rem;
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .apply-error {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--status-err);
   }
 
   .btn-secondary {
