@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
+import { activeBladeCount, generateFieldBlades, hillsideHorizonY } from "./blades.ts";
 import { resolveLeekParams } from "./index.ts";
 
 describe("leek-field theme", () => {
@@ -19,5 +20,15 @@ describe("leek-field theme", () => {
         rain: 0,
       },
     );
+  });
+
+  it("generates depth-sorted blades under the hillside contour and scales density with growth", () => {
+    const blades = generateFieldBlades(600);
+    expect(blades.length).toBe(600);
+    for (let i = 1; i < blades.length; i += 1) {
+      expect(blades[i]!.depth).toBeGreaterThanOrEqual(blades[i - 1]!.depth);
+      expect(blades[i]!.y).toBeLessThanOrEqual(hillsideHorizonY(blades[i]!.x) + 0.02);
+    }
+    expect(activeBladeCount(2000, 1)).toBeGreaterThan(activeBladeCount(2000, 0));
   });
 });
