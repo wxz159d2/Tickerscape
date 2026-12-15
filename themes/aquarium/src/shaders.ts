@@ -109,15 +109,16 @@ void main() {
   vDepth = aPosSize.w;
   vTailPhase = aMotion.y;
 
-  float halfW = aPosSize.z * 1.65;
-  float halfH = aPosSize.z * 0.62;
+  float portraitScale = min(1.0, uAspect);
+  float halfW = aPosSize.z * 1.65 * portraitScale;
+  float halfH = aPosSize.z * 0.62 * portraitScale;
   float facing = aMotion.z < 0.0 ? -1.0 : 1.0;
   vec2 local = vec2(corner.x * halfW * facing, corner.y * halfH);
 
   float c = cos(aMotion.x);
   float s = sin(aMotion.x);
   vec2 rot = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
-  rot.x /= max(0.5, uAspect);
+  rot.x /= max(0.4, uAspect);
 
   vec2 pos = aPosSize.xy + rot;
   gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
