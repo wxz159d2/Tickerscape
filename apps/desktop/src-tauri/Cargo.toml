@@ -22,6 +22,8 @@ tickerscape-layerpack = { path = "../../../crates/layerpack" }
 tickerscape-wallpaper = { path = "../../../crates/wallpaper" }
 tickerscape-hub = { path = "../../../crates/hub" }
 tickerscape-providers = { path = "../../../crates/providers" }
+tickerscape-signals = { path = "../../../crates/signals" }
+tickerscape-bindings = { path = "../../../crates/bindings" }
 tokio.workspace = true
 tracing.workspace = true
 

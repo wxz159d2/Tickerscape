@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const localesDir = fileURLToPath(new URL("../../locales", import.meta.url));
 
 export default defineConfig({
@@ -24,5 +25,8 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
     target: "es2022",
+    rollupOptions: {
+      input: [page("./index.html"), page("./wallpaper.html")],
+    },
   },
 });

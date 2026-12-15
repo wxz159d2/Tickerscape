@@ -1,0 +1,113 @@
+import type { Locale, ThemeManifest } from "@tickerscape/contracts";
+import {
+  createIframeTransport,
+  createSandboxedIframe,
+  ThemeChannel,
+  type MessageTransport,
+} from "@tickerscape/theme-runtime";
+
+export type PauseReason = "fullscreen_app" | "battery_saver";
+
+/** `wallpaper://frame` payload (docs/contracts/ipc.md). */
+export interface WallpaperFrame {
+  t: number;
+  params: Record<string, number>;
+  events: string[];
+}
+
+/** One sandboxed theme on screen. */
+export interface Layer {
+  transport: MessageTransport;
+  reveal(): void;
+  remove(): void;
+}
+
+const BATTERY_SAVER_FPS = 10;
+const FADE_MS = 900;
+
+/** Null means no cap; 0 stops drawing. */
+export function fpsCapFor(pause: PauseReason | null): number | null {
+  if (pause === "fullscreen_app") return 0;
+  return pause === "battery_saver" ? BATTERY_SAVER_FPS : null;
+}
+
+/**
+ * Shows one theme at a time. A new theme loads behind the scenes and fades in
+ * over the old one when it is ready, so the desktop never flashes.
+ */
+export class WallpaperStage {
+  private readonly manifests: ReadonlyMap<string, ThemeManifest>;
+  private readonly locale: Locale;
+  private readonly createLayer: (themeId: string) => Layer;
+  private active: { channel: ThemeChannel; layer: Layer }[] = [];
+  private pause: PauseReason | null = null;
+
+  constructor(
+    manifests: readonly ThemeManifest[],
+    locale: Locale,
+    createLayer: (themeId: string) => Layer,
+  ) {
+    this.manifests = new Map(manifests.map((m) => [m.id, m]));
+    this.locale = locale;
+    this.createLayer = createLayer;
+  }
+
+  show(themeId: string, params: Record<string, number> = {}): void {
+    const manifest = this.manifests.get(themeId);
+    if (!manifest) {
+      console.error(`unknown theme ${themeId}`);
+      return;
+    }
+    const layer = this.createLayer(themeId);
+    const channel = new ThemeChannel(layer.transport, {
+      manifest,
+      locale: this.locale,
+      initialParams: params,
+      onReady: () => {
+        layer.reveal();
+        setTimeout(() => this.removeBefore(channel), FADE_MS);
+      },
+    });
+    channel.setExternalFpsCap(fpsCapFor(this.pause));
+    this.active.push({ channel, layer });
+  }
+
+  applyFrame(frame: WallpaperFrame): void {
+    const channel = this.active.at(-1)?.channel;
+    if (!channel) return;
+    channel.sendParams(frame.params, frame.t);
+    for (const name of frame.events) channel.sendEvent(name, 1, frame.t);
+  }
+
+  setPause(pause: PauseReason | null): void {
+    this.pause = pause;
+    for (const { channel } of this.active) channel.setExternalFpsCap(fpsCapFor(pause));
+  }
+
+  private removeBefore(channel: ThemeChannel): void {
+    const index = this.active.findIndex((a) => a.channel === channel);
+    for (const old of this.active.splice(0, Math.max(0, index))) {
+      old.channel.dispose();
+      old.layer.remove();
+    }
+  }
+}
+
+/** Real layers: a sandboxed iframe that runs public/theme-frame.html. */
+export function createIframeLayer(doc: Document, themeId: string): Layer {
+  const iframe = createSandboxedIframe(doc, {
+    src: `theme-frame.html?theme=${encodeURIComponent(themeId)}`,
+  });
+  iframe.style.position = "fixed";
+  iframe.style.inset = "0";
+  iframe.style.opacity = "0";
+  iframe.style.transition = `opacity ${FADE_MS}ms ease`;
+  doc.body.append(iframe);
+  return {
+    transport: createIframeTransport(iframe),
+    reveal: () => {
+      iframe.style.opacity = "1";
+    },
+    remove: () => iframe.remove(),
+  };
+}

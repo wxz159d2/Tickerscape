@@ -13,7 +13,9 @@
 | `remove_api_key` | `provider: string` | `void` | |
 | `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱 |
 | `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目：`{ asset?, provider?, reason }`，`reason` 為 `no_provider`（沒有資料源負責該交易所）、代號格式錯誤訊息，或資料源拒絕的原因 |
-| `list_themes` / `apply_theme` | `themeId`、`monitorId` | | |
+| `list_themes` | — | `string[]` | 目前可套用的主題代號 |
+| `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題；不認得的代號回傳錯誤。`monitorId`（各螢幕不同主題）待 W09 |
+| `get_wallpaper_state` | — | `{ themeId, params, pause }` | 桌布視窗載入時取得目前主題、最新視覺參數與暫停原因 |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
@@ -27,7 +29,13 @@
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
 | `data://quote` | `{ asset, price, changePct, volume, ts, delayed }`（`price` 為字串以保留精度） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
 | `app://freeze` | `{ on }` | 老闆鍵狀態 |
+| `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
+| `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |
 | `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| null` | 暫停原因改變時送出；`null` 代表恢復。主題執行環境（W07）收到後降頻或停止 |
+
+## 桌布視窗與主題沙盒
+
+桌布視窗（`wallpaper.html`）監聽以上事件，經 `packages/theme-runtime` 轉成 [theme-protocol](theme-protocol.md) 訊息，送進沙盒 iframe（`theme-frame.html?theme=<id>`）。主題所在的 iframe 沒有 `allow-same-origin`，並以 CSP `connect-src 'none'` 擋下網路與核心指令。`fullscreen_app` 時停止繪製，`battery_saver` 時降為 10 fps。
 
 ## 待決
 
