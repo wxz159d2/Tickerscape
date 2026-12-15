@@ -11,11 +11,13 @@ Terms that apply to the generated picture: [Google Terms of Service](https://pol
 ## Prompt
 
 ```text
-Wide landscape view of a tranquil terraced hillside agricultural field at golden hour sunset,
-curved earth furrows sweeping from foreground into gentle rolling green hills and distant misty
-mountain ridges under a calm dusk-to-amber sky. Warm low sun peeking over the left-center horizon,
-subtle valley mist, rich soil and grass texture, calm upper third, cinematic natural photography,
-16:9 aspect ratio.
-Strictly NO people, NO animals, NO buildings, NO power lines, NO fences, NO vehicles, NO text,
-NO logos, NO lens flare artifacts, NO recognizable real-world landmarks.
+Wide scenic view across a quiet hillside farm field at sunset twilight, strong warm amber-gold
+backlight peeking over layered distant mountain ridges wrapped in delicate low mist. Neat dark
+tilled soil furrows and gentle earthy terraces across the midground with understated muted green
+ground cover (no tall dense grass in the middle, leaving space for animated grass). Soft bokeh
+blurred slender green leaves gently framing the bottom left and bottom right foreground corners.
+Serene open dusk sky transitioning from warm peach near the horizon to calm slate-indigo in the
+upper third. High-detail cinematic realism, natural lighting, 16:9 widescreen.
+Strictly NO people, NO houses, NO fences, NO utility poles, NO text, NO numbers, NO logos,
+NO watermarks, NO real landmarks.
 ```
