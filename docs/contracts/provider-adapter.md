@@ -9,6 +9,7 @@ pub trait ProviderAdapter: Send + Sync {
     fn markets(&self) -> &[Market];                 // 涵蓋的市場
     fn exchanges(&self) -> &[&'static str];       // 負責的標的前綴，例如 ["BINANCE"]；資料中樞依此分派標的
     fn needs_key(&self) -> bool;
+    fn set_key(&self, key: Option<Secret>);        // 核心交付已存的 Key，移除時為 None；預設不做事
     fn license(&self) -> LicenseInfo;              // 授權等級與使用者須知，見 docs/data-sources.md
     fn rate_limit(&self) -> RateLimit;              // 每分鐘、每日上限
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
@@ -50,4 +51,6 @@ pub struct Quote {
 - 對可以下單的券商介面，轉接器只能呼叫行情相關端點，不得呼叫下單、帳務端點。
 - 支援 WebSocket 的資料源優先用推播；否則依 `rate_limit` 輪詢。
 - 標的代號一律轉成 `交易所:代號` 的統一格式。台股上市為 `TWSE:2330`、上櫃為 `TPEX:6488`，指數用交易所的指數代號，例如 `TWSE:IX0001`（加權指數）、`TPEX:IX0043`（櫃買指數）。沒有單一交易所的商品用中性前綴：外匯 `FX:USDTWD`、貴金屬現貨 `SPOT:XAUUSD`（金屬代號 + 計價幣別），讓主要來源與備援來源共用同一個代號。
+- 美股前綴為 `NASDAQ`、`NYSE`、`AMEX`、`ARCA`、`CBOE`。搜尋結果使用實際掛牌的交易所；使用者手動輸入時，只要代號存在就接受其中任一前綴。
+- Key 只能放在標頭。資料源規定必須放在網址時（例如 Finnhub 的 WebSocket），日誌與錯誤只記錯誤種類，不記原文。
 - 每個轉接器附錄製好的回應檔供測試（`crates/providers/tests/fixtures/<id>/`）。

@@ -48,7 +48,7 @@
 | Binance 公開行情 | 加密貨幣 | 無 | WebSocket | B | 免 Key；超過速率限制會封鎖 IP；部分地區（例如美國）連不上 |
 | Coinbase 公開行情 | 加密貨幣 | 無 | WebSocket | B | Binance 的備援 |
 | CoinMarketCap | 加密貨幣情緒指數 | 免費 Key | REST | A | 官方定價頁：免費方案含商業使用權，單一產品上限 10 萬名使用者；每 15 秒更新，每分鐘 50 次 |
-| Finnhub | 美股、美股 ETF | 免費 Key | WebSocket | C | 官方定價頁全部自助方案標示「Personal Use」；免費版即時推送檔數未讀到官方數字 |
+| Finnhub | 美股、美股 ETF | 免費 Key | WebSocket | C | 官方定價頁全部自助方案標示「Personal Use」；免費版每分鐘 60 次查詢、即時推送 50 檔，另有每秒 30 次上限，且一把 Key 同時只能開一條連線（2026-12-15 查證官方定價頁與文件）；超過 50 檔的部分改用輪詢 |
 | Alpaca | 美股 | 免費帳號 | WebSocket | C | Finnhub 的備援；免費版為單一交易所 IEX 報價，冷門股更新較慢 |
 | gold-api.com | 金、銀、鉑、鈀、銅 | 無 | REST | A | 條款第 9 條：「Commercial use of the API is always permitted」（2026-09-10 生效）；條款第 4 條禁止每秒多次請求，客戶端須快取 30 秒 |
 | MetalCharts | 貴金屬 | 免費 Key | REST | A | 全方案含免費版允許商業使用；免費版每月 200 次，公開展示需附來源連結。只當備援 |

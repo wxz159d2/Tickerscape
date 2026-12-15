@@ -38,6 +38,7 @@
   "settings.watchlist.problem.invalid_id": "\"{asset}\" is not a valid EXCHANGE:SYMBOL format (e.g. TWSE:2330).",
   "settings.watchlist.problem.unknown_asset": "Provider could not find \"{asset}\"; not added to watchlist.",
   "settings.watchlist.problem.no_provider": "No active provider covers \"{asset}\".",
+  "settings.watchlist.problem.key_missing": "Data source ({provider}) needs an API key. Quotes start automatically once it is saved.",
   "settings.watchlist.problem.rate_limited": "Provider ({provider}) hit its rate limit; retrying later.",
   "settings.watchlist.problem.network": "Network error contacting provider ({provider}).",
   "settings.watchlist.problem.rejected": "Provider ({provider}) rejected this subscription.",

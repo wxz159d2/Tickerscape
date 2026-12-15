@@ -38,6 +38,7 @@
   "settings.watchlist.problem.invalid_id": "「{asset}」は 取引所:コード 形式ではありません（例：TWSE:2330）。",
   "settings.watchlist.problem.unknown_asset": "データソースに「{asset}」が見つからないため追加されませんでした。",
   "settings.watchlist.problem.no_provider": "「{asset}」に対応する有効なデータソースがありません。",
+  "settings.watchlist.problem.key_missing": "データソース（{provider}）には API キーが必要です。保存すると自動的に更新が始まります。",
   "settings.watchlist.problem.rate_limited": "データソース（{provider}）のレート制限に達しました。後で再試行します。",
   "settings.watchlist.problem.network": "データソース（{provider}）へのネットワーク接続に失敗しました。",
   "settings.watchlist.problem.rejected": "データソース（{provider}）が購読リクエストを拒否しました。",
