@@ -17,6 +17,7 @@
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
+| `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
 
 ## Events（核心 → 介面）
@@ -26,6 +27,7 @@
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
 | `data://quote` | `{ asset, price, changePct, ts, delayed }` | 只送給設定介面與解碼小卡，**絕不**送進主題 |
 | `app://freeze` | `{ on }` | 老闆鍵狀態 |
+| `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| null` | 暫停原因改變時送出；`null` 代表恢復。主題執行環境（W07）收到後降頻或停止 |
 
 ## 待決
 
