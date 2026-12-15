@@ -25,7 +25,7 @@
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 待辦 | — |
 | W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 待辦 | — |
 | W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
-| W05 | 訊號引擎 | claude | W02 | 待辦 | — |
+| W05 | 訊號引擎 | claude | W02 | 待審 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待辦 | — |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |

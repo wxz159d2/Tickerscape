@@ -3232,6 +3232,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tickerscape-signals"
+version = "0.1.0"
+dependencies = [
+ "rust_decimal",
+ "serde",
+ "serde_json",
+ "tickerscape-provider",
+]
+
+[[package]]
 name = "time"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
