@@ -123,7 +123,7 @@ export const PROVIDER_CATALOG: readonly ProviderCatalogEntry[] = [
     id: "shioaji",
     name: "SinoPac Shioaji (Local)",
     markets: ["tw_stock"],
-    needsKey: true,
+    needsKey: false,
     needsBrokerageAccount: true,
     delayed: false,
     localService: true,

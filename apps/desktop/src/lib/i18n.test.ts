@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROBLEM_CODES, type LayerPackProblem } from "@tickerscape/contracts";
 import {
+  changeColorTone,
   defaultColorConvention,
   formatBytes,
   formatLayerProblem,
@@ -9,6 +10,7 @@ import {
   formatPrice,
   LOCALES,
   localizeSymbol,
+  trimDecimalZeros,
 } from "./i18n.ts";
 
 const SAMPLE_PROBLEMS: LayerPackProblem[] = [
@@ -56,6 +58,13 @@ describe("desktop i18n", () => {
     expect(formatPercent("en", 2.34)).toContain("+2.34%");
     expect(formatPrice("en", 1050.5, "USD")).toContain("1,050.5");
     expect(formatBytes("en", 40 * 1024 * 1024)).toBe("40 MB");
+    expect(trimDecimalZeros("90500.00000000")).toBe("90500");
+    expect(trimDecimalZeros("1050.5000")).toBe("1050.5");
+    expect(trimDecimalZeros("0.004200")).toBe("0.0042");
+    expect(changeColorTone(0, "red-up")).toBe("flat");
+    expect(changeColorTone(0, "green-up")).toBe("flat");
+    expect(changeColorTone(1.5, "red-up")).toBe("up");
+    expect(changeColorTone(1.5, "green-up")).toBe("down");
   });
 
   it("localizes every layer-pack Problem code across all five locales", () => {

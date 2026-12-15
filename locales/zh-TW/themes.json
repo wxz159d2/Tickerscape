@@ -12,5 +12,16 @@
   "theme.gallery.replay": "歷史回放情境",
   "theme.gallery.triggerEvent": "觸發事件動畫",
   "theme.gallery.freeze": "老闆鍵凍結",
-  "theme.gallery.activeBadge": "預覽中"
+  "theme.gallery.activeBadge": "預覽中",
+  "theme.gallery.apply": "套用到桌布",
+  "theme.gallery.applied": "桌布使用中",
+  "theme.gallery.applyUnavailable": "僅於桌面版可套用到桌布",
+  "theme.gallery.applyError": "套用主題失敗：{error}",
+  "theme.gallery.wallpaperOn": "動態桌布：已開啟",
+  "theme.gallery.wallpaperOff": "動態桌布：未開啟",
+  "theme.gallery.enableWallpaper": "開啟桌布",
+  "theme.gallery.disableWallpaper": "關閉桌布",
+  "theme.gallery.applySavedNote": "桌布未開啟；套用只會記住選擇，開啟桌布後生效。",
+  "theme.gallery.selectedSaved": "已記住此主題",
+  "theme.gallery.unsupportedPlatform": "此作業系統目前尚未支援動態桌布（目前支援 Windows）。"
 }

@@ -12,5 +12,16 @@
   "theme.gallery.replay": "Replay Scenario",
   "theme.gallery.triggerEvent": "Trigger Event",
   "theme.gallery.freeze": "Boss Key Freeze",
-  "theme.gallery.activeBadge": "Previewing"
+  "theme.gallery.activeBadge": "Previewing",
+  "theme.gallery.apply": "Apply to Wallpaper",
+  "theme.gallery.applied": "Active Wallpaper",
+  "theme.gallery.applyUnavailable": "Desktop app required to apply wallpaper",
+  "theme.gallery.applyError": "Failed to apply theme: {error}",
+  "theme.gallery.wallpaperOn": "Live Wallpaper: On",
+  "theme.gallery.wallpaperOff": "Live Wallpaper: Off",
+  "theme.gallery.enableWallpaper": "Enable Wallpaper",
+  "theme.gallery.disableWallpaper": "Disable Wallpaper",
+  "theme.gallery.applySavedNote": "Wallpaper is off; applying only remembers your choice until enabled.",
+  "theme.gallery.selectedSaved": "Saved Selection",
+  "theme.gallery.unsupportedPlatform": "Live wallpaper is not yet supported on this platform (currently Windows only)."
 }

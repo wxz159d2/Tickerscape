@@ -12,5 +12,16 @@
   "theme.gallery.replay": "과거 리플레이",
   "theme.gallery.triggerEvent": "이벤트 재생",
   "theme.gallery.freeze": "보스 키 정지",
-  "theme.gallery.activeBadge": "미리보기 중"
+  "theme.gallery.activeBadge": "미리보기 중",
+  "theme.gallery.apply": "배경화면에 적용",
+  "theme.gallery.applied": "현재 배경화면",
+  "theme.gallery.applyUnavailable": "데스크톱 앱에서만 배경화면에 적용할 수 있습니다",
+  "theme.gallery.applyError": "테마 적용 실패: {error}",
+  "theme.gallery.wallpaperOn": "라이브 배경화면: 켜짐",
+  "theme.gallery.wallpaperOff": "라이브 배경화면: 꺼짐",
+  "theme.gallery.enableWallpaper": "배경화면 켜기",
+  "theme.gallery.disableWallpaper": "배경화면 끄기",
+  "theme.gallery.applySavedNote": "배경화면이 꺼져 있습니다. 적용하면 선택만 저장되며 켤 때 반영됩니다.",
+  "theme.gallery.selectedSaved": "선택 저장됨",
+  "theme.gallery.unsupportedPlatform": "이 운영체제에서는 아직 라이브 배경화면을 지원하지 않습니다(현재 Windows만 지원)."
 }

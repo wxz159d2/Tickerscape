@@ -2,18 +2,23 @@
   import { onDestroy, onMount } from "svelte";
   import type { Locale } from "@tickerscape/contracts";
   import { renderAquarium } from "@tickerscape/theme-aquarium";
-  import { renderCityNight } from "@tickerscape/theme-city-night";
+  import { preloadCityNight, renderCityNight } from "@tickerscape/theme-city-night";
   import { renderInkFlow } from "@tickerscape/theme-ink-flow";
   import { renderLeekField } from "@tickerscape/theme-leek-field";
+  import DocsSection from "./DocsSection.svelte";
   import { LOCALES, t } from "./i18n.ts";
+  import { parseHash, routeToHash, type DocSection, type Page } from "./routes.ts";
 
-  type Page = "overview" | "markets" | "docs";
   type DemoTheme = "leek-field" | "city-night" | "aquarium" | "ink-flow";
 
+  const initialRoute = typeof window !== "undefined" ? parseHash(window.location.hash) : { page: "overview" as Page, doc: "getting-started" as DocSection };
+
   let locale = $state<Locale>("zh-TW");
-  let page = $state<Page>("overview");
+  let page = $state<Page>(initialRoute.page);
+  let docSection = $state<DocSection>(initialRoute.doc);
   let demoTheme = $state<DemoTheme>("leek-field");
   let canvasEl = $state<HTMLCanvasElement | null>(null);
+  let reducedMotion = $state(false);
 
   let rafId = 0;
   let startMs = 0;
@@ -21,6 +26,15 @@
   $effect(() => {
     document.documentElement.lang = locale;
   });
+
+  function navigate(nextPage: Page, nextDoc: DocSection = docSection): void {
+    page = nextPage;
+    docSection = nextDoc;
+    const nextHash = routeToHash({ page: nextPage, doc: nextDoc });
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }
 
   const MARKET_ROWS = [
     {
@@ -62,48 +76,102 @@
     },
   ] as const;
 
-  function loop(nowMs: number): void {
-    rafId = window.requestAnimationFrame(loop);
+  function drawShowcaseFrame(sec: number, frozen: boolean): void {
     if (page !== "overview" || !canvasEl) return;
     const ctx = canvasEl.getContext("2d");
     if (!ctx) return;
-    if (startMs === 0) startMs = nowMs;
-    const sec = (nowMs - startMs) / 1000;
-    const wave = 0.5 + 0.35 * Math.sin(sec * 0.4);
+    const wave = frozen ? 0.58 : 0.5 + 0.35 * Math.sin(sec * 0.4);
 
     if (demoTheme === "leek-field") {
       renderLeekField(ctx, {
-        params: { growth: wave, wind: 0.4, sunlight: 0.72, rain: 0.08 },
+        params: { growth: wave, wind: frozen ? 0.1 : 0.4, sunlight: 0.72, rain: 0.08 },
         timeSec: sec,
         session: "open",
-        frozen: false,
+        frozen,
       });
     } else if (demoTheme === "city-night") {
       renderCityNight(ctx, {
         params: { lights: 0.7, traffic: 0.55, skyGlow: wave, fog: 0.16 },
         timeSec: sec,
         session: "open",
-        frozen: false,
+        frozen,
       });
     } else if (demoTheme === "ink-flow") {
       renderInkFlow(ctx, {
         params: { flow: 0.45, warmth: wave, streams: 0.7, glow: 0.6 },
         timeSec: sec,
         session: "open",
-        frozen: false,
+        frozen,
       });
     } else {
       renderAquarium(ctx, {
         params: { activity: 0.55, buoyancy: wave, bubbles: 0.45, clarity: 0.78 },
         timeSec: sec,
         session: "open",
-        frozen: false,
+        frozen,
       });
     }
   }
 
-  onMount(() => {
+  function loop(nowMs: number): void {
+    if (reducedMotion) {
+      rafId = 0;
+      return;
+    }
     rafId = window.requestAnimationFrame(loop);
+    if (startMs === 0) startMs = nowMs;
+    drawShowcaseFrame((nowMs - startMs) / 1000, false);
+  }
+
+  function startOrPauseLoop(): void {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (reducedMotion) {
+      drawShowcaseFrame(0, true);
+    } else {
+      rafId = window.requestAnimationFrame(loop);
+    }
+  }
+
+  $effect(() => {
+    // Re-render static frame when theme/page changes under reduced motion
+    void demoTheme;
+    void page;
+    if (reducedMotion) {
+      drawShowcaseFrame(0, true);
+    }
+  });
+
+  onMount(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotion = mq.matches;
+    const onMotionChange = (ev: MediaQueryListEvent) => {
+      reducedMotion = ev.matches;
+      startOrPauseLoop();
+    };
+    mq.addEventListener("change", onMotionChange);
+
+    const onHashChange = () => {
+      const parsed = parseHash(window.location.hash);
+      page = parsed.page;
+      docSection = parsed.doc;
+    };
+    window.addEventListener("hashchange", onHashChange);
+
+    void preloadCityNight().then(() => {
+      if (reducedMotion && demoTheme === "city-night") {
+        drawShowcaseFrame(0, true);
+      }
+    });
+
+    startOrPauseLoop();
+
+    return () => {
+      mq.removeEventListener("change", onMotionChange);
+      window.removeEventListener("hashchange", onHashChange);
+    };
   });
 
   onDestroy(() => {
@@ -114,28 +182,56 @@
 <div class="site">
   <header class="topbar">
     <div class="topbar-inner">
-      <button type="button" class="brand" onclick={() => (page = "overview")}>
+      <a
+        href="#/"
+        class="brand"
+        onclick={(e) => {
+          e.preventDefault();
+          navigate("overview");
+        }}
+      >
         <span class="logo">T</span>
         <span>{t(locale, "app.name")}</span>
-      </button>
+      </a>
 
       <nav class="nav" aria-label="Main">
-        <button
-          type="button"
+        <a
+          href="#/"
           class:active={page === "overview"}
-          onclick={() => (page = "overview")}
+          onclick={(e) => {
+            e.preventDefault();
+            navigate("overview");
+          }}
         >
           {t(locale, "site.nav.overview")}
-        </button>
-        <button type="button" class:active={page === "markets"} onclick={() => (page = "markets")}>
+        </a>
+        <a
+          href="#/markets"
+          class:active={page === "markets"}
+          onclick={(e) => {
+            e.preventDefault();
+            navigate("markets");
+          }}
+        >
           {t(locale, "site.nav.markets")}
-        </button>
-        <button type="button" class:active={page === "docs"} onclick={() => (page = "docs")}>
+        </a>
+        <a
+          href={`#/docs/${docSection}`}
+          class:active={page === "docs"}
+          onclick={(e) => {
+            e.preventDefault();
+            navigate("docs", docSection);
+          }}
+        >
           {t(locale, "site.nav.docs")}
-        </button>
+        </a>
       </nav>
 
-      <select class="locale-select" aria-label={t(locale, "settings.language")} bind:value={locale}>
+      <select
+        class="locale-select"
+        aria-label={t(locale, "settings.language")}
+        bind:value={locale}
+      >
         {#each LOCALES as code (code)}
           <option value={code}>{t(locale, `locale.${code}`)}</option>
         {/each}
@@ -150,12 +246,26 @@
         <h1>{t(locale, "site.hero.title")}</h1>
         <p class="lead">{t(locale, "site.hero.desc")}</p>
         <div class="cta-row">
-          <button type="button" class="btn-primary" onclick={() => (page = "markets")}>
+          <a
+            href="#/markets"
+            class="btn-primary"
+            onclick={(e) => {
+              e.preventDefault();
+              navigate("markets");
+            }}
+          >
             {t(locale, "site.hero.ctaMarkets")}
-          </button>
-          <button type="button" class="btn-secondary" onclick={() => (page = "docs")}>
+          </a>
+          <a
+            href="#/docs/getting-started"
+            class="btn-secondary"
+            onclick={(e) => {
+              e.preventDefault();
+              navigate("docs", "getting-started");
+            }}
+          >
             {t(locale, "site.hero.ctaDocs")}
-          </button>
+          </a>
         </div>
 
         <div class="showcase">
@@ -190,6 +300,12 @@
             </button>
           </div>
           <canvas bind:this={canvasEl} width="960" height="440"></canvas>
+          <div class="showcase-caption">
+            <p>{t(locale, `site.showcase.caption.${demoTheme}`)}</p>
+            {#if reducedMotion}
+              <span class="motion-pill">{t(locale, "site.showcase.reducedMotion")}</span>
+            {/if}
+          </div>
         </div>
       </section>
 
@@ -253,23 +369,11 @@
         </div>
       </section>
     {:else}
-      <section class="doc-section">
-        <h1>{t(locale, "site.docs.title")}</h1>
-        <div class="feature-grid">
-          <article class="card">
-            <h3>{t(locale, "site.docs.step1Title")}</h3>
-            <p>{t(locale, "site.docs.step1Desc")}</p>
-          </article>
-          <article class="card">
-            <h3>{t(locale, "site.docs.step2Title")}</h3>
-            <p>{t(locale, "site.docs.step2Desc")}</p>
-          </article>
-          <article class="card">
-            <h3>{t(locale, "site.docs.step3Title")}</h3>
-            <p>{t(locale, "site.docs.step3Desc")}</p>
-          </article>
-        </div>
-      </section>
+      <DocsSection
+        {locale}
+        section={docSection}
+        onSelect={(next) => navigate("docs", next)}
+      />
     {/if}
   </main>
 
@@ -298,7 +402,7 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    background: rgba(12, 19, 17, 0.88);
+    background: rgba(12, 19, 17, 0.92);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid #22332d;
   }
@@ -306,59 +410,57 @@
   .topbar-inner {
     max-width: 1060px;
     margin: 0 auto;
-    padding: 0.85rem 1.5rem;
+    padding: 0.75rem 1rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 0.65rem 1rem;
   }
 
   .brand {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    border: 0;
-    background: transparent;
+    gap: 0.55rem;
+    text-decoration: none;
     color: inherit;
     font-weight: 700;
-    font-size: 1.05rem;
-    cursor: pointer;
+    font-size: 1.02rem;
   }
 
   .logo {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     border-radius: 8px;
     display: grid;
     place-items: center;
     background: #38b288;
     color: #091511;
+    flex-shrink: 0;
   }
 
   .nav {
     display: flex;
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    gap: 0.35rem;
   }
 
-  .nav button {
-    border: 0;
-    background: transparent;
+  .nav a {
+    text-decoration: none;
     color: #9cb2a9;
-    padding: 0.45rem 0.85rem;
+    padding: 0.4rem 0.75rem;
     border-radius: 8px;
-    cursor: pointer;
-    font: inherit;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
   }
 
-  .nav button.active {
+  .nav a.active {
     background: #17332a;
     color: #5ee0b3;
     font-weight: 600;
   }
 
   .locale-select {
-    padding: 0.35rem 0.65rem;
+    padding: 0.35rem 0.6rem;
     border-radius: 8px;
     border: 1px solid #2b3f38;
     background: #15211d;
@@ -372,7 +474,7 @@
     max-width: 1060px;
     width: 100%;
     margin: 0 auto;
-    padding: 2.5rem 1.5rem;
+    padding: 1.75rem 1rem 2.5rem;
     box-sizing: border-box;
   }
 
@@ -382,50 +484,50 @@
     border-radius: 999px;
     background: #17332a;
     color: #5ee0b3;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     font-weight: 600;
     margin-bottom: 1rem;
   }
 
   h1 {
     margin: 0 0 0.8rem;
-    font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+    font-size: clamp(1.55rem, 3.2vw, 2.45rem);
     line-height: 1.25;
   }
 
   .lead {
-    margin: 0 0 1.5rem;
+    margin: 0 0 1.35rem;
     color: #a9beb5;
     max-width: 740px;
-    font-size: 1.02rem;
+    font-size: 1rem;
   }
 
   .cta-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-bottom: 2rem;
+    gap: 0.7rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    display: inline-block;
+    text-decoration: none;
+    padding: 0.6rem 1.15rem;
+    border-radius: 10px;
+    font-size: 0.94rem;
   }
 
   .btn-primary {
-    padding: 0.65rem 1.25rem;
-    border-radius: 10px;
-    border: 0;
     background: #38b288;
     color: #081511;
     font-weight: 700;
-    cursor: pointer;
-    font: inherit;
   }
 
   .btn-secondary {
-    padding: 0.65rem 1.25rem;
-    border-radius: 10px;
     border: 1px solid #2e453d;
     background: #16221e;
     color: #ecf3f0;
-    cursor: pointer;
-    font: inherit;
   }
 
   .showcase {
@@ -433,13 +535,14 @@
     overflow: hidden;
     border: 1px solid #243831;
     background: #0b1116;
-    margin-bottom: 3rem;
+    margin-bottom: 2.5rem;
   }
 
   .showcase-tabs {
     display: flex;
-    gap: 0.4rem;
-    padding: 0.6rem 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.55rem 0.7rem;
     background: #121c19;
     border-bottom: 1px solid #243831;
   }
@@ -448,11 +551,11 @@
     border: 1px solid transparent;
     background: transparent;
     color: #9cb2a9;
-    padding: 0.35rem 0.75rem;
+    padding: 0.32rem 0.7rem;
     border-radius: 8px;
     cursor: pointer;
     font: inherit;
-    font-size: 0.86rem;
+    font-size: 0.85rem;
   }
 
   .showcase-tabs button.selected {
@@ -468,9 +571,36 @@
     display: block;
   }
 
+  .showcase-caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 0.95rem;
+    background: #121c19;
+    border-top: 1px solid #243831;
+  }
+
+  .showcase-caption p {
+    margin: 0;
+    color: #b7cac2;
+    font-size: 0.88rem;
+  }
+
+  .motion-pill {
+    display: inline-block;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: #232c33;
+    color: #b8c9d8;
+    font-size: 0.76rem;
+    font-weight: 600;
+  }
+
   .feature-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 1rem;
   }
 
@@ -478,7 +608,7 @@
     background: #141f1c;
     border: 1px solid #243831;
     border-radius: 12px;
-    padding: 1.25rem;
+    padding: 1.15rem;
   }
 
   .card h3 {
@@ -496,8 +626,8 @@
     background: #141f1c;
     border: 1px solid #243831;
     border-radius: 12px;
-    padding: 1.25rem;
-    margin-bottom: 1.5rem;
+    padding: 1.15rem;
+    margin-bottom: 1.35rem;
   }
 
   .tier-box h2 {
@@ -513,7 +643,7 @@
 
   .table-wrap {
     overflow-x: auto;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.35rem;
     border: 1px solid #243831;
     border-radius: 12px;
   }
@@ -522,13 +652,13 @@
     width: 100%;
     border-collapse: collapse;
     background: #141f1c;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
 
   th,
   td {
     text-align: left;
-    padding: 0.85rem 1rem;
+    padding: 0.75rem 0.85rem;
     border-bottom: 1px solid #22332d;
   }
 
@@ -545,7 +675,8 @@
     background: #17332a;
     color: #5ee0b3;
     font-weight: 700;
-    font-size: 0.8rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
   }
 
   .warn-box {
@@ -554,9 +685,19 @@
 
   .footer {
     border-top: 1px solid #22332d;
-    padding: 1.25rem 1.5rem;
+    padding: 1.15rem 1rem;
     text-align: center;
     color: #7d968c;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
+  }
+
+  @media (min-width: 720px) {
+    .topbar-inner {
+      padding: 0.85rem 1.5rem;
+    }
+
+    .main {
+      padding: 2.25rem 1.5rem 3rem;
+    }
   }
 </style>
