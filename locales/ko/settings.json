@@ -38,6 +38,7 @@
   "settings.watchlist.problem.invalid_id": "\"{asset}\"은(는) 올바른 거래소:코드 형식이 아닙니다(예: TWSE:2330).",
   "settings.watchlist.problem.unknown_asset": "데이터 소스에서 \"{asset}\"을(를) 찾을 수 없어 목록에 추가되지 않았습니다.",
   "settings.watchlist.problem.no_provider": "\"{asset}\"에 대응하는 활성 데이터 소스가 없습니다.",
+  "settings.watchlist.problem.key_missing": "데이터 소스({provider})에 API 키가 필요합니다. 저장하면 자동으로 업데이트가 시작됩니다.",
   "settings.watchlist.problem.rate_limited": "데이터 소스({provider})의 요청 한도에 도달했습니다. 잠시 후 다시 시도합니다.",
   "settings.watchlist.problem.network": "데이터 소스({provider}) 네트워크 연결에 실패했습니다.",
   "settings.watchlist.problem.rejected": "데이터 소스({provider})가 구독 요청을 거부했습니다.",

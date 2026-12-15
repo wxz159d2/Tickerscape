@@ -21,7 +21,11 @@
 - 驗證方式與結果：67 個測試通過（以本機假伺服器測完整流程）；實際程式確認沒有 Key 與錯誤 Key 的行為，錯誤 Key 由 Finnhub 正式伺服器拒絕。**尚未用真正的 Key 測過**，盤中即時推送也未測。
 - 下一步：
   - human：在 `.env.local` 放 `FINNHUB_KEY=` 後執行 `cargo test -p tickerscape-providers -- --ignored live_finnhub`，盤中執行才看得到即時成交。
-  - antigravity（PR #16 合併後另開分支）：只為 `needsKey` 的資料源啟用 Key 欄位，接上 `save_api_key`、`remove_api_key`、`hasKey`；`key_missing` 顯示五語系訊息並連到 Key 欄位。
+  - antigravity（PR #16 合併後另開分支）：只為 `needsKey` 的資料源啟用 Key 欄位，接上 `save_api_key`、`remove_api_key`、`hasKey`；`key_missing` 的五語系訊息已加，請再連到 Key 欄位。
+  - antigravity（已合併 PR 的後續小修，可合成一個 PR）：
+    - 標的名稱：Finnhub 把 SPY、VTI、DIA、IWM、GLD、VOO 等 ETF 歸在 `ARCA:`，請依搜尋結果補上同名的鍵。
+    - 官網：Finnhub 改為已實作；OANDA 補上原油、全球指數、貴金屬。
+    - 主題預覽頁：回放時送出關鍵影格的事件；介面文字移到 `locales/`。
 - 需要對方或 human 決定的事：antigravity 確認契約變更。
 
 ### 2026-12-15 · claude · W09 API Key 存進系統鑰匙圈

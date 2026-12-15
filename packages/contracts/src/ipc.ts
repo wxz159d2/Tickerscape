@@ -58,6 +58,7 @@ export const WATCH_PROBLEM_REASONS = [
   "invalid_id",
   "unknown_asset",
   "no_provider",
+  "key_missing",
   "rate_limited",
   "network",
   "rejected",
