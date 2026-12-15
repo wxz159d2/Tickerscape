@@ -1,9 +1,9 @@
 # 0010 前端的第一批 TypeScript / Svelte 相依套件
 
-- 狀態：提案
+- 狀態：已採納
 - 日期：2026-12-15
 - 提出者：antigravity
-- 核准：待 human
+- 核准：human（2026-12-15）
 
 ## 背景
 
@@ -18,7 +18,7 @@ AGENTS.md 第 7 節要求新增第三方相依套件前確認授權並寫入決�
 | @tauri-apps/api 2 | 呼叫 Tauri 核心 IPC commands 與事件 | MIT 或 Apache-2.0 |
 | intl-messageformat | ICU MessageFormat 多語系格式化（多語系規範已定） | BSD-3-Clause |
 | typescript、svelte-check | 靜態型別檢查（strict 模式） | Apache-2.0 / MIT |
-| eslint、typescript-eslint、eslint-plugin-svelte、eslint-config-prettier、globals | 程式碼檢查 | MIT / BSD-2-Clause |
+| eslint、@eslint/js、typescript-eslint、eslint-plugin-svelte、eslint-config-prettier、globals | 程式碼檢查 | MIT / BSD-2-Clause |
 | prettier、prettier-plugin-svelte | 程式碼格式化 | MIT |
 | vitest | 單元測試（TypeScript 規範已定） | MIT |
 
