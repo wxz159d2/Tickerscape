@@ -6,11 +6,11 @@
 
 | Command | 參數 | 回傳 | 說明 |
 | --- | --- | --- | --- |
-| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、授權資訊（`LicenseInfo`：等級 A／B／C、是否需開戶、是否延遲、出處標示、條款連結、查證日期）、教學頁 ID |
+| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、授權資訊（`LicenseInfo`：等級 A／B／C、是否需開戶、是否延遲、出處標示、條款連結、查證日期）、教學頁 ID；`hasKey` 表示是否已存 Key（不含內容） |
 | `recommend_providers` | `markets: Market[]` | `ProviderInfo[]` | 涵蓋所選市場的最少 Key 組合 |
-| `save_api_key` | `provider: string, key: string` | `void` | 存進系統鑰匙圈或加密檔；之後介面再也拿不到原文 |
-| `test_provider` | `provider: string` | `ProviderTestResult` | 連線成功與否、即時或延遲、可用標的數、剩餘額度 |
-| `remove_api_key` | `provider: string` | `void` | |
+| `save_api_key` | `provider: string, key: string` | `ProviderTestResult` | 先用這把 Key 測試連線，**只有結果為 `ok` 才存進系統鑰匙圈**，並取代舊的 Key；其他結果不存，舊的 Key 不受影響。之後介面再也拿不到原文。錯誤代碼見下方 |
+| `test_provider` | `provider: string` | `ProviderTestResult` | 用已存的 Key 測試。需要 Key 而尚未儲存時回傳 `invalidKey`。連線成功與否、即時或延遲、可用標的數、剩餘額度 |
+| `remove_api_key` | `provider: string` | `void` | 從系統鑰匙圈刪除；沒有存過也視為成功 |
 | `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱。各資料源的結果輪流排列，最相符的在前 |
 | `get_watchlist` | — | `string[]` | 已存檔的追蹤清單；第一次啟動時為空 |
 | `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 取代並存檔整份清單，重複的代號會去掉。標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目，見下方「追蹤清單的問題代碼」。存檔失敗時回傳錯誤，但新清單在本次執行仍然生效 |
@@ -23,6 +23,16 @@
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
+
+### API Key 指令的錯誤代碼
+
+`save_api_key`、`remove_api_key`、`test_provider` 失敗時以字串回傳錯誤。下列固定代碼由介面翻譯；其他字串是英文技術細節，只供回報錯誤。錯誤與日誌都不含 Key。
+
+| 代碼 | 意思 |
+| --- | --- |
+| `key_not_needed` | 這個資料源不需要 Key |
+| `empty_key` | 沒有輸入內容 |
+| `keychain_unavailable` | 系統鑰匙圈拒絕存取或無法使用；Key 沒有存成其他形式 |
 
 ### 追蹤清單的問題代碼
 

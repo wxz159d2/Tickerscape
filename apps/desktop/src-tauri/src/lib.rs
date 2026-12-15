@@ -1,11 +1,13 @@
 //! Tauri entry point. Commands follow docs/contracts/ipc.md.
 
 mod commands;
+mod keys;
 mod scenery;
 mod settings;
 mod wallpaper;
 
 use commands::Core;
+use keys::Keys;
 use scenery::Scenery;
 use settings::Store;
 use std::path::PathBuf;
@@ -21,6 +23,8 @@ pub fn run() {
             commands::inspect_layer_pack,
             commands::get_power_state,
             commands::test_provider,
+            commands::save_api_key,
+            commands::remove_api_key,
             commands::search_assets,
             commands::get_watchlist,
             commands::set_watchlist,
@@ -34,6 +38,7 @@ pub fn run() {
             let saved = store.get();
             app.manage(store);
             app.manage(wallpaper::Switch::default());
+            app.manage(Keys::new(keychain_service()));
             let mut hub = DataHub::new();
             for adapter in tickerscape_providers::all() {
                 hub.register(adapter);
@@ -75,6 +80,14 @@ fn settings_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
         Some(dir) => Ok(dir.into()),
         None => app.path().app_config_dir(),
+    }
+}
+
+/// Runs with their own settings folder also keep their keys apart.
+fn keychain_service() -> &'static str {
+    match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
+        Some(_) => "Tickerscape (development)",
+        None => "Tickerscape",
     }
 }
 

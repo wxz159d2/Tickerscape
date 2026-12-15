@@ -1,13 +1,17 @@
 //! IPC commands exposed to the settings UI (docs/contracts/ipc.md).
 
+use crate::keys::Keys;
 use crate::scenery::{market_of, Scenery};
 use crate::settings::Store;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use tickerscape_hub::{DataHub, WatchError};
 use tickerscape_layerpack::{inspect_dir, ImportReport, Rules};
-use tickerscape_provider::{AdapterError, AssetId, AssetInfo, ProviderInfo, ProviderTestResult};
+use tickerscape_provider::{
+    AdapterError, AssetId, AssetInfo, ProviderAdapter, ProviderInfo, ProviderTestResult, Secret,
+};
 use tokio::sync::Mutex;
 
 /// Shared core state managed by Tauri.
@@ -35,37 +39,94 @@ pub fn app_info() -> AppInfo {
 
 /// Every supported data provider, in priority order.
 #[tauri::command]
-pub async fn list_providers(core: State<'_, Core>) -> Result<Vec<ProviderInfo>, String> {
-    let hub = core.hub.lock().await;
-    Ok(hub
-        .adapters()
-        .iter()
-        .map(|a| ProviderInfo {
+pub async fn list_providers(
+    core: State<'_, Core>,
+    keys: State<'_, Keys>,
+) -> Result<Vec<ProviderInfo>, String> {
+    let adapters = core.hub.lock().await.adapters().to_vec();
+    let mut list = Vec::new();
+    for a in adapters {
+        // An unreadable keychain shows as "no key"; saving one reports the error.
+        let has_key = a.needs_key() && matches!(keys.load(a.id()).await, Ok(Some(_)));
+        list.push(ProviderInfo {
             id: a.id(),
             markets: a.markets().to_vec(),
             needs_key: a.needs_key(),
+            has_key,
             license: a.license(),
             rate_limit: a.rate_limit(),
             guide_id: a.id(),
-        })
-        .collect())
+        });
+    }
+    Ok(list)
 }
 
-/// Checks that a provider is reachable (and, later, that its key works).
+async fn adapter(core: &Core, provider: &str) -> Result<Arc<dyn ProviderAdapter>, String> {
+    let hub = core.hub.lock().await;
+    let found = hub.adapters().iter().find(|a| a.id() == provider).cloned();
+    found.ok_or_else(|| format!("unknown provider {provider}"))
+}
+
+/// Checks that a provider is reachable and that its saved key works.
 #[tauri::command]
 pub async fn test_provider(
     core: State<'_, Core>,
+    keys: State<'_, Keys>,
     provider: String,
 ) -> Result<ProviderTestResult, String> {
-    let adapter = {
-        let hub = core.hub.lock().await;
-        hub.adapters()
-            .iter()
-            .find(|a| a.id() == provider)
-            .cloned()
-            .ok_or_else(|| format!("unknown provider {provider}"))?
+    let adapter = adapter(&core, &provider).await?;
+    let key = if adapter.needs_key() {
+        match keys.load(&provider).await? {
+            Some(key) => Some(key),
+            None => return Ok(ProviderTestResult::InvalidKey),
+        }
+    } else {
+        None
     };
-    adapter.test(None).await.map_err(|e| e.to_string())
+    adapter.test(key.as_ref()).await.map_err(|e| e.to_string())
+}
+
+/// Tests a key and keeps it in the system keychain only if it works.
+#[tauri::command]
+pub async fn save_api_key(
+    core: State<'_, Core>,
+    keys: State<'_, Keys>,
+    provider: String,
+    key: String,
+) -> Result<ProviderTestResult, String> {
+    let adapter = adapter(&core, &provider).await?;
+    let (key, result) = check_key(adapter.as_ref(), &key).await?;
+    if matches!(result, ProviderTestResult::Ok { .. }) {
+        keys.save(&provider, key).await?;
+    }
+    Ok(result)
+}
+
+/// Removes a saved key.
+#[tauri::command]
+pub async fn remove_api_key(
+    core: State<'_, Core>,
+    keys: State<'_, Keys>,
+    provider: String,
+) -> Result<(), String> {
+    adapter(&core, &provider).await?;
+    keys.remove(&provider).await
+}
+
+async fn check_key(
+    adapter: &dyn ProviderAdapter,
+    typed: &str,
+) -> Result<(Secret, ProviderTestResult), String> {
+    if !adapter.needs_key() {
+        return Err("key_not_needed".into());
+    }
+    // Copying from a web page often brings spaces or a line break along.
+    let key = Secret::new(typed.trim());
+    if key.expose().is_empty() {
+        return Err("empty_key".into());
+    }
+    let result = adapter.test(Some(&key)).await.map_err(|e| e.to_string())?;
+    Ok((key, result))
 }
 
 /// Searches every provider. Results alternate between providers, best first,
@@ -279,7 +340,77 @@ pub fn get_power_state() -> tickerscape_wallpaper::PowerState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
+    use tickerscape_provider::{
+        LicenseInfo, LicenseTier, Market, QuoteSender, RateLimit, SubscriptionHandle,
+    };
+
+    /// Accepts only the key `good`.
+    struct NeedsKey;
+
+    #[async_trait::async_trait]
+    impl ProviderAdapter for NeedsKey {
+        fn id(&self) -> &'static str {
+            "needs-key"
+        }
+        fn markets(&self) -> &[Market] {
+            &[]
+        }
+        fn exchanges(&self) -> &[&'static str] {
+            &[]
+        }
+        fn needs_key(&self) -> bool {
+            true
+        }
+        fn license(&self) -> LicenseInfo {
+            LicenseInfo {
+                tier: LicenseTier::PersonalUse,
+                needs_brokerage_account: false,
+                delayed: false,
+                attribution: None,
+                terms_url: "",
+                verified_on: "",
+            }
+        }
+        fn rate_limit(&self) -> RateLimit {
+            RateLimit {
+                per_minute: None,
+                per_day: None,
+                max_subscriptions: None,
+            }
+        }
+        async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError> {
+            Ok(match key.map(Secret::expose) {
+                Some("good") => ProviderTestResult::Ok {
+                    realtime: true,
+                    asset_count: None,
+                    quota_left: None,
+                },
+                _ => ProviderTestResult::InvalidKey,
+            })
+        }
+        async fn search(&self, _: &str) -> Result<Vec<AssetInfo>, AdapterError> {
+            Ok(vec![])
+        }
+        async fn subscribe(
+            &self,
+            _: &[AssetId],
+            _: QuoteSender,
+        ) -> Result<SubscriptionHandle, AdapterError> {
+            Ok(SubscriptionHandle::new().0)
+        }
+    }
+
+    #[tokio::test]
+    async fn keys_are_trimmed_and_tested_before_saving() {
+        let (key, result) = check_key(&NeedsKey, " good\n").await.unwrap();
+        assert_eq!(key.expose(), "good");
+        assert!(matches!(result, ProviderTestResult::Ok { .. }));
+        let (_, result) = check_key(&NeedsKey, "bad").await.unwrap();
+        assert_eq!(result, ProviderTestResult::InvalidKey);
+        assert_eq!(check_key(&NeedsKey, "  ").await.unwrap_err(), "empty_key");
+        let gold = tickerscape_providers::gold_api::GoldApi::new();
+        assert_eq!(check_key(&gold, "x").await.unwrap_err(), "key_not_needed");
+    }
 
     /// gold-api checks symbols without the network.
     fn core() -> Core {
