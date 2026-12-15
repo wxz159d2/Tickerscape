@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8" />
+<title>Tickerscape 桌布畫質樣張</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07090d; overflow: hidden; font: 13px/1.5 "Segoe UI", "Microsoft JhengHei UI", sans-serif; color: #dfe6ee; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: fixed; left: 16px; bottom: 16px; width: 250px; padding: 12px 14px; border-radius: 10px; background: rgba(10, 13, 18, 0.72); }
+  #ui button { font: inherit; color: inherit; background: rgba(255, 255, 255, 0.08); border: 0; border-radius: 6px; padding: 5px 10px; margin: 0 4px 8px 0; cursor: pointer; }
+  #ui button[aria-pressed="true"] { background: #dfe6ee; color: #10141a; }
+  #ui label { display: grid; grid-template-columns: 84px 1fr; align-items: center; margin: 2px 0; }
+  #ui input { width: 100%; }
+  #ui p { margin: 8px 0 0; opacity: 0.7; font-size: 12px; }
+</style>
+<div id="ui">
+  <div id="scenes"></div>
+  <div id="moods"></div>
+  <label>漲跌<input id="change" type="range" min="0" max="1" step="0.01" /></label>
+  <label>波動<input id="energy" type="range" min="0" max="1" step="0.01" /></label>
+  <label>上漲家數<input id="breadth" type="range" min="0" max="1" step="0.01" /></label>
+  <p>按 H 隱藏面板。所有畫面由程式即時產生，沒有使用任何外部圖片。</p>
+</div>
+<script src="gl.js"></script>
+<script src="rain-window.js"></script>
+<script src="flow.js"></script>
+<script src="main.js"></script>
+</html>
