@@ -1,0 +1,32 @@
+{
+  "id": "layered-scene",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "mood",
+      "description": "Crossfade between down (0), base (0.5), and up (1) variants",
+      "default": 0.5
+    },
+    { "name": "energy", "description": "Overall motion amplitude multiplier", "default": 0.45 },
+    {
+      "name": "wind",
+      "description": "Speed and amplitude boost for sway, drift, and mesh-wave",
+      "default": 0.35
+    },
+    { "name": "light", "description": "Global scene brightness and flicker glow", "default": 0.65 },
+    {
+      "name": "weather",
+      "description": "Atmosphere intensity for fx layers (mist, rain, glow)",
+      "default": 0.2
+    },
+    {
+      "name": "calm",
+      "description": "Dampens all motion toward stillness when market is closed",
+      "default": 0.1
+    }
+  ],
+  "events": []
+}

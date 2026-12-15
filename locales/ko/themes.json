@@ -1,0 +1,14 @@
+{
+  "theme.leekField.name": "초원의 수확",
+  "theme.leekField.desc": "시장 흐름에 따라 풀의 생장과 바람, 햇살이 달라지는 평온한 들판.",
+  "theme.cityNight.name": "도시 야경",
+  "theme.cityNight.desc": "스카이라인 불빛과 밤안개가 시장 에너지에 맞춰 흐릅니다.",
+  "theme.aquarium.name": "아쿠아리움",
+  "theme.aquarium.desc": "물고기 떼의 움직임과 기포, 물빛이 변동성에 따라 잔잔히 바뀝니다.",
+  "theme.layeredScene.name": "레이어드 씬",
+  "theme.layeredScene.desc": "직접 만든 투명 PNG 레이어로 시세에 반응하는 나만의 시차 배경화면을 만듭니다.",
+  "theme.gallery.replay": "과거 리플레이",
+  "theme.gallery.triggerEvent": "이벤트 재생",
+  "theme.gallery.freeze": "보스 키 정지",
+  "theme.gallery.activeBadge": "미리보기 중"
+}

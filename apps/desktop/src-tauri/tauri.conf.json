@@ -3,7 +3,10 @@
   "productName": "Tickerscape",
   "identifier": "io.github.tickerscape.desktop",
   "build": {
-    "frontendDist": "../placeholder"
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "pnpm --filter @tickerscape/desktop dev",
+    "beforeBuildCommand": "pnpm --filter @tickerscape/desktop build"
   },
   "app": {
     "windows": [

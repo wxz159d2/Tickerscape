@@ -1,0 +1,23 @@
+{
+  "name": "@tickerscape/website",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 4173",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@tickerscape/contracts": "workspace:*",
+    "@tickerscape/theme-aquarium": "workspace:*",
+    "@tickerscape/theme-city-night": "workspace:*",
+    "@tickerscape/theme-leek-field": "workspace:*",
+    "svelte": "^5.25.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "vite": "^6.2.2"
+  }
+}

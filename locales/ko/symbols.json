@@ -1,0 +1,22 @@
+{
+  "TWSE:2330": "TSMC",
+  "TWSE:0050": "위안타 대만50 ETF",
+  "TWSE:2317": "혼하이 (폭스콘)",
+  "TWSE:2454": "미디어텍",
+  "NASDAQ:AAPL": "애플",
+  "NASDAQ:NVDA": "엔비디아",
+  "NASDAQ:MSFT": "마이크로소프트",
+  "NYSE:TSM": "TSMC ADR",
+  "BINANCE:BTCUSDT": "비트코인",
+  "BINANCE:ETHUSDT": "이더리움",
+  "METAL:XAUUSD": "금",
+  "METAL:XAGUSD": "은",
+  "FX:USDTWD": "달러 / 대만달러",
+  "FX:USDJPY": "달러 / 엔",
+  "FX:EURUSD": "유로 / 달러",
+  "OIL:WTI": "WTI 원유",
+  "OIL:BRENT": "브렌트유",
+  "INDEX:SPX": "S&P 500",
+  "INDEX:NDX": "나스닥 100",
+  "INDEX:TWII": "대만 가권지수"
+}

@@ -1,0 +1,22 @@
+{
+  "TWSE:2330": "TSMC",
+  "TWSE:0050": "Yuanta Taiwan 50 ETF",
+  "TWSE:2317": "Hon Hai (Foxconn)",
+  "TWSE:2454": "MediaTek",
+  "NASDAQ:AAPL": "Apple",
+  "NASDAQ:NVDA": "NVIDIA",
+  "NASDAQ:MSFT": "Microsoft",
+  "NYSE:TSM": "TSMC ADR",
+  "BINANCE:BTCUSDT": "Bitcoin",
+  "BINANCE:ETHUSDT": "Ethereum",
+  "METAL:XAUUSD": "Gold",
+  "METAL:XAGUSD": "Silver",
+  "FX:USDTWD": "USD / TWD",
+  "FX:USDJPY": "USD / JPY",
+  "FX:EURUSD": "EUR / USD",
+  "OIL:WTI": "WTI Crude Oil",
+  "OIL:BRENT": "Brent Crude Oil",
+  "INDEX:SPX": "S&P 500",
+  "INDEX:NDX": "Nasdaq 100",
+  "INDEX:TWII": "TAIEX"
+}

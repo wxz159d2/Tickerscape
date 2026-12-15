@@ -1,0 +1,14 @@
+{
+  "theme.leekField.name": "草原のハーベスト",
+  "theme.leekField.desc": "相場の波に合わせて草の育ちや風、日差しが移ろう穏やかな牧草地。",
+  "theme.cityNight.name": "シティナイト",
+  "theme.cityNight.desc": "高層ビルの明かりと夜の霧が市場の活気に呼応します。",
+  "theme.aquarium.name": "アクアリウム",
+  "theme.aquarium.desc": "魚群の速さや気泡、水の色がボラティリティとともに静かに変化します。",
+  "theme.layeredScene.name": "レイヤーシーン",
+  "theme.layeredScene.desc": "自作の透過 PNG レイヤーを市場シグナルで動く視差壁紙に仕上げます。",
+  "theme.gallery.replay": "履歴リプレイ",
+  "theme.gallery.triggerEvent": "イベントを再生",
+  "theme.gallery.freeze": "ボスキー凍結",
+  "theme.gallery.activeBadge": "プレビュー中"
+}

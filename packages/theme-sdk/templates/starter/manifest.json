@@ -1,0 +1,16 @@
+{
+  "id": "starter-template",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "mood",
+      "description": "Scene color warmth and atmosphere (0=cool, 1=warm)",
+      "default": 0.5
+    },
+    { "name": "energy", "description": "Motion speed and intensity", "default": 0.3 }
+  ],
+  "events": [{ "name": "fireworks", "description": "Celebration burst on strong breakout" }]
+}

@@ -1,0 +1,9 @@
+{
+  "themeId": "leek-field",
+  "bindings": [
+    { "signal": "watchlist.change", "param": "growth" },
+    { "signal": "watchlist.volatility", "param": "wind" },
+    { "signal": "watchlist.breadth", "param": "sunlight" },
+    { "signal": "portfolio_pnl", "param": "rain", "invert": true }
+  ]
+}

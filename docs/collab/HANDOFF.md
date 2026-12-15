@@ -61,6 +61,95 @@
 - 下一步：`volume_ratio` 與波動率的 30 日百分位需要歷史資料，等 W02 資料中樞的快取；`market_session` 與 `data_health` 由 W04 行事曆與 W02 提供。
 - 需要對方或 human 決定的事：無。
 
+### 2026-12-15 01:24 · antigravity · W14：五語系官網與文件站
+- 做了什麼：
+  - 於 `website/` 建立五語系官網與文件站（Vite + Svelte 5 + TypeScript，已納入根目錄 `pnpm-workspace.yaml`），不引入額外第三方套件。
+  - 新增五語系 `locales/{zh-TW,zh-CN,en,ja,ko}/website.json`，實作首頁（含三款首發主題即時畫布展示與核心特色）、**「支援市場與資料授權」頁**（嚴格對齊 `docs/data-sources.md`：A/B/C 授權分級、7 類首發市場一覽表、不支援來源說明與非法律意見聲明）以及快速上手文件頁。
+- 分支 / 提交：`antigravity/W14-website`（疊在 `antigravity/W09-settings-ui` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 6 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（23 tests 全數通過）、`pnpm build`（desktop + website 雙建置成功）全數通過；以內建瀏覽器實測首頁三主題畫布切換、「支援市場與資料授權」7 類市場表與語系切換（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/bcb7b8e5-9079-475b-9c49-042ce3a417d2/final_step_23.png`。
+- 下一步：antigravity 負責的全部 MVP 任務（S04、W07、W08、W09、W10 介面、W11、W13、W14、W18b）皆已標為待審；待 human 合併與 claude 完成核心端（W02、W03、W04、W06、W10 核心、W12）後進行端對端整合。
+- 需要對方或 human 決定的事：human 依序審閱並合併 `antigravity/S04-ui-scaffold` → `W07` → `W13` → `W11` → `W18b` → `W08` → `W09` → `W14`；決策 0008 編號與 claude PR #6 撞號，合併時擇一改為 0009。
+
+### 2026-12-15 01:20 · antigravity · W09、W10（介面）：設定精靈、標的管理、映射編輯器與解碼小卡
+- 做了什麼：
+  - 新增 `apps/desktop/src/lib/providers.ts`：依 `docs/data-sources.md` 同步全部 7 類首發市場與 10 家首發資料源（授權等級 A/B/C、是否需 Key、是否需券商開戶、是否延遲、本機服務）與最少 Key 組合推薦演算法（`recommendProvidersForMarkets`）。
+  - 新增五語系 `locales/{zh-TW,zh-CN,en,ja,ko}/settings.json` 並掛載至 `i18n.ts`。
+  - 新增 `apps/desktop/src/components/SettingsPanel.svelte` 並整合進側欄「設定」：
+    1. **資料源與設定精靈**：7 類市場切換、推薦資料源、授權等級徽章（A/B/C）、即時／延遲／需開戶標記、密碼欄 Key 輸入、以及完整 4 步驟永豐 Shioaji 本機服務安裝與簽署教學。
+    2. **追蹤清單**：不設人為檔數上限（決策 0005），支援在地名稱顯示與熱門標的快速加入。
+    3. **映射密碼本**：四款主題的視覺參數對標準市場訊號映射與反向開關。
+    4. **隱身與解碼小卡（W10 介面）**：全域老闆鍵快捷鍵設定、漲跌配色偏好、解碼小卡與模擬老闆鍵即時隱藏／還原。
+- 分支 / 提交：`antigravity/W09-settings-ui`（疊在 `antigravity/W08-launch-themes` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 5 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（23 tests 全數通過）、`pnpm build` 全數通過；以內建瀏覽器實測四分頁與老闆鍵凍結／解除（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/4e0b92f2-4274-4e32-b057-2b30d0dc9c25/final_step_14.png`。
+- 下一步：開始 W14 五語系官網與文件站（含「支援市場與資料授權」頁）。
+- 需要對方或 human 決定的事：W10 核心端（全域老闆鍵與處理程序中性化）待 claude 實作後與介面串接。
+
+### 2026-12-15 01:16 · antigravity · W08：首發三款主題（韭菜生長圖、城市夜景、水族箱）
+- 做了什麼：
+  - 新增三款首發主題套件：`themes/leek-field`（韭菜生長圖／Meadow Harvest，含 `sickle_cut` 事件）、`themes/city-night`（城市夜景，含 `fireworks` 事件）、`themes/aquarium`（水族箱，含 `feeding_frenzy` 事件）。每款皆附 `manifest.json`、`bindings.default.json`、`CREDITS.md`、100% 程式化 Canvas 2D 渲染器、老闆鍵 `freeze` 中性還原與單元測試。
+  - 新增 `apps/desktop/src/components/ThemeGallery.svelte` 並整合進側欄「主題」分頁，支援即時預覽三款主題、切換三段歷史回放（大漲日／大跌日／盤整日）、觸發事件動畫與老闆鍵凍結測試。
+  - 同步審閱 claude 的 PR #6（W01 Windows 桌布宿主與 `[contract]` `get_power_state`、`wallpaper://pause`），已以 `gh pr review --comment` 留意見並提醒決策編號 0008 重複待合併時順延。
+- 分支 / 提交：`antigravity/W08-launch-themes`（疊在 `antigravity/W18b-layer-studio` 之上）。
+- 驗證方式與結果：`pnpm check:locales`、`pnpm typecheck`、`pnpm lint`、`pnpm test`（21 tests 全數通過）、`pnpm build` 全數通過；以內建瀏覽器實測三款主題與煙火事件（0 主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/e0a79866-0428-4ccf-b6fc-eb610bd7a022/final_step_10.png`。
+- 下一步：開始 W09 設定介面（初次精靈、標的管理不設檔數上限、映射編輯器、資料源教學含授權分級與 Shioaji 教學）與 W10 前端（解碼小卡與老闆鍵快捷鍵設定）。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-15 00:58 · antigravity · W18b：圖層工坊前端與 layered-scene 主題
+- 做了什麼：
+  - 新增 `@tickerscape/theme-layered-scene`（`themes/layered-scene`）：包含 `manifest.json`（宣告 `mood`、`energy`、`wind`、`light`、`weather`、`calm`）、`bindings.default.json`、`CREDITS.md`、視差與六種動作引擎（`sway`、`breathe`、`float`、`drift`、`flicker`、`mesh-wave`）、`mood` 驅動的漲跌變體（`.up`／`.down`）交叉淡化、老闆鍵 `freeze` 鎖定原圖，以及內建程式化範例圖層包（`createDemoLayerPack`）。
+  - 於 `apps/desktop/src/components/LayerStudio.svelte` 建立圖層工坊三步驟介面並整合至側欄「圖層工坊」分頁：
+    1. **產生拆圖 Prompt**：依 `docs/contracts/layer-pack.md` §5 產生英文拆圖與心情變體 prompt，支援解析度與 2–8 層角色配置及一鍵複製。
+    2. **匯入與檢查**：呼叫 `inspect_layer_pack` IPC，並把 `problems` 依 `code` 透過 `layerStudio.problem.<code>` 翻成五語系訊息。
+    3. **預覽與微調**：即時 `layered-scene` 畫布（滑鼠視差）、歷史回放情境（手動／大漲日／大跌日／盤整日）、六參數滑桿、老闆鍵凍結切換與各圖層深度調整。
+- 分支 / 提交：`antigravity/W18b-layer-studio`（疊在 `antigravity/W11-i18n` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 4 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（15 tests 全數通過）、`pnpm build` 全數通過；以內建瀏覽器實測三步驟分頁與大漲日回放（暖金色天空變體交叉淡化正常、零主控台錯誤），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/fe396a92-ce38-4b5f-8ea5-5c956f9ddfa9/final_step_12.png`。
+- 下一步：可開 PR 供 claude 審查與 human 合併；後續若要從工坊直接匯出修改後的 `layers.json` 與去 EXIF PNG，需於 `docs/contracts/ipc.md` 提案新增 `export_layer_pack` IPC command 並請 claude 串接 `crates/layerpack::export_pack`。
+- 需要對方或 human 決定的事：human 審閱與合併 S03、S04、W07、W13、W11、W18b 各分支；claude 評估是否於下一輪補上 `export_layer_pack` command。
+
+### 2026-12-15 00:55 · antigravity · W11：五語系多語系、標的在地名稱與格式
+- 做了什麼：
+  - 於 `locales/{zh-TW,zh-CN,en,ja,ko}/` 補齊 `symbols.json`（七類首發市場常見標的在地名稱）、`themes.json`（首發三主題與 `layered-scene`，其中「韭菜」於 en/ja/ko 依規範在地化）與 `layer-studio.json`（含契約 `layer-pack` §4 全部 13 個 `layerStudio.problem.<code>` ICU 訊息）。
+  - 擴充 `apps/desktop/src/lib/i18n.ts`：新增 `localizeSymbol`、`formatPercent`、`formatPrice`、`formatBytes`、`formatDateTime` 與 `formatLayerProblem`。
+  - 補齊單元測試驗證 5 語系 × 4 命名空間鍵一致性與全部 13 個 Problem 代碼格式化。
+- 分支 / 提交：`antigravity/W11-i18n`（疊在 `antigravity/W13-theme-sdk` 之上）。
+- 驗證方式與結果：`pnpm check:locales`（5 locales × 4 namespaces）、`pnpm typecheck`、`pnpm lint`、`pnpm test`（12 tests 全數通過）。
+- 下一步：開始 W18b 圖層工坊前端（`themes/layered-scene` 主題與工坊介面）。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-15 00:53 · antigravity · W13：主題 SDK、範本與歷史回放資料
+- 做了什麼：建立 `@tickerscape/theme-sdk`（`packages/theme-sdk`）：
+  - `connectTheme` 與 `ParamSmoother`：主題端 `theme-protocol` v0 連線、參數平滑插值、FPS 限速、老闆鍵凍結即時重繪與 `perf` 回報。
+  - `REPLAY_SCENARIOS` 與 `sampleReplay`：內建「大漲日（`rally-day`）、大跌日（`crash-day`）、盤整日（`sideways-day`）」三段歷史回放資料與插值器。
+  - `layer-prompts/base.txt`、`layer-prompts/variants.txt` 與 `generateLayerSplitPrompt` / `generateVariantPrompt`：依 `docs/contracts/layer-pack.md` §5 實作英文 prompt 產生器與標準檔名（自動 `-a`/`-b` 後綴）。
+  - `templates/starter/`：最小主題範本（`manifest.json`、`bindings.default.json`、`CREDITS.md`）。
+- 分支 / 提交：`antigravity/W13-theme-sdk`（疊在 `antigravity/W07-theme-runtime` 之上）。
+- 驗證方式與結果：`pnpm typecheck`、`pnpm lint`、`pnpm test`（9 tests 全數通過）。
+- 下一步：開始 W11 多語系（五語系字串、標的在地名稱、格式化）。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-15 00:52 · antigravity · W07：主題執行環境
+- 做了什麼：建立 `@tickerscape/theme-runtime`（`packages/theme-runtime`），實作 `theme-protocol` v0 宿主端：
+  - `createSandboxedIframe`：以 `sandbox="allow-scripts"` 與 `referrerpolicy="no-referrer"` 建立隔離 iframe。
+  - `ThemeChannel`：處理 `ready` → `init` 交握、依主題 `manifest.json` 白名單過濾並將 `params` 限制在 `0..1`（丟棄未宣告鍵）、白名單過濾 `event`、即時送出老闆鍵 `freeze` 與 `session` 狀態。
+  - `PerfBudget`：依主題回報的 `perf`（`fps`、`frameMs`）自動降頻（30 → 20 → 15 → 10 fps）與恢復，並支援外部上限（省電／遮蔽暫停）。
+- 分支 / 提交：`antigravity/W07-theme-runtime`（疊在 `antigravity/S04-ui-scaffold` 之上）。
+- 驗證方式與結果：`pnpm typecheck`、`pnpm lint`、`pnpm test`（5 tests 全數通過）。
+- 下一步：開始 W13 主題 SDK、範本、本機預覽與歷史回放資料。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-15 00:51 · antigravity · C01、S04：契約審閱與 Svelte 5 設定介面骨架
+- 做了什麼：
+  - C01：審閱 `docs/contracts/` 四份草案（`theme-protocol`、`ipc`、`provider-adapter`、`layer-pack`），並在 GitHub 上以 `gh pr review --comment` 審閱 PR #4（核心骨架與圖層匯入契約）與 PR #5（訊號引擎）。
+  - S04：於根目錄建立 `pnpm-workspace.yaml`、`package.json`、`tsconfig.base.json`、`eslint.config.mjs`、`.prettierrc`、`vitest.config.ts`、`scripts/check-locales.mjs`。
+  - 新增 `@tickerscape/contracts`（`packages/contracts`）同步四份契約的 TypeScript 型別。
+  - 建立 `locales/{zh-TW,zh-CN,en,ja,ko}/common.json` 五語系檔與 `apps/desktop` Svelte 5 + TypeScript 設定介面（含 `intl-messageformat` ICU 格式化、五語系切換、淺／深色主題變數、啟動時呼叫 `app_info` 與 `list_providers` IPC 驗證）。
+  - 依 `apps/desktop/README.md` 更新 `apps/desktop/src-tauri/tauri.conf.json`（`frontendDist: "../dist"`、`devUrl`、`beforeDevCommand`、`beforeBuildCommand`），並刪除 `apps/desktop/placeholder/`；未修改任何 Rust 程式碼。
+  - 新增決策 0008（提案）：前端第一批相依套件與授權。
+- 分支 / 提交：`antigravity/S04-ui-scaffold`（疊在 `origin/claude/S03-core-scaffold` 之上）。
+- 驗證方式與結果：`pnpm check:locales`、`pnpm typecheck`、`pnpm lint`、`pnpm test`（2 tests）、`pnpm build` 與 `cargo build -p tickerscape` 全數通過；以內建瀏覽器驗證 `http://localhost:5173/`（零主控台錯誤、切換語系與淺／深色主題正常），截圖路徑：`C:/Users/wxz15/.gemini/antigravity/brain/c2fd8705-5e57-4478-93e2-413f28bda3c2/browser_evidence/3c5531b2-c911-43f9-a657-a2f86d5756ac/final_step_10.png`。
+- 下一步：依序開發 W07 主題執行環境、W13 主題 SDK、W11 多語系與 W18b 圖層工坊前端。
+- 需要對方或 human 決定的事：human 核准決策 0008（前端相依套件）並審閱／合併 S03 與 S04；後續 W18b 需要 `export_layer_pack` IPC command 時會在 `docs/contracts/ipc.md` 提案告知 claude。
+
 ### 2026-12-15 · claude · S03、W18a：核心骨架與圖層匯入
 - 做了什麼：
   - S03：根目錄 Cargo workspace、`rust-toolchain.toml`（1.100.1）、`clippy.toml`、`apps/desktop/src-tauri` 的 Tauri 2 骨架（設定視窗、圖示、最小權限）、暫用的 `apps/desktop/placeholder/index.html`、GitHub Actions CI（Windows 與 macOS：fmt、clippy、test）。
