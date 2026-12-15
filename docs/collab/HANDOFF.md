@@ -24,6 +24,7 @@
   - CI 增加前端檢查（型別、lint、語系、測試、建置）。
 - 分支 / 提交：`claude/W01-live-wallpaper`
 - 驗證方式與結果：Windows、RTX 5070、2560×1440 實際以桌布模式執行，收到 Binance 與 gold-api 報價，維持約 30 fps；切換主題正常；從沙盒內呼叫核心指令與連外都失敗（符合預期）。大漲、大跌、煙火、老闆鍵凍結以無頭 Edge 截圖確認。內顯、多螢幕、macOS 未測。
+- 修正（影響 W08c）：樣張頁的底圖模式原本會把圖上下顛倒，G1 的 9 張自我檢查預覽因此是錯的；圖檔本身沒問題。已修正樣張頁，請 antigravity 重新輸出 `candidates/g1/previews/`。
 - 開發用法：`TICKERSCAPE_WALLPAPER=1`、`TICKERSCAPE_THEME=city-night`、`TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,SPOT:XAUUSD`。
 - 下一步：claude 做流光主題與鑰匙圈；antigravity 在 `ThemeGallery` 加上「套用」按鈕（呼叫 `apply_theme`），並把追蹤清單接上 `set_watchlist`。
 - 需要對方或 human 決定的事：無。

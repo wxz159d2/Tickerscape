@@ -35,7 +35,7 @@ void main() {
     float d = max(0.0, ground - p.y) / ground;
     vec3 road = mix(glow * 0.32, vec3(0.008, 0.01, 0.016), smoothstep(0.0, 0.7, d));
     road *= 0.5 + fbm(vec2((p.x - vp.x) / (d + 0.08) * 1.6, 2.0 / (d + 0.1)));
-    c = mix(c, road, smoothstep(ground + 0.012, ground - 0.05, p.y));
+    c = mix(c, road, (1.0 - smoothstep(ground - 0.05, ground + 0.012, p.y)));
     // Street haze hides the line where the buildings meet the road.
     float mist = exp(-abs(p.y - ground - 0.02) * 22.0);
     c += (haze * 0.8 + vec3(0.05, 0.026, 0.011) * (0.4 + fbm(vec2(p.x * 14.0, 3.0)))) * mist;
@@ -63,7 +63,7 @@ precision highp float; in vec2 q; in vec3 c; flat in float kind; out vec4 o; uni
 void main() {
   float d = length(q), m;
   if (kind > 0.5) m = exp(-q.x * q.x * 5.0) * pow(max(0.0, 1.0 - abs(q.y)), 1.6) * 0.5;
-  else m = smoothstep(1.0, 0.82, d) * mix(1.0, 0.7 + 0.4 * pow(d, 4.0), focus);
+  else m = (1.0 - smoothstep(0.82, 1.0, d)) * mix(1.0, 0.7 + 0.4 * pow(d, 4.0), focus);
   o = vec4(c * m, 0.0);
 }`;
 
@@ -151,8 +151,8 @@ void main() {
     vec2 look = clamp(uv - n * vec2(0.22 / aspect, 0.34), 0.01, 0.99);  // the lens flips the scene
     vec3 inside = (textureLod(sharp, look, 1.6).rgb + textureLod(sharp, look, 3.6).rgb) * 0.75;
     inside *= mix(1.15, 0.22, smoothstep(0.45, 1.0, rim));
-    inside += soft * 0.75 * smoothstep(0.1, -0.85, n.y) * smoothstep(0.2, 0.75, rim);
-    inside += (soft * 1.6 + 0.16) * smoothstep(0.20, 0.05, length(n - vec2(-0.2, 0.26)));
+    inside += soft * 0.75 * (1.0 - smoothstep(-0.85, 0.1, n.y)) * smoothstep(0.2, 0.75, rim);
+    inside += (soft * 1.6 + 0.16) * (1.0 - smoothstep(0.05, 0.20, length(n - vec2(-0.2, 0.26))));
     c = mix(c, inside, w.a);
   }
   vec2 v = uv - 0.5;
@@ -260,9 +260,7 @@ function createRainWindow(gl, image) {
   if (image) {
     plate = { tex: gl.createTexture() };
     gl.bindTexture(gl.TEXTURE_2D, plate.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
