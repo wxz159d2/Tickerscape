@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import { City } from "./city.ts";
 import type { QuadBatch } from "./gl.ts";
 import { rainAmount, resolveCityParams } from "./index.ts";
+import { LIGHT_CAPACITY, MovingLights } from "./lights.ts";
+import { coverFit, toCanvas } from "./plate.ts";
 import { DROP_COUNT, MAX_RADIUS, Water } from "./water.ts";
 
 describe("city-night theme", () => {
@@ -31,7 +32,7 @@ describe("city-night theme", () => {
   });
 
   it("fits every light into the batch at the busiest moment", () => {
-    const city = new City();
+    const lights = new MovingLights(0.61, 0.325);
     let count = 0;
     let valid = true;
     const batch = {
@@ -39,16 +40,26 @@ describe("city-night theme", () => {
         count = 0;
       },
       push: (...v: number[]) => {
-        valid &&= v.length === 9 && v.every(Number.isFinite);
+        valid &&= v.length === 8 && v.every(Number.isFinite);
         count += 1;
       },
     } as unknown as QuadBatch;
     for (let i = 0; i < 100; i += 1) {
-      city.advance(1 / 30, 1);
-      city.fill(batch, 1, 1 - i / 100);
-      expect(count).toBeLessThanOrEqual(city.capacity);
+      lights.advance(1 / 30, 1);
+      lights.fill(batch, 1, 1 - i / 100);
+      expect(count).toBeLessThanOrEqual(LIGHT_CAPACITY);
     }
     expect(valid).toBe(true);
+  });
+
+  it("keeps the vanishing point on the street when the picture is cropped", () => {
+    expect(coverFit(16 / 9, 16 / 9)).toEqual([1, 1]);
+    const wide = coverFit(16 / 9, 21 / 9);
+    expect(wide[0]).toBe(1);
+    expect(wide[1]).toBeCloseTo(16 / 21);
+    const [x, y] = toCanvas([0.61, 0.325], wide);
+    expect(x).toBeCloseTo(0.61);
+    expect((y - 0.5) * wide[1] + 0.5).toBeCloseTo(0.325);
   });
 
   it("keeps a stable number of finite drops through a minute of heavy rain", () => {

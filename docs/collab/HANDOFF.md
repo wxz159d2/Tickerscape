@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W08d 雨窗夜城改用底圖 A
+- 做了什麼：human 選定 G1 候選 A。`themes/city-night` 以 `assets/city.webp`（由 `final/g1/rain-window-city.webp` 縮成 2560×1440）取代程式畫的城市；另以程式算出天空遮罩 `assets/sky-mask.webp`，讓天空隨漲跌由冷藍變成晚霞。車流消失點 (0.61, 0.325)。來源、prompt、條款連結寫在主題的 `CREDITS.md`。
+- 分支 / 提交：`claude/W08d-city-plate`（從 `claude/W01-live-wallpaper` 開出，等 PR #14 合併後再對 `main` 開 PR）
+- 驗證方式與結果：型別、lint、測試、建置通過；大漲、大跌、煙火、老闆鍵截圖確認；Windows 實際桌布模式確認圖片在沙盒內正常載入。內顯、多螢幕、macOS 未測。
+- 下一步：claude 做流光主題。
+- 需要對方或 human 決定的事：確認生成圖可隨開源專案散布（PR #13 同此）。
+
 ### 2026-12-15 · claude · W01 即時桌布、W08d 雨窗夜城
 - 做了什麼：
   - 核心 `scenery.rs`：報價 → 訊號 → 映射，每秒送一次視覺參數給桌布視窗；新增 `list_themes`、`apply_theme`、`get_wallpaper_state`。
