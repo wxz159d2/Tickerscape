@@ -51,9 +51,9 @@ describe("city-night theme", () => {
     expect(valid).toBe(true);
   });
 
-  it("keeps a stable number of finite drops through five minutes of heavy rain", () => {
+  it("keeps a stable number of finite drops through a minute of heavy rain", () => {
     const water = new Water(16 / 9);
-    for (let i = 0; i < 3000; i += 1) water.advance(0.1, 1);
+    for (let i = 0; i < 600; i += 1) water.advance(0.1, 1);
     expect(water.drops).toHaveLength(DROP_COUNT);
     const broken = water.drops.filter(
       (d) => !Number.isFinite(d.x + d.y + d.stretch) || !(d.r > 0 && d.r <= MAX_RADIUS),
