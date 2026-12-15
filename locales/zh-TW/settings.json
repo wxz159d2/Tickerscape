@@ -77,5 +77,19 @@
   "settings.stealth.unfreeze": "解除凍結",
   "settings.stealth.decodeTitle": "解碼小卡（只有自己看時展開）",
   "settings.stealth.decodeFrozen": "已進入老闆鍵隱身狀態，解碼小卡與暗號已隱藏。",
-  "settings.stealth.colorOverride": "漲跌配色偏好"
+  "settings.stealth.colorOverride": "漲跌配色偏好",
+  "settings.wizard.planned": "規畫中",
+  "settings.wizard.keySavedBadge": "已儲存",
+  "settings.wizard.savingKey": "驗證並儲存中…",
+  "settings.wizard.keySavedOk": "已通過連線驗證並存入系統鑰匙圈。",
+  "settings.wizard.removeKey": "移除 Key",
+  "settings.wizard.confirmRemoveKey": "確認移除",
+  "settings.wizard.cancel": "取消",
+  "settings.wizard.keyRemovedOk": "已從系統鑰匙圈移除 Key。",
+  "settings.wizard.keyError.empty_key": "請先輸入 API Key 再儲存。",
+  "settings.wizard.keyError.key_not_needed": "此資料源不需要 API Key。",
+  "settings.wizard.keyError.keychain_unavailable": "系統鑰匙圈無法使用或拒絕存取，Key 未儲存。",
+  "settings.wizard.keyError.generic": "無法儲存 API Key，請檢查網路後重試。",
+  "settings.wizard.browserKeyNote": "將 API Key 存入系統鑰匙圈僅在桌面應用程式提供。",
+  "settings.watchlist.goToKey": "前往設定金鑰"
 }

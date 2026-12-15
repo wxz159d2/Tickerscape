@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import type {
     AssetInfo,
     DataQuoteEvent,
     Locale,
     Market,
+    ProviderInfo,
     ProviderTestResult,
     WatchProblem,
   } from "@tickerscape/contracts";
+  import { isApiKeySaved, parseApiKeyErrorCode } from "../lib/api-key.ts";
   import {
     changeColorTone,
     defaultColorConvention,
@@ -22,6 +24,8 @@
     isTauriRuntime,
     listenQuotes,
     listProviders,
+    removeApiKey,
+    saveApiKey,
     searchAssets,
     setWatchlist,
     testProvider,
@@ -41,11 +45,99 @@
 
   // --- Tab 1: Providers & Setup Wizard ---
   let selectedMarkets = $state<Market[]>(["crypto", "us_stock", "tw_stock"]);
-  let registeredProviderIds = $state<string[]>([]);
+  let coreProviders = $state<Record<string, ProviderInfo>>({});
+  let providersLoaded = $state(false);
   let testingProvider = $state<Record<string, boolean>>({});
   let testResults = $state<Record<string, { ok: boolean; text: string }>>({});
+  let keyDrafts = $state<Record<string, string>>({});
+  let savingKey = $state<Record<string, boolean>>({});
+  let removingKey = $state<Record<string, boolean>>({});
+  let confirmingRemove = $state<Record<string, boolean>>({});
+  let keyFeedback = $state<Record<string, { ok: boolean; text: string }>>({});
 
   const recommended = $derived(recommendProvidersForMarkets(selectedMarkets));
+
+  async function refreshProviders(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const list = await listProviders();
+      if (destroyed) return;
+      const next: Record<string, ProviderInfo> = {};
+      for (const item of list) {
+        next[item.id] = item;
+      }
+      coreProviders = next;
+    } catch {
+      if (!destroyed) coreProviders = {};
+    } finally {
+      if (!destroyed) providersLoaded = true;
+    }
+  }
+
+  function formatApiKeyError(err: unknown): string {
+    const code = parseApiKeyErrorCode(err);
+    if (code) {
+      return t(`settings.wizard.keyError.${code}`);
+    }
+    return t("settings.wizard.keyError.generic");
+  }
+
+  async function submitApiKey(id: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    const rawKey = keyDrafts[id] ?? "";
+    // Immediately clear input field before awaiting IPC; never persist drafts
+    keyDrafts = { ...keyDrafts, [id]: "" };
+    savingKey = { ...savingKey, [id]: true };
+    confirmingRemove = { ...confirmingRemove, [id]: false };
+    try {
+      const res = await saveApiKey(id, rawKey);
+      if (isApiKeySaved(res)) {
+        keyFeedback = { ...keyFeedback, [id]: { ok: true, text: t("settings.wizard.keySavedOk") } };
+        testResults = { ...testResults, [id]: formatTestResult(res) };
+        watchProblems = watchProblems.filter(
+          (p) => !(p.reason === "key_missing" && p.provider === id),
+        );
+        await refreshProviders();
+      } else {
+        keyFeedback = { ...keyFeedback, [id]: formatTestResult(res) };
+      }
+    } catch (err) {
+      keyFeedback = { ...keyFeedback, [id]: { ok: false, text: formatApiKeyError(err) } };
+    } finally {
+      savingKey = { ...savingKey, [id]: false };
+    }
+  }
+
+  async function confirmRemoveApiKey(id: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    removingKey = { ...removingKey, [id]: true };
+    confirmingRemove = { ...confirmingRemove, [id]: false };
+    try {
+      await removeApiKey(id);
+      keyFeedback = {
+        ...keyFeedback,
+        [id]: { ok: true, text: t("settings.wizard.keyRemovedOk") },
+      };
+      await refreshProviders();
+    } catch (err) {
+      keyFeedback = { ...keyFeedback, [id]: { ok: false, text: formatApiKeyError(err) } };
+    } finally {
+      removingKey = { ...removingKey, [id]: false };
+    }
+  }
+
+  async function goToProviderKey(providerId: string): Promise<void> {
+    const meta = PROVIDER_CATALOG.find((p) => p.id === providerId);
+    if (meta && meta.markets.length > 0 && !meta.markets.some((m) => selectedMarkets.includes(m))) {
+      selectedMarkets = [...selectedMarkets, meta.markets[0]!];
+    }
+    activeTab = "wizard";
+    await tick();
+    const input = document.getElementById(`api-key-${providerId}`) as HTMLInputElement | null;
+    const card = document.getElementById(`provider-card-${providerId}`);
+    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    input?.focus();
+  }
 
   function toggleMarket(market: Market): void {
     if (selectedMarkets.includes(market)) {
@@ -255,13 +347,7 @@
 
   onMount(() => {
     if (!isTauriRuntime()) return;
-    void listProviders()
-      .then((list) => {
-        if (!destroyed) registeredProviderIds = list.map((p) => p.id);
-      })
-      .catch(() => {
-        if (!destroyed) registeredProviderIds = [];
-      });
+    void refreshProviders();
     void getWatchlist()
       .then((saved) => {
         if (!destroyed) watchlist = saved;
@@ -348,15 +434,28 @@
       <h4>{t("settings.wizard.recommended", { count: recommended.length })}</h4>
       <div class="provider-list">
         {#each recommended as provider (provider.id)}
-          {@const canTest = isTauriRuntime() && registeredProviderIds.includes(provider.id)}
+          {@const coreInfo = coreProviders[provider.id]}
+          {@const inTauri = isTauriRuntime()}
+          {@const isRegistered = Boolean(coreInfo)}
+          {@const isPlanned = inTauri ? providersLoaded && !isRegistered : false}
+          {@const canEditKey = inTauri && Boolean(coreInfo?.needsKey)}
+          {@const hasSavedKey = Boolean(coreInfo?.hasKey)}
+          {@const canTest = inTauri && isRegistered}
           {@const testRes = testResults[provider.id]}
-          <article class="provider-card">
+          {@const keyMsg = keyFeedback[provider.id]}
+          <article class="provider-card" id={`provider-card-${provider.id}`}>
             <div class="provider-head">
               <div>
                 <strong>{provider.name}</strong>
                 <span class="meta-code">{provider.connection}</span>
               </div>
               <div class="badges">
+                {#if isPlanned}
+                  <span class="tag planned">{t("settings.wizard.planned")}</span>
+                {/if}
+                {#if hasSavedKey}
+                  <span class="tag saved">{t("settings.wizard.keySavedBadge")}</span>
+                {/if}
                 <span class={`tier tier-${provider.tier}`}>
                   {t(`settings.wizard.tier.${provider.tier}`)}
                 </span>
@@ -366,7 +465,7 @@
                 <span class="tag">
                   {#if provider.localService}
                     {t("settings.wizard.localCliAuth")}
-                  {:else if provider.needsKey}
+                  {:else if (coreInfo?.needsKey ?? provider.needsKey)}
                     {t("settings.wizard.needsKey")}
                   {:else}
                     {t("settings.wizard.noKey")}
@@ -378,19 +477,79 @@
               </div>
             </div>
 
-            {#if provider.needsKey}
-              <div class="key-row">
+            {#if canEditKey}
+              <form
+                class="key-row"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  const formEl = e.currentTarget;
+                  void submitApiKey(provider.id);
+                  formEl.reset();
+                }}
+              >
                 <input
+                  id={`api-key-${provider.id}`}
                   type="password"
                   autocomplete="off"
-                  disabled
+                  spellcheck="false"
+                  bind:value={keyDrafts[provider.id]}
+                  disabled={savingKey[provider.id]}
                   placeholder={t("settings.wizard.keyPlaceholder")}
                 />
-                <button type="button" class="btn-primary" disabled>
-                  {t("settings.wizard.saveKey")}
+                <button
+                  type="submit"
+                  class="btn-primary"
+                  disabled={savingKey[provider.id]}
+                >
+                  {savingKey[provider.id]
+                    ? t("settings.wizard.savingKey")
+                    : t("settings.wizard.saveKey")}
                 </button>
-              </div>
-              <p class="pending-msg">{t("settings.wizard.keyringPending")}</p>
+              </form>
+
+              {#if hasSavedKey}
+                <div class="key-actions">
+                  {#if confirmingRemove[provider.id]}
+                    <button
+                      type="button"
+                      class="btn-danger"
+                      disabled={removingKey[provider.id]}
+                      onclick={() => void confirmRemoveApiKey(provider.id)}
+                    >
+                      {t("settings.wizard.confirmRemoveKey")}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-ghost"
+                      disabled={removingKey[provider.id]}
+                      onclick={() => {
+                        confirmingRemove = { ...confirmingRemove, [provider.id]: false };
+                      }}
+                    >
+                      {t("settings.wizard.cancel")}
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="btn-ghost"
+                      disabled={removingKey[provider.id]}
+                      onclick={() => {
+                        confirmingRemove = { ...confirmingRemove, [provider.id]: true };
+                      }}
+                    >
+                      {t("settings.wizard.removeKey")}
+                    </button>
+                  {/if}
+                </div>
+              {/if}
+
+              {#if keyMsg}
+                <p class="key-feedback" class:status-ok={keyMsg.ok} class:status-err={!keyMsg.ok}>
+                  {keyMsg.text}
+                </p>
+              {/if}
+            {:else if provider.needsKey && !inTauri}
+              <p class="pending-msg">{t("settings.wizard.browserKeyNote")}</p>
             {/if}
 
             {#if canTest}
@@ -513,7 +672,18 @@
       {#if watchProblems.length > 0}
         <ul class="problem-list">
           {#each watchProblems as problem, idx (idx)}
-            <li>{formatWatchProblem(problem)}</li>
+            <li>
+              <span>{formatWatchProblem(problem)}</span>
+              {#if problem.reason === "key_missing" && problem.provider}
+                <button
+                  type="button"
+                  class="link-btn"
+                  onclick={() => void goToProviderKey(problem.provider!)}
+                >
+                  {t("settings.watchlist.goToKey")}
+                </button>
+              {/if}
+            </li>
           {/each}
         </ul>
       {/if}
@@ -1081,5 +1251,50 @@
     color: var(--text-muted);
     cursor: pointer;
     font-size: 0.78rem;
+  }
+
+  .btn-danger {
+    padding: 0.28rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid #d94a44;
+    background: #d94a44;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.78rem;
+  }
+
+  .link-btn {
+    margin-left: 0.5rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+
+  .tag.planned {
+    background: rgba(128, 140, 152, 0.16);
+    color: var(--text-muted);
+  }
+
+  .tag.saved {
+    background: rgba(56, 178, 136, 0.2);
+    color: #2eb886;
+    font-weight: 600;
+  }
+
+  .key-actions {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .key-feedback {
+    margin: 0;
+    font-size: 0.82rem;
   }
 </style>
