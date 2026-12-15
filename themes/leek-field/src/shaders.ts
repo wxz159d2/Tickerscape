@@ -29,7 +29,7 @@ void main() {
   col = mix(col, vec3(luma * 0.80, luma * 0.86, luma * 0.95), uRain * 0.52);
 
   // Overcast storm mist veiling the distant valley and upper sky
-  float valleyMist = smoothstep(0.18, 0.62, uv.y) * smoothstep(0.95, 0.42, uv.y);
+  float valleyMist = smoothstep(0.18, 0.62, uv.y) * (1.0 - smoothstep(0.42, 0.95, uv.y));
   vec3 mistCol = mix(vec3(0.16, 0.20, 0.27), vec3(0.34, 0.39, 0.46), 0.35 + uSunlight * 0.4);
   col = mix(col, mistCol, uRain * (0.24 + valleyMist * 0.32));
 
@@ -43,7 +43,7 @@ void main() {
   // Harvest sweep silver-gold glint across the field during sickle_cut
   if (uCut > 0.01) {
     float sweepX = (1.0 - uCut) * 1.2 - 0.1;
-    float band = exp(-pow((uv.x - sweepX) * 11.0, 2.0)) * smoothstep(0.52, 0.08, uv.y);
+    float band = exp(-pow((uv.x - sweepX) * 11.0, 2.0)) * (1.0 - smoothstep(0.08, 0.52, uv.y));
     col += vec3(0.88, 0.98, 0.86) * band * uCut * 0.35;
   }
 
@@ -92,7 +92,7 @@ void main() {
   // Growth controls both stalk height and smooth distributed density across all depths
   float densityMask = smoothstep(0.0, 0.18, (0.42 + uGrowth * 0.68) - aStyle.z);
   float cutFront = (1.0 - uCut) * 1.2 - 0.1;
-  float cutMask = uCut > 0.01 ? smoothstep(0.18, 0.0, abs(aBase.x - cutFront)) : 0.0;
+  float cutMask = uCut > 0.01 ? (1.0 - smoothstep(0.0, 0.18, abs(aBase.x - cutFront))) : 0.0;
   float cutTrim = 1.0 - cutMask * uCut * 0.48;
   float h = aBase.w * (0.34 + uGrowth * 0.92) * densityMask * cutTrim;
 
@@ -232,7 +232,7 @@ void main() {
     // Warm floating sunset pollen / dust mote
     float r = length(vLocal);
     if (r > 1.0) discard;
-    float a = smoothstep(1.0, 0.1, r) * vAlpha;
+    float a = (1.0 - smoothstep(0.1, 1.0, r)) * vAlpha;
     fragColor = vec4(vec3(1.0, 0.88, 0.56), a);
   }
 }`;
