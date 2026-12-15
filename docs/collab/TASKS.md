@@ -21,7 +21,7 @@
 
 | 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
 | --- | --- | --- | --- | --- | --- |
-| W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停。Windows 部分待審；macOS 待 S05 | claude | S03 | 進行中 | claude/W01-wallpaper-windows |
+| W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停。Windows 與即時行情畫面待審；macOS 待 S05 | claude | S03 | 進行中 | claude/W01-live-wallpaper |
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 進行中 | claude/W02-hub-binance |
 | W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance |
 | W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
@@ -31,7 +31,7 @@
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 完成 | antigravity/W08-launch-themes |
 | W08b | 桌布美術提升：方向提案與樣張（`docs/design-studies/wallpaper-art/`）。選定方向後再分派各主題 | claude | W08 | 待審 | claude/W08-art-direction |
 | W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；先交 G1 三張候選 | antigravity | W08b | 待辦 | antigravity/W08c-generated-art |
-| W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 待辦 | — |
+| W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 進行中 | claude/W01-live-wallpaper（雨窗夜城待審；流光待做） |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | 介面已合併；待接核心（Key 保存、追蹤清單、映射） |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | antigravity/W09-settings-ui（介面待審，核心待 claude） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 完成 | antigravity/W11-i18n |

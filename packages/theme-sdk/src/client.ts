@@ -63,6 +63,8 @@ export interface ThemeClientCallbacks {
   onFrame: (ctx: {
     nowMs: number;
     dtSeconds: number;
+    /** Frame rate the host currently allows. */
+    targetFps: number;
     params: Record<string, number>;
     session: SessionState;
     frozen: boolean;
@@ -95,7 +97,7 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
   const renderOnce = (nowMs: number, dtSeconds: number) => {
     const t0 = performance.now();
     const params = frozen ? smoother.snapshot() : smoother.step(dtSeconds);
-    callbacks.onFrame({ nowMs, dtSeconds, params, session, frozen });
+    callbacks.onFrame({ nowMs, dtSeconds, targetFps, params, session, frozen });
     const costMs = performance.now() - t0;
 
     perfFrames += 1;

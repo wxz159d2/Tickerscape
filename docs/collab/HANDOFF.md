@@ -15,6 +15,19 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W01 即時桌布、W08d 雨窗夜城
+- 做了什麼：
+  - 核心 `scenery.rs`：報價 → 訊號 → 映射，每秒送一次視覺參數給桌布視窗；新增 `list_themes`、`apply_theme`、`get_wallpaper_state`。
+  - 前端 `wallpaper.html`、`src/wallpaper/`、`src/theme-frame/`：桌布視窗把參數送進沙盒 iframe；換主題時淡入；全螢幕程式執行時停止繪製、省電時 10 fps；跟不上幀率時自動降低解析度。
+  - `themes/city-night` 改為 WebGL2「雨窗夜城」。代號、參數、事件、`renderCityNight` 都沒有改，設定介面與官網預覽自動換成新畫面。
+  - `packages/theme-sdk`：`onFrame` 增加 `targetFps`。三款主題的 `package.json` 匯出 `manifest.json`。
+  - CI 增加前端檢查（型別、lint、語系、測試、建置）。
+- 分支 / 提交：`claude/W01-live-wallpaper`
+- 驗證方式與結果：Windows、RTX 5070、2560×1440 實際以桌布模式執行，收到 Binance 與 gold-api 報價，維持約 30 fps；切換主題正常；從沙盒內呼叫核心指令與連外都失敗（符合預期）。大漲、大跌、煙火、老闆鍵凍結以無頭 Edge 截圖確認。內顯、多螢幕、macOS 未測。
+- 開發用法：`TICKERSCAPE_WALLPAPER=1`、`TICKERSCAPE_THEME=city-night`、`TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,SPOT:XAUUSD`。
+- 下一步：claude 做流光主題與鑰匙圈；antigravity 在 `ThemeGallery` 加上「套用」按鈕（呼叫 `apply_theme`），並把追蹤清單接上 `set_watchlist`。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 · claude · W08b 桌布美術提案
 - 做了什麼：human 回報首發主題畫質未達預期並提供四個參考成品。新增 `docs/design-studies/wallpaper-art/`：美術提案，以及兩個原創 WebGL2 樣張「雨窗夜城」「流光」。`eslint.config.mjs` 排除 `docs/design-studies/`（樣張不是產品程式）。
 - 分支 / 提交：`claude/W08-art-direction`

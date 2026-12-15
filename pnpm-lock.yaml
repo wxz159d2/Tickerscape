@@ -242,6 +242,9 @@ importers:
       '@tickerscape/theme-leek-field':
         specifier: workspace:*
         version: link:../../themes/leek-field
+      '@tickerscape/theme-runtime':
+        specifier: workspace:*
+        version: link:../../packages/theme-runtime
       '@tickerscape/theme-sdk':
         specifier: workspace:*
         version: link:../../packages/theme-sdk

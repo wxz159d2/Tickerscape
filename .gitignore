@@ -15,6 +15,9 @@ dist/
 .svelte-kit/
 *.tsbuildinfo
 
+# Built by `pnpm build:theme-frame`
+apps/desktop/public/theme-frame.js
+
 # Tauri bundles
 apps/desktop/src-tauri/gen/
 
