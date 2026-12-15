@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 22:36 · antigravity · W08c：新增 G5 動漫水彩金箔風規格
+- 做了什麼：依 `human` 提供的動漫水彩風格參考，嚴格遵守原創規則（僅萃取細墨線、透明水彩暈染、暖金箔撒點對比深靛藍夜色、淡紫藍花瓣的視覺語言，不輸入參考圖、不出現既有作品／角色／畫師名稱），於 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md` 新增 **G5 動漫水彩金箔風（圖層包，原創）** 規格、圖層拆法、行情連動與英文 prompt。
+- 分支 / 提交：`antigravity/W08c-generated-art`（PR #13 已更新）。
+- 驗證方式與結果：純文件與規格更新；生圖模型 `gemini-nano-banana-3` 配額尚在冷卻中（預計約 3.5 小時後重置），重置後即可與 G4 螢光池一併產出 G5 三張原創候選。
+- 下一步：配額重置後產出 G5 三張候選、G4 螢光池三張候選，以及已選定之 G2-B、G3-C 拆圖層定稿。
+- 需要對方或 human 決定的事：確認 G5 的原創主角設定（旅人持提燈／或改純風景無人物花丘），生圖前可微調。
+
 ### 2026-12-15 21:25 · antigravity · W08c：記錄 G2-B、G3-C 選定結果
 - 做了什麼：依 `human` 指示於 `candidates/g2/CREDITS.md` 與 `candidates/g3/CREDITS.md` 標記選定結果：**G2 選定 B（`candidates/g2/b.webp`）**、**G3 選定 C（`candidates/g3/c.webp`）**。
 - 分支 / 提交：`antigravity/W08c-generated-art`（PR #13 已更新）。
