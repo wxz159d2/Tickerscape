@@ -20,7 +20,8 @@ void main() {
   float n[3] = float[3](34.0, 20.0, 11.0);
   for (int l = 0; l < 3; l++) {
     float i = floor(p.x * n[l]);
-    float h = texelFetch(heights, ivec2(int(i), l), 0).r;
+    vec2 shape = texelFetch(heights, ivec2(int(i), l), 0).rg;
+    float h = shape.r - (abs(fract(p.x * n[l]) - 0.5) > 0.3 ? shape.g : 0.0);  // stepped roof
     float depth = float(l) / 2.0;
     if (p.y < h && p.y > vp.y - 0.06 - depth * 0.1) {
       float fade = 1.0 - smoothstep(vp.y, h + 0.05, p.y);
@@ -30,10 +31,14 @@ void main() {
     }
   }
   float ground = vp.y - 0.05;
-  if (p.y < ground) {
-    float d = (ground - p.y) / ground;
+  {
+    float d = max(0.0, ground - p.y) / ground;
     vec3 road = mix(glow * 0.32, vec3(0.008, 0.01, 0.016), smoothstep(0.0, 0.7, d));
-    c = road * (0.5 + fbm(vec2((p.x - vp.x) / (d + 0.08) * 1.6, 2.0 / (d + 0.1))));
+    road *= 0.5 + fbm(vec2((p.x - vp.x) / (d + 0.08) * 1.6, 2.0 / (d + 0.1)));
+    c = mix(c, road, smoothstep(ground + 0.012, ground - 0.05, p.y));
+    // Street haze hides the line where the buildings meet the road.
+    float mist = exp(-abs(p.y - ground - 0.02) * 22.0);
+    c += (haze * 0.8 + vec3(0.07, 0.036, 0.014) * (0.4 + fbm(vec2(p.x * 14.0, 3.0)))) * mist;
   }
   o = vec4(c, 1.0);
 }`;
@@ -70,6 +75,36 @@ void main() {
   for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
     float k = exp(-float(x*x + y*y) * 0.35);
     s += textureLod(src, uv + vec2(x, y) * px * 0.8, lod).rgb * k; w += k;
+  }
+  o = vec4(s / w, 1.0);
+}`;
+
+// A painted or generated plate instead of the procedural city.
+const PLATE_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o;
+uniform sampler2D plate; uniform vec2 fit; uniform vec3 tint; uniform float lit, change;
+${NOISE}
+float lum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
+void main() {
+  vec2 p = (uv - 0.5) * fit + 0.5;
+  vec3 c = texture(plate, p).rgb;
+  float l = lum(c), around = lum(textureLod(plate, p, 5.0).rgb);
+  float lamp = smoothstep(0.04, 0.3, l - around);               // small things brighter than their surroundings
+  float on = smoothstep(-0.12, 0.06, lit - hash2(floor(p * vec2(96.0, 60.0))));
+  c *= mix(1.0, mix(0.12, 1.0 + 9.0 * l * l, on), lamp);        // switch lamps, then restore their range
+  c = mix(vec3(lum(c)), c, mix(0.6, 1.12, change));             // falling markets lose colour
+  o = vec4(c * mix(vec3(1.0), tint, 0.75) * mix(0.62, 1.12, change), 1.0);
+}`;
+// Round-aperture blur: every bright point opens into a disc.
+const BOKEH_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D src; uniform float aspect, radius;
+void main() {
+  vec3 s = vec3(0.0); float w = 0.0;
+  for (int i = 0; i < 96; i++) {
+    float r = sqrt((float(i) + 0.5) / 96.0), a = float(i) * 2.39996;
+    vec3 c = textureLod(src, uv + vec2(cos(a) / aspect, sin(a)) * r * radius, 1.8).rgb;
+    float k = (1.0 + 2.5 * min(4.0, max(c.r, max(c.g, c.b)))) * (0.75 + 0.35 * r * r);
+    s += c * k; w += k;
   }
   o = vec4(s / w, 1.0);
 }`;
@@ -127,10 +162,11 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-function createRainWindow(gl) {
+function createRainWindow(gl, image) {
   const W = gl.canvas.width, H = gl.canvas.height, A = W / H;
   const VP = [0.56, 0.36]; // vanishing point of the street, origin bottom left
-  const GROUND = VP[1] - 0.05;
+  let GROUND = VP[1] - 0.05;
+  let traffic = !image; // a plate gets cars once its vanishing point is known
   const r = rng(7);
   const pick = (a) => a[Math.floor(r() * a.length)];
 
@@ -154,7 +190,10 @@ function createRainWindow(gl) {
   }
   const heights = { tex: gl.createTexture() };
   const heightData = new Float32Array(64 * 3 * 4);
-  layers.forEach((L, l) => L.tops.forEach((h, i) => { heightData[(l * 64 + i) * 4] = h; }));
+  layers.forEach((L, l) => {
+    L.steps = L.tops.map((_, i) => ((i * 7 + l * 3) % 5 < 3 ? 0.02 + 0.015 * ((i * 5) % 4) : 0));
+    L.tops.forEach((h, i) => heightData.set([h, L.steps[i]], (l * 64 + i) * 4));
+  });
   gl.bindTexture(gl.TEXTURE_2D, heights.tex);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 64, 3);
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 64, 3, gl.RGBA, gl.FLOAT, heightData);
@@ -167,12 +206,13 @@ function createRainWindow(gl) {
   const lights = [];
   layers.forEach((L, l) => {
     for (let i = 0; i < L.n; i++) {
-      const top = Math.min(L.tops[i], 1.02), bottom = VP[1] - 0.02;
+      const top = Math.min(L.tops[i], 1.02), bottom = VP[1] - 0.025 + r() * 0.03;
       const rows = Math.max(1, Math.floor((top - bottom) / L.row));
       const tint = pick(WARM);
       for (let a = 0; a < L.cols; a++) for (let b = 0; b < rows; b++) {
         if (r() > L.odds) continue;
-        const x = (i + (a + 0.7) / (L.cols + 0.4)) / L.n, y = bottom + (b + 0.5) * ((top - bottom) / rows);
+        const col = (a + 0.7) / (L.cols + 0.4), x = (i + col) / L.n, y = bottom + (b + 0.5) * ((top - bottom) / rows);
+        if (Math.abs(col - 0.5) > 0.28 && y > L.tops[i] - L.steps[i] - 0.008) continue;
         lights.push([x, y, L.size * mix(0.8, 1.15, r()), ...(r() < 0.75 ? tint : pick(WARM)), L.power * mix(0.3, 1.3, r() * r()), r(), 0]);
       }
       if (l > 0 && r() < 0.3) { // vertical neon sign
@@ -192,11 +232,11 @@ function createRainWindow(gl) {
   function fillLights(t, energy) {
     let n = 0;
     const put = (...v) => lightBuf.data.set(v, n++ * lightBuf.stride);
-    for (const l of lights) {
+    if (!image) for (const l of lights) {
       put(...l);
       if (l[2] > 11 && l[1] < VP[1] + 0.3) put(l[0], GROUND - (l[1] - GROUND) * 0.75, Math.max(l[2] * 1.4, 16), l[3], l[4], l[5], l[6] * 0.2, l[7], 1);
     }
-    for (const c of cars) {
+    if (traffic) for (const c of cars) {
       const z = (c.z + t * 0.022 * c.speed * mix(0.5, 3.2, energy)) % 1;
       const fade = c.order < mix(0.25, 1, energy) ? Math.min(1, Math.min(z, 1 - z) * 9) : 0;
       if (fade <= 0) continue;
@@ -205,7 +245,7 @@ function createRainWindow(gl) {
       const col = c.away ? [1, 0.13, 0.07] : [1, 0.9, 0.72];
       for (const e of [-1, 1]) {
         const s = mix(4, 34, near), px = x + e * mix(0.0015, 0.034, near);
-        put(px, y, s, ...col, fade * 1.2, 0, 0);
+        put(px, y, s, ...col, fade * mix(1.3, 0.55, near), 0, 0);
         put(px, y - mix(0.015, 0.2, near), s * 1.3, ...col, fade * 0.5, 0, 1);
       }
     }
@@ -214,7 +254,34 @@ function createRainWindow(gl) {
   }
 
   const cw = Math.round(W * 0.75), ch = Math.round(H * 0.75);
-  const [base, sharp, blurred] = [0, 1, 2].map(() => target(gl, cw, ch, { mips: true }));
+  const [base, sharp, blurred, soft] = [0, 1, 2, 3].map(() => target(gl, cw, ch, { mips: true }));
+
+  let plate, plateKey = "";
+  if (image) {
+    plate = { tex: gl.createTexture() };
+    gl.bindTexture(gl.TEXTURE_2D, plate.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  const plateProg = image && program(gl, QUAD_VS, PLATE_FS);
+  const bokeh = image && program(gl, QUAD_VS, BOKEH_FS);
+
+  function drawPlate(change, breadth, tint) {
+    const key = [change, breadth].map((v) => v.toFixed(3)).join();
+    if (key === plateKey) return; // the plate is static, only redo it when the mood moves
+    plateKey = key;
+    const ia = image.width / image.height;
+    use(gl, plateProg, base, { plate, fit: ia > A ? [A / ia, 1] : [1, ia / A], tint, change, lit: mix(0.2, 1.05, breadth) });
+    quad(gl);
+    mipmap(gl, base);
+    use(gl, bokeh, soft, { src: base, aspect: A, radius: 0.017 });
+    quad(gl);
+  }
 
   // --- Water on the glass ----------------------------------------------------
   const water = target(gl, W, H);
@@ -282,6 +349,13 @@ function createRainWindow(gl) {
   let t = 40;
   const params = { change: 0.5, energy: 0.4, breadth: 0.55 };
   return {
+    /** Tells the traffic where the street disappears (0..1, origin bottom left). */
+    setVanishingPoint(x, y) {
+      VP[0] = x;
+      VP[1] = y;
+      GROUND = y - 0.012;
+      traffic = true;
+    },
     step(dt, want) {
       t += dt;
       for (const k in params) params[k] += (want[k] - params[k]) * (1 - Math.exp(-dt / 1.2));
@@ -292,12 +366,15 @@ function createRainWindow(gl) {
       const haze = ramp([[0.02, 0.045, 0.075], [0.035, 0.04, 0.075], [0.1, 0.045, 0.06]], change);
       const tint = ramp([[0.42, 0.78, 1.25], [0.95, 0.92, 1], [1.25, 0.86, 0.58]], change);
 
-      use(gl, skyline, base, { heights, top, glow, haze, vp: VP, time: t, aspect: A });
-      quad(gl);
-      mipmap(gl, base);
+      if (image) drawPlate(change, breadth, tint);
+      else {
+        use(gl, skyline, base, { heights, top, glow, haze, vp: VP, time: t, aspect: A });
+        quad(gl);
+        mipmap(gl, base);
+      }
       const n = fillLights(t, energy);
       for (const [out, lod, focus] of [[sharp, 0, 0], [blurred, 2.0, 1]]) {
-        use(gl, copy, out, { src: base, lod });
+        use(gl, copy, out, image && focus ? { src: soft, lod: 0 } : { src: base, lod });
         quad(gl);
         use(gl, lightProg, out, { aspect: A, focus, lit: mix(0.2, 1.05, breadth), time: t, tint });
         gl.blendFunc(gl.ONE, gl.ONE);

@@ -4,7 +4,7 @@ const MOODS = { 大跌: [0.06, 0.85, 0.15], 平盤: [0.5, 0.3, 0.55], 大漲: [0
 const query = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
 const want = { change: 0.5, energy: 0.3, breadth: 0.55 };
-let scene, canvas;
+let scene, canvas, plate;
 
 function button(box, label, on) {
   const b = document.createElement("button");
@@ -29,7 +29,7 @@ function open(id) {
     document.body.textContent = "這台電腦不支援樣張需要的 WebGL2 功能。";
     return;
   }
-  scene = SCENES[id][1](gl);
+  scene = SCENES[id][1](gl, plate);
 }
 
 for (const [label, values] of Object.entries(MOODS)) {
@@ -45,6 +45,21 @@ addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "h") $("ui").hidden = !$("ui").hidden;
 });
 if (query.has("bare")) $("ui").hidden = true;
+
+/** Puts a generated or painted picture behind the rainy glass. */
+window.setPlate = async (source) => {
+  plate = await createImageBitmap(source instanceof Blob ? source : await (await fetch(source)).blob());
+  $("scenes").children[0].click();
+};
+$("plate").onchange = (e) => e.target.files[0] && setPlate(e.target.files[0]);
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) setPlate(e.dataTransfer.files[0]);
+});
+addEventListener("dblclick", (e) => {
+  if (e.target === canvas) scene.setVanishingPoint?.(e.clientX / innerWidth, 1 - e.clientY / innerHeight);
+});
 
 let last = 0;
 function frame(now) {

@@ -32,14 +32,15 @@ const FLOW_FS = {
   vec3 film(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
   float lum(vec2 p) { vec3 c = texture(dye, p).rgb; return max(c.r, max(c.g, c.b)); }
   void main() {
+    vec2 at = (uv - 0.5) * 0.84 + 0.5;  // keep the walls of the tank off screen
     vec2 px = 1.6 / vec2(textureSize(dye, 0));
-    vec3 c = texture(dye, uv).rgb;
+    vec3 c = texture(dye, at).rgb;
     float l = max(c.r, max(c.g, c.b));
     c *= smoothstep(0.01, 0.3, l) * (0.9 + 1.7 * l);  // thin ink sinks into the dark, dense ink glows
-    float gx = lum(uv + vec2(px.x, 0)) - lum(uv - vec2(px.x, 0)), gy = lum(uv + vec2(0, px.y)) - lum(uv - vec2(0, px.y));
+    float gx = lum(at + vec2(px.x, 0)) - lum(at - vec2(px.x, 0)), gy = lum(at + vec2(0, px.y)) - lum(at - vec2(0, px.y));
     vec3 n = normalize(vec3(-gx, -gy, 0.22));
     c *= 0.35 + 1.5 * pow(max(dot(n, normalize(vec3(-0.5, 0.65, 0.75))), 0.0), 3.0);  // silk sheen
-    vec3 bloom = textureLod(dye, uv, 4.0).rgb * 0.12 + textureLod(dye, uv, 6.5).rgb * 0.12;
+    vec3 bloom = textureLod(dye, at, 4.0).rgb * 0.12 + textureLod(dye, at, 6.5).rgb * 0.12;
     vec2 v = (uv - 0.5) * vec2(aspect * 0.6, 1.0);
     c = deep * (1.15 - 1.3 * dot(v, v)) + c + bloom;
     c = pow(film(c), vec3(1.0 / 2.2)) + (hash(gl_FragCoord.xy + fract(time)) - 0.5) * 0.014;
