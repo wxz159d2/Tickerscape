@@ -12,6 +12,8 @@ use tickerscape_layerpack::{inspect_dir, ImportReport, Rules};
 use tickerscape_provider::{
     AdapterError, AssetId, AssetInfo, ProviderAdapter, ProviderInfo, ProviderTestResult, Secret,
 };
+use tickerscape_providers::shioaji_service::{Service, ServiceState};
+use tickerscape_service::InstallError;
 use tokio::sync::Mutex;
 
 /// Shared core state managed by Tauri.
@@ -52,6 +54,7 @@ pub async fn list_providers(
             id: a.id(),
             markets: a.markets().to_vec(),
             needs_key: a.needs_key(),
+            needs_secret: a.needs_secret(),
             has_key,
             license: a.license(),
             rate_limit: a.rate_limit(),
@@ -75,13 +78,10 @@ pub async fn test_provider(
     provider: String,
 ) -> Result<ProviderTestResult, String> {
     let adapter = adapter(&core, &provider).await?;
-    let key = if adapter.needs_key() {
-        match keys.load(&provider).await? {
-            Some(key) => Some(key),
-            None => return Ok(ProviderTestResult::InvalidKey),
-        }
-    } else {
-        None
+    // Without a key, an adapter that cannot do without one says `InvalidKey`.
+    let key = match adapter.needs_key() {
+        true => keys.load(&provider).await?,
+        false => None,
     };
     adapter.test(key.as_ref()).await.map_err(|e| e.to_string())
 }
@@ -94,9 +94,10 @@ pub async fn save_api_key(
     keys: State<'_, Keys>,
     provider: String,
     key: String,
+    secret: Option<String>,
 ) -> Result<ProviderTestResult, String> {
     let adapter = adapter(&core, &provider).await?;
-    let (key, result) = check_key(adapter.as_ref(), &key).await?;
+    let (key, result) = check_key(adapter.as_ref(), &key, secret.as_deref()).await?;
     if matches!(result, ProviderTestResult::Ok { .. }) {
         keys.save(&provider, key.clone()).await?;
         use_key(&core, &scenery, adapter.as_ref(), Some(key)).await;
@@ -127,24 +128,100 @@ async fn use_key(
 ) {
     let watching = core.watching.lock().await;
     adapter.set_key(key);
+    restream(core, scenery, adapter, &watching).await;
+}
+
+/// Starts the streams again if `adapter` serves any of them.
+async fn restream(
+    core: &Core,
+    scenery: &Scenery,
+    adapter: &dyn ProviderAdapter,
+    watching: &[AssetId],
+) {
     let served = adapter.exchanges();
     if watching.iter().any(|a| served.contains(&a.exchange())) {
-        stream(core, scenery, &watching).await;
+        stream(core, scenery, watching).await;
     }
+}
+
+/// State of the Shioaji program that Tickerscape runs (decision 0013).
+#[tauri::command]
+pub fn get_shioaji_service(service: State<'_, Arc<Service>>) -> ServiceState {
+    service.state()
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DownloadProgress {
+    received_bytes: u64,
+    total_bytes: u64,
+}
+
+/// Downloads SinoPac's program after the user agreed to it.
+#[tauri::command]
+pub async fn install_shioaji_service(
+    app: AppHandle,
+    core: State<'_, Core>,
+    scenery: State<'_, Scenery>,
+    service: State<'_, Arc<Service>>,
+) -> Result<ServiceState, String> {
+    let total_bytes = service.state().download_bytes.unwrap_or_default();
+    let shown = std::sync::atomic::AtomicU64::new(0);
+    let progress = move |received_bytes: u64| {
+        // About a hundred events per download are enough.
+        let step = received_bytes * 100 / total_bytes.max(1);
+        if shown.swap(step, std::sync::atomic::Ordering::Relaxed) != step {
+            let progress = DownloadProgress {
+                received_bytes,
+                total_bytes,
+            };
+            let _ = app.emit_to("settings", "service://shioaji-download", progress);
+        }
+    };
+    service.install(progress).await.map_err(install_code)?;
+    let adapter = adapter(&core, "shioaji").await?;
+    let watching = core.watching.lock().await;
+    restream(&core, &scenery, adapter.as_ref(), &watching).await;
+    Ok(service.state())
+}
+
+/// Stops and removes the program. A saved key stays.
+#[tauri::command]
+pub async fn remove_shioaji_service(
+    service: State<'_, Arc<Service>>,
+) -> Result<ServiceState, String> {
+    service.uninstall().await.map_err(install_code)?;
+    Ok(service.state())
+}
+
+fn install_code(error: InstallError) -> String {
+    tracing::warn!("Shioaji service: {error}");
+    match error {
+        InstallError::Unsupported => "unsupported_platform",
+        InstallError::Download(_) => "download_failed",
+        InstallError::Checksum => "checksum_mismatch",
+        InstallError::Disk(_) => "disk_error",
+    }
+    .into()
 }
 
 async fn check_key(
     adapter: &dyn ProviderAdapter,
     typed: &str,
+    secret: Option<&str>,
 ) -> Result<(Secret, ProviderTestResult), String> {
     if !adapter.needs_key() {
         return Err("key_not_needed".into());
     }
     // Copying from a web page often brings spaces or a line break along.
-    let key = Secret::new(typed.trim());
-    if key.expose().is_empty() {
+    let (typed, secret) = (typed.trim(), secret.unwrap_or_default().trim());
+    if typed.is_empty() || (adapter.needs_secret() && secret.is_empty()) {
         return Err("empty_key".into());
     }
+    let key = match adapter.needs_secret() {
+        true => Secret::new(format!("{typed}:{secret}")),
+        false => Secret::new(typed),
+    };
     let result = adapter.test(Some(&key)).await.map_err(|e| e.to_string())?;
     Ok((key, result))
 }
@@ -188,6 +265,8 @@ pub enum WatchReason {
     NoProvider,
     /// The provider needs a key and none is saved. Saved.
     KeyMissing,
+    /// The provider's program has to be installed first. Saved.
+    ServiceNotInstalled,
     RateLimited,
     Network,
     Rejected,
@@ -327,6 +406,7 @@ async fn stream(core: &Core, scenery: &Scenery, assets: &[AssetId]) -> Vec<Watch
                 provider: Some(provider),
                 reason: match &error {
                     AdapterError::KeyMissing => WatchReason::KeyMissing,
+                    AdapterError::ServiceNotInstalled => WatchReason::ServiceNotInstalled,
                     AdapterError::RateLimited => WatchReason::RateLimited,
                     AdapterError::Network(_) => WatchReason::Network,
                     _ => WatchReason::Rejected,
@@ -440,14 +520,34 @@ mod tests {
 
     #[tokio::test]
     async fn keys_are_trimmed_and_tested_before_saving() {
-        let (key, result) = check_key(&NeedsKey, " good\n").await.unwrap();
+        let (key, result) = check_key(&NeedsKey, " good\n", None).await.unwrap();
         assert_eq!(key.expose(), "good");
         assert!(matches!(result, ProviderTestResult::Ok { .. }));
-        let (_, result) = check_key(&NeedsKey, "bad").await.unwrap();
+        let (_, result) = check_key(&NeedsKey, "bad", None).await.unwrap();
         assert_eq!(result, ProviderTestResult::InvalidKey);
-        assert_eq!(check_key(&NeedsKey, "  ").await.unwrap_err(), "empty_key");
+        assert_eq!(
+            check_key(&NeedsKey, "  ", None).await.unwrap_err(),
+            "empty_key"
+        );
         let gold = tickerscape_providers::gold_api::GoldApi::new();
-        assert_eq!(check_key(&gold, "x").await.unwrap_err(), "key_not_needed");
+        assert_eq!(
+            check_key(&gold, "x", None).await.unwrap_err(),
+            "key_not_needed"
+        );
+    }
+
+    #[tokio::test]
+    async fn some_keys_come_with_a_secret() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = Arc::new(Service::new(dir.path().into()));
+        let shioaji = tickerscape_providers::shioaji::Shioaji::new("http://127.0.0.1:9", service);
+        for missing in [None, Some(" ")] {
+            let refused = check_key(&shioaji, "abc", missing).await.unwrap_err();
+            assert_eq!(refused, "empty_key");
+        }
+        let (key, result) = check_key(&shioaji, " abc ", Some("def\n")).await.unwrap();
+        assert_eq!(key.expose(), "abc:def");
+        assert_eq!(result, ProviderTestResult::ServiceNotInstalled);
     }
 
     /// gold-api checks symbols without the network.

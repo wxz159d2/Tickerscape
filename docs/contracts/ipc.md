@@ -6,9 +6,12 @@
 
 | Command | 參數 | 回傳 | 說明 |
 | --- | --- | --- | --- |
-| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、授權資訊（`LicenseInfo`：等級 A／B／C、是否需開戶、是否延遲、出處標示、條款連結、查證日期）、教學頁 ID；`hasKey` 表示是否已存 Key（不含內容） |
+| `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、授權資訊（`LicenseInfo`：等級 A／B／C、是否需開戶、是否延遲、出處標示、條款連結、查證日期）、教學頁 ID；`hasKey` 表示是否已存 Key（不含內容）；`needsSecret` 表示 Key 還附帶一組 Secret，要多一個輸入欄 |
 | `recommend_providers` | `markets: Market[]` | `ProviderInfo[]` | 涵蓋所選市場的最少 Key 組合 |
-| `save_api_key` | `provider: string, key: string` | `ProviderTestResult` | 先用這把 Key 測試連線，**只有結果為 `ok` 才存進系統鑰匙圈**，並取代舊的 Key；其他結果不存，舊的 Key 不受影響。存入後立即重新串流相關標的。之後介面再也拿不到原文。錯誤代碼見下方 |
+| `save_api_key` | `provider: string, key: string, secret?: string` | `ProviderTestResult` | 先用這把 Key 測試連線，**只有結果為 `ok` 才存進系統鑰匙圈**，並取代舊的 Key；其他結果不存，舊的 Key 不受影響。存入後立即重新串流相關標的。之後介面再也拿不到原文。`needsSecret` 的資料源必須附 `secret`。永豐第一次啟動服務可能要數十秒，介面要顯示等待狀態。錯誤代碼見下方 |
+| `get_shioaji_service` | — | `ShioajiServiceState` | 永豐本機服務的狀態，見下方「永豐本機服務」 |
+| `install_shioaji_service` | — | `ShioajiServiceState` | 從永豐官方 GitHub 下載並核對後安裝，完成後自動開始串流台股。**呼叫前介面必須顯示來源網址與大小，並取得使用者同意** |
+| `remove_shioaji_service` | — | `ShioajiServiceState` | 停止並刪除永豐程式；已存的 Key 不受影響 |
 | `test_provider` | `provider: string` | `ProviderTestResult` | 用已存的 Key 測試。需要 Key 而尚未儲存時回傳 `invalidKey`。連線成功與否、即時或延遲、可用標的數、剩餘額度 |
 | `remove_api_key` | `provider: string` | `void` | 從系統鑰匙圈刪除，並停止相關標的的串流；沒有存過也視為成功 |
 | `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱。各資料源的結果輪流排列，最相符的在前 |
@@ -31,7 +34,7 @@
 | 代碼 | 意思 |
 | --- | --- |
 | `key_not_needed` | 這個資料源不需要 Key |
-| `empty_key` | 沒有輸入內容 |
+| `empty_key` | 沒有輸入內容，或缺少必要的 Secret |
 | `keychain_unavailable` | 系統鑰匙圈拒絕存取或無法使用；Key 沒有存成其他形式 |
 
 ### 追蹤清單的問題代碼
@@ -44,9 +47,34 @@
 | `unknown_asset` | 資料源沒有這個標的 | 否 |
 | `no_provider` | 還沒有資料源負責該交易所 | 是 |
 | `key_missing` | 資料源需要 Key 但尚未儲存（看 `provider`）。存入 Key 後自動開始串流 | 是 |
+| `service_not_installed` | 已存 Key，但資料源的本機服務尚未安裝（永豐）。安裝後自動開始串流 | 是 |
 | `rate_limited`、`network`、`rejected` | 資料源拒絕或連不上（看 `provider`） | 是 |
 
 資料源無法確認標的是否存在時（例如離線，或 Shioaji），視為存在並照常訂閱。
+
+### 永豐本機服務（決策 0013）
+
+台股有兩種用法：存入永豐的 Key 與 Secret，由 Tickerscape 在背景執行永豐程式；或不存 Key，沿用使用者自己在 `127.0.0.1:8080` 啟動的服務（不能加 `--auth`）。存了 Key 就只用前者。
+
+`ShioajiServiceState` 為 `{ available, installed, version, downloadUrl, downloadBytes, programPath, phase, problem }`。`available` 為 `false` 表示永豐沒有提供這個平台的程式，此時 `version`、`downloadUrl`、`downloadBytes` 為 `null`。`programPath` 是安裝後的檔案位置。
+
+| `phase` | 意思 |
+| --- | --- |
+| `stopped` | 目前不需要，需要時會自己啟動；閒置兩分鐘也會停止 |
+| `starting` | 登入與載入商品資料中 |
+| `running` | 執行中 |
+| `failed` | 啟動失敗，原因見 `problem` |
+
+| `problem` | 意思與介面該給的指引 |
+| --- | --- |
+| `not_installed` | 尚未安裝 |
+| `invalid_key` | 永豐不接受這組 Key：打錯、過期或沒有權限 |
+| `onboarding_incomplete` | 尚未完成 API 同意書或模擬測試 |
+| `unreachable` | 連不上永豐。最常見的原因是 AdGuard 等會檢查網路流量的防護軟體，請使用者把 `programPath` 加入排除清單 |
+| `too_many_starts` | 一天內啟動太多次，稍後再試 |
+| `failed` | 其他原因 |
+
+`install_shioaji_service`、`remove_shioaji_service` 的錯誤代碼：`unsupported_platform`、`download_failed`、`checksum_mismatch`（下載的檔案與預期不符，已刪除）、`disk_error`。
 
 ## Events（核心 → 介面）
 
@@ -54,6 +82,7 @@
 | --- | --- | --- |
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
 | `data://quote` | `{ asset, price, changePct, volume, ts, delayed }`（`price` 為字串以保留精度） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
+| `service://shioaji-download` | `{ receivedBytes, totalBytes }` | 安裝永豐程式的下載進度，約每 1% 一次 |
 | `app://freeze` | `{ on }` | 老闆鍵狀態 |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
 | `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |

@@ -15,12 +15,19 @@ serde.workspace = true
 serde_json.workspace = true
 tickerscape-hub = { path = "../hub" }
 tickerscape-provider = { path = "../provider" }
-tokio.workspace = true
+tickerscape-service = { path = "../service" }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "net"] }
 tokio-tungstenite.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "managed_shioaji"
+harness = false

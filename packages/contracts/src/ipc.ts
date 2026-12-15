@@ -33,6 +33,8 @@ export interface ProviderInfo {
   id: string;
   markets: Market[];
   needsKey: boolean;
+  /** The key comes with a secret, entered in a second field. */
+  needsSecret: boolean;
   /** Whether a key is saved; the key itself never reaches the UI. */
   hasKey: boolean;
   license: LicenseInfo;
@@ -48,6 +50,32 @@ export type ProviderTestResult =
   | { state: "onboardingIncomplete" }
   | { state: "unreachable" };
 
+/** SinoPac's program, run by Tickerscape (decision 0013). */
+export interface ShioajiServiceState {
+  available: boolean;
+  installed: boolean;
+  version: string | null;
+  downloadUrl: string | null;
+  downloadBytes: number | null;
+  /** The installed program, to allow in security software. */
+  programPath: string | null;
+  phase: "stopped" | "starting" | "running" | "failed";
+  problem:
+    | "not_installed"
+    | "invalid_key"
+    | "onboarding_incomplete"
+    | "unreachable"
+    | "too_many_starts"
+    | "failed"
+    | null;
+}
+
+/** Payload of `service://shioaji-download`. */
+export interface ShioajiDownloadProgress {
+  receivedBytes: number;
+  totalBytes: number;
+}
+
 export interface AssetInfo {
   id: string;
   name: string;
@@ -59,6 +87,7 @@ export const WATCH_PROBLEM_REASONS = [
   "unknown_asset",
   "no_provider",
   "key_missing",
+  "service_not_installed",
   "rate_limited",
   "network",
   "rejected",
@@ -111,6 +140,14 @@ export interface IpcCommands {
   app_info: { args: Record<string, never>; result: AppInfo };
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
   test_provider: { args: { provider: string }; result: ProviderTestResult };
+  save_api_key: {
+    args: { provider: string; key: string; secret?: string };
+    result: ProviderTestResult;
+  };
+  remove_api_key: { args: { provider: string }; result: void };
+  get_shioaji_service: { args: Record<string, never>; result: ShioajiServiceState };
+  install_shioaji_service: { args: Record<string, never>; result: ShioajiServiceState };
+  remove_shioaji_service: { args: Record<string, never>; result: ShioajiServiceState };
   search_assets: { args: { query: string }; result: AssetInfo[] };
   get_watchlist: { args: Record<string, never>; result: string[] };
   set_watchlist: { args: { assets: string[] }; result: WatchProblem[] };
