@@ -38,7 +38,7 @@ void main() {
     c = mix(c, road, smoothstep(ground + 0.012, ground - 0.05, p.y));
     // Street haze hides the line where the buildings meet the road.
     float mist = exp(-abs(p.y - ground - 0.02) * 22.0);
-    c += (haze * 0.8 + vec3(0.07, 0.036, 0.014) * (0.4 + fbm(vec2(p.x * 14.0, 3.0)))) * mist;
+    c += (haze * 0.8 + vec3(0.05, 0.026, 0.011) * (0.4 + fbm(vec2(p.x * 14.0, 3.0)))) * mist;
   }
   o = vec4(c, 1.0);
 }`;
