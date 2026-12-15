@@ -2,10 +2,13 @@
 
 mod commands;
 mod scenery;
+mod settings;
 mod wallpaper;
 
 use commands::Core;
 use scenery::Scenery;
+use settings::Store;
+use std::path::PathBuf;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tickerscape_hub::DataHub;
 
@@ -19,26 +22,31 @@ pub fn run() {
             commands::get_power_state,
             commands::test_provider,
             commands::search_assets,
+            commands::get_watchlist,
             commands::set_watchlist,
             scenery::list_themes,
             scenery::apply_theme,
             scenery::get_wallpaper_state,
+            wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {
+            let store = Store::open(&settings_dir(app.handle())?);
+            let saved = store.get();
+            app.manage(store);
+            app.manage(wallpaper::Switch::default());
             let mut hub = DataHub::new();
             for adapter in tickerscape_providers::all() {
                 hub.register(adapter);
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
-            let theme = std::env::var("TICKERSCAPE_THEME")
-                .unwrap_or_else(|_| scenery::DEFAULT_THEME.to_string());
-            app.manage(Scenery::new(&theme)?);
+            app.manage(starting_scenery(saved.theme_id)?);
             scenery::start(app.handle().clone(), hub.quotes());
             app.manage(Core {
                 hub: tokio::sync::Mutex::new(hub),
+                watching: tokio::sync::Mutex::default(),
             });
-            start_dev_watchlist(app.handle().clone());
-            wallpaper::setup(app.handle());
+            start_watchlist(app.handle().clone(), saved.watchlist);
+            wallpaper::setup(app.handle(), saved.wallpaper_enabled);
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -62,18 +70,39 @@ pub fn run() {
     });
 }
 
-/// `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330` starts streaming at
-/// launch. For development, until the settings UI saves a watchlist (W09).
-fn start_dev_watchlist(app: AppHandle) {
-    let Ok(list) = std::env::var("TICKERSCAPE_WATCHLIST") else {
-        return;
+/// `TICKERSCAPE_CONFIG_DIR` keeps development and test runs away from real settings.
+fn settings_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+    match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
+        Some(dir) => Ok(dir.into()),
+        None => app.path().app_config_dir(),
+    }
+}
+
+/// `TICKERSCAPE_THEME` picks a theme for one run. A saved theme that no longer
+/// exists falls back to the default.
+fn starting_scenery(saved: Option<String>) -> Result<Scenery, String> {
+    if let Ok(theme) = std::env::var("TICKERSCAPE_THEME") {
+        return Scenery::new(&theme);
+    }
+    Scenery::new(saved.as_deref().unwrap_or(scenery::DEFAULT_THEME))
+        .or_else(|_| Scenery::new(scenery::DEFAULT_THEME))
+}
+
+/// Streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
+/// replaces it for one run, for development.
+fn start_watchlist(app: AppHandle, saved: Vec<String>) {
+    let assets: Vec<String> = match std::env::var("TICKERSCAPE_WATCHLIST") {
+        Ok(list) => list
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect(),
+        Err(_) => saved,
     };
-    let assets: Vec<String> = list
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .collect();
+    if assets.is_empty() {
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         let problems = commands::watch(&app.state::<Core>(), &app.state::<Scenery>(), assets).await;
         for p in problems {

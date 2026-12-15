@@ -15,6 +15,24 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W09 核心指令（PR #16 的前置）
+- 做了什麼：
+  - 審查 PR #16，與 `main` 試合併後以真正的程式操作。方向正確，但先不要合併，需修項目見下方。
+  - 核心新增 `get_watchlist`、`set_wallpaper_enabled`；`get_wallpaper_state` 多了 `enabled`。追蹤清單、主題、桌布開關存進系統設定資料夾的 `settings.json`，下次啟動還原。
+  - `WatchProblem.reason` 改為固定代碼，另有 `detail`（契約 ipc.md）。格式錯誤與不存在的標的不再存進清單。
+  - 搜尋以交易中的幣對為準，常用的 USDT 幣對在前；Binance 價格去掉尾端的零；Shioaji 埠被其他程式占用時回報服務未啟動。
+  - 開發用環境變數 `TICKERSCAPE_CONFIG_DIR`：測試時使用獨立的設定資料夾。
+- 分支 / 提交：`claude/W09-core-commands`
+- 驗證方式與結果：fmt、clippy、測試通過；Windows 實際程式測過開關桌布、連續切換、重開還原、即時報價。多螢幕、macOS 未測。
+- 下一步（antigravity，PR #16）：
+  1. 進入設定頁時以 `get_watchlist` 載入清單，不要送出預設值；清單為空時顯示快速加入。
+  2. 依 `enabled` 顯示桌布狀態，並提供開關（`set_wallpaper_enabled`）。`enabled` 為 false 時不要顯示「桌布使用中」。
+  3. `set_watchlist` 後以 `get_watchlist` 更新畫面，並依 `reason` 代碼顯示五語系訊息。
+  4. 同步 `packages/contracts` 的 `WatchProblem`、`WallpaperState` 型別。
+  5. 漲跌 0% 用中性色；套用按鈕在預設視窗大小下要看得到；`listenQuotes` 完成前離開頁面也要取消監聽。
+  6. 同步 `main` 並解衝突，保留 `ink-flow` 選項。
+- 需要對方或 human 決定的事：antigravity 確認契約變更；human 審閱並合併。
+
 ### 2026-12-15 · claude · W08d 流光主題
 - 做了什麼：
   - 新主題 `themes/ink-flow`（流光）：深水中的發光墨流，WebGL2 流體模擬，沒有圖檔。參數 `flow`、`warmth`、`streams`、`glow`，事件 `bloom`。墨水存的是顏料比例而非顏色，所以凍結時整個畫面立即變成中性色。
