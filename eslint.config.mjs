@@ -13,6 +13,7 @@ export default tseslint.config(
       "apps/desktop/src-tauri/**",
       "crates/**",
       ".claude/**",
+      "docs/design-studies/**",
     ],
   },
   js.configs.recommended,
