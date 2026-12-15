@@ -7,7 +7,7 @@
 - **Terms of Service**:
   - <https://policies.google.com/terms/generative-ai>
   - <https://ai.google.dev/gemini-api/terms>
-  - **Note**: Distribution with the open-source repository requires `human` confirmation (Decision 0011 currently covers G1 plate A only).
+- **AI-generated**: yes. Distribution with the project was approved by `human` on 2026-12-16 (Decision 0014).
 
 ### Prompt
 
