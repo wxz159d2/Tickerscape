@@ -73,6 +73,25 @@ export function createTarget(
   return target;
 }
 
+/** Uploads a picture with mipmaps; `srgb` decodes colours to linear light. */
+export function createImageTexture(
+  gl: WebGL2RenderingContext,
+  image: HTMLImageElement,
+  srgb: boolean,
+): Texture {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  const format = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+  gl.texImage2D(gl.TEXTURE_2D, 0, format, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return { tex };
+}
+
 export function clear(gl: WebGL2RenderingContext, target: Target): void {
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
   gl.clearColor(0, 0, 0, 0);

@@ -9,61 +9,62 @@ void main() {
 }`;
 
 const NOISE = `
-float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(hash2(i), hash2(i+vec2(1,0)), f.x), mix(hash2(i+vec2(0,1)), hash2(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }`;
 
-export const SKYLINE_FS = `#version 300 es
+// The still street: lamps switch on and off, the sky and all tones follow the mood.
+export const PLATE_FS = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform sampler2D heights; uniform vec3 top, glow, haze; uniform vec2 vp; uniform float time, aspect;
+uniform sampler2D plate, skyMask; uniform vec2 fit, vp; uniform vec3 tint, top, glow; uniform float lit, warmth;
 ${NOISE}
+float lum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 void main() {
-  vec2 p = uv;
+  vec2 p = (uv - 0.5) * fit + 0.5;
+  vec3 c = texture(plate, p).rgb;
+  float sky = texture(skyMask, p).r, toStreet = length((p - vp) * vec2(1.6, 1.0));
+
+  float l = lum(c), around = lum(textureLod(plate, p, 5.0).rgb);
+  float lamp = smoothstep(0.04, 0.3, l - around) * (1.0 - sky);   // small and brighter than their surroundings
+  float on = smoothstep(-0.12, 0.06, lit - hash2(floor(p * vec2(96.0, 60.0))));
+  c *= mix(1.0, mix(0.12, 1.0 + 9.0 * l * l, on), lamp);          // switch lamps, then restore their range
+  c = mix(vec3(lum(c)), c, mix(0.6, 1.12, warmth));               // falling markets lose colour
+  c *= mix(vec3(1.0), tint, 0.75) * mix(0.62, 1.12, warmth);
+  c += glow * (0.35 * exp(-toStreet * 7.0) + l * 1.2);            // air and wet surfaces pick up the sky
+
   float up = (p.y - vp.y) / (1.0 - vp.y);
-  float cloud = fbm(vec2(p.x * aspect * 2.0 + time * 0.01, p.y * 5.0)) - 0.5;
-  vec3 c = mix(glow, top, smoothstep(-0.05, 0.75, up + cloud * 0.5));
-  c += glow * 0.9 * exp(-length((p - vp) * vec2(aspect * 0.8, 2.2)) * 3.2);
-  float n[3] = float[3](34.0, 20.0, 11.0);
-  for (int l = 0; l < 3; l++) {
-    float i = floor(p.x * n[l]);
-    vec2 shape = texelFetch(heights, ivec2(int(i), l), 0).rg;
-    float h = shape.r - (abs(fract(p.x * n[l]) - 0.5) > 0.3 ? shape.g : 0.0);  // stepped roof
-    float depth = float(l) / 2.0;
-    if (p.y < h && p.y > vp.y - 0.06 - depth * 0.1) {
-      float fade = 1.0 - smoothstep(vp.y, h + 0.05, p.y);
-      vec3 wall = mix(haze * 1.3, vec3(0.005, 0.007, 0.012), 0.1 + depth * 0.8);
-      wall *= 0.75 + 0.5 * hash(i + float(l) * 50.0);
-      c = wall + glow * fade * mix(0.4, 0.08, depth);
-    }
+  float cloud = fbm(vec2(p.x * 5.0, p.y * 7.0)) - 0.5;
+  vec3 air = mix(glow, top, smoothstep(-0.05, 0.75, up + cloud * 0.55));
+  air += glow * 0.8 * exp(-toStreet * 3.2);
+  o = vec4(mix(c, air, sky), 1.0);
+}`;
+
+// Round-aperture blur: every bright point opens into a disc.
+export const BOKEH_FS = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D src; uniform float aspect, radius;
+void main() {
+  vec3 s = vec3(0.0); float w = 0.0;
+  for (int i = 0; i < 256; i++) {
+    float r = sqrt((float(i) + 0.5) / 256.0), a = float(i) * 2.39996;
+    vec3 c = textureLod(src, uv + vec2(cos(a) / aspect, sin(a)) * r * radius, 1.0).rgb;
+    float k = (1.0 + 2.5 * min(4.0, max(c.r, max(c.g, c.b)))) * (0.75 + 0.35 * r * r);
+    s += c * k; w += k;
   }
-  float ground = vp.y - 0.05;
-  {
-    float d = max(0.0, ground - p.y) / ground;
-    vec3 road = mix(glow * 0.32, vec3(0.008, 0.01, 0.016), smoothstep(0.0, 0.7, d));
-    road *= 0.5 + fbm(vec2((p.x - vp.x) / (d + 0.08) * 1.6, 2.0 / (d + 0.1)));
-    c = mix(c, road, (1.0 - smoothstep(ground - 0.05, ground + 0.012, p.y)));
-    // Street haze hides the line where the buildings meet the road.
-    float mist = exp(-abs(p.y - ground - 0.02) * 22.0);
-    c += (haze * 0.8 + vec3(0.05, 0.026, 0.011) * (0.4 + fbm(vec2(p.x * 14.0, 3.0)))) * mist;
-  }
-  o = vec4(c, 1.0);
+  o = vec4(s / w, 1.0);
 }`;
 
 export const LIGHT_VS = `#version 300 es
-layout(location=0) in vec3 a; layout(location=1) in vec3 col; layout(location=2) in vec3 b;
-uniform float aspect, focus, lit, time; uniform vec3 tint; out vec2 q; out vec3 c; flat out float kind;
+layout(location=0) in vec3 a; layout(location=1) in vec3 col; layout(location=2) in vec2 b;
+uniform float aspect, focus; uniform vec3 tint; out vec2 q; out vec3 c; flat out float kind;
 void main() {
-  q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; kind = b.z;
-  float on = smoothstep(-0.12, 0.06, lit - b.y);
+  q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; kind = b.y;
   float size = a.z / 1080.0;
   vec2 s = vec2(size);
   if (kind > 0.5) s = vec2(size * 0.8, size * 3.6);        // wet road streak
   else s = mix(vec2(max(size * 0.16, 0.0022)), s, focus);  // sharp point -> bokeh disc
-  float tw = 0.94 + 0.06 * sin(time * (1.0 + b.y * 3.0) + b.y * 90.0);
   float density = kind > 0.5 ? 1.0 : mix(5.0, 1.0, focus);
-  c = col * mix(vec3(1.0), tint, 0.55) * b.x * on * tw * density;
+  c = col * mix(vec3(1.0), tint, 0.55) * b.x * density;
   gl_Position = vec4((a.xy + q * s / vec2(aspect, 1.0)) * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
@@ -77,16 +78,8 @@ void main() {
 }`;
 
 export const COPY_FS = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D src; uniform float lod;
-void main() {
-  if (lod <= 0.0) { o = texture(src, uv); return; }
-  vec2 px = exp2(lod) / vec2(textureSize(src, 0)); vec3 s = vec3(0.0); float w = 0.0;
-  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-    float k = exp(-float(x*x + y*y) * 0.35);
-    s += textureLod(src, uv + vec2(x, y) * px * 0.8, lod).rgb * k; w += k;
-  }
-  o = vec4(s / w, 1.0);
-}`;
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D src;
+void main() { o = textureLod(src, uv, 0.0); }`;
 
 export const DROP_VS = `#version 300 es
 layout(location=0) in vec4 a; layout(location=1) in float b; uniform float aspect, grow; out vec2 q; out float seed, big;

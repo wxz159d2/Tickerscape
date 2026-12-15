@@ -3,7 +3,11 @@
 // opaque origin does not have.
 import type { SessionState } from "@tickerscape/contracts";
 import { DEFAULT_AQUARIUM_PARAMS, renderAquarium } from "@tickerscape/theme-aquarium";
-import { DEFAULT_CITY_PARAMS, renderCityNight } from "@tickerscape/theme-city-night";
+import {
+  DEFAULT_CITY_PARAMS,
+  preloadCityNight,
+  renderCityNight,
+} from "@tickerscape/theme-city-night";
 import { DEFAULT_LEEK_PARAMS, renderLeekField } from "@tickerscape/theme-leek-field";
 import { connectTheme } from "@tickerscape/theme-sdk";
 import { canvasSize, QualityGovernor } from "./quality.ts";
@@ -19,6 +23,8 @@ interface Picture {
 
 interface BuiltinTheme {
   eventSeconds: number;
+  /** Runs before the theme reports ready. */
+  preload?(): Promise<void>;
   draw(ctx: CanvasRenderingContext2D, picture: Picture): void;
 }
 
@@ -34,6 +40,7 @@ const THEMES: Record<string, BuiltinTheme> = {
   },
   "city-night": {
     eventSeconds: 6,
+    preload: preloadCityNight,
     draw: (ctx, { params, pulse, ...rest }) =>
       renderCityNight(ctx, {
         ...rest,
@@ -52,7 +59,8 @@ const THEMES: Record<string, BuiltinTheme> = {
   },
 };
 
-function start(theme: BuiltinTheme, canvas: HTMLCanvasElement): void {
+async function start(theme: BuiltinTheme, canvas: HTMLCanvasElement): Promise<void> {
+  await theme.preload?.();
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("canvas is not available");
   const quality = new QualityGovernor();
@@ -87,5 +95,5 @@ function start(theme: BuiltinTheme, canvas: HTMLCanvasElement): void {
 
 const theme = THEMES[new URLSearchParams(location.search).get("theme") ?? ""];
 const canvas = document.querySelector("canvas");
-if (theme && canvas) start(theme, canvas);
+if (theme && canvas) void start(theme, canvas);
 else console.error("theme-frame: unknown theme");

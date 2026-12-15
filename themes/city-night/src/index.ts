@@ -1,4 +1,5 @@
 import type { SessionState } from "@tickerscape/contracts";
+import { currentPlate, loadPlate } from "./plate.ts";
 import { RainWindowScene } from "./scene.ts";
 
 export interface CityNightParams {
@@ -45,6 +46,11 @@ export function rainAmount(p: CityNightParams): number {
   return clamp01((1 - p.skyGlow) * 0.8 + p.fog * 0.45);
 }
 
+/** Loads the pictures ahead of time, so the first frame is already complete. */
+export async function preloadCityNight(): Promise<void> {
+  await loadPlate();
+}
+
 interface View {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
@@ -66,13 +72,15 @@ function viewFor(target: HTMLCanvasElement, timeSec: number): View | null {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
+  const plate = currentPlate();
+  if (!plate) return null; // still loading
   const canvas = document.createElement("canvas");
   canvas.width = target.width;
   canvas.height = target.height;
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
   try {
     if (!gl) throw new Error("WebGL2 is not available");
-    const view = { canvas, gl, scene: new RainWindowScene(gl), lastTime: timeSec };
+    const view = { canvas, gl, scene: new RainWindowScene(gl, plate), lastTime: timeSec };
     views.set(target, view);
     return view;
   } catch (error) {

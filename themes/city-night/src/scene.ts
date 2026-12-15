@@ -1,8 +1,9 @@
-// A night street seen through a wet window. The city is drawn twice, sharp and
+// A night street seen through a wet window. The street is kept twice, sharp and
 // out of focus; drops on the glass refract the sharp one.
-import { City, LIGHT_LAYOUT, SKYLINE_SIZE, VANISHING_POINT } from "./city.ts";
 import * as G from "./gl.ts";
 import { mix, ramp, type Vec3 } from "./math.ts";
+import { LIGHT_CAPACITY, LIGHT_LAYOUT, MovingLights } from "./lights.ts";
+import { coverFit, toCanvas, VANISHING_POINT, type Plate } from "./plate.ts";
 import * as S from "./shaders.ts";
 import { DROP_COUNT, Water } from "./water.ts";
 
@@ -47,16 +48,21 @@ const LAMP_TINT: MoodColors = [
 export class RainWindowScene {
   private readonly gl: WebGL2RenderingContext;
   private readonly aspect: number;
-  private readonly city = new City();
+  private readonly fit: [number, number];
+  private readonly moving: MovingLights;
   private readonly water: Water;
   private readonly programs: Record<
-    "skyline" | "copy" | "light" | "drop" | "fade" | "glass",
+    "plate" | "bokeh" | "copy" | "light" | "drop" | "fade" | "glass",
     G.Program
   >;
-  private readonly skyline: G.Texture;
+  private readonly city: G.Texture;
+  private readonly skyMask: G.Texture;
   private readonly lights: G.QuadBatch;
   private readonly drops: G.QuadBatch;
-  private readonly base: G.Target;
+  /** The street without moving lights, sharp and blurred. Redrawn when the mood moves. */
+  private readonly still: G.Target;
+  private readonly stillBlurred: G.Target;
+  private stillKey = "";
   private readonly sharp: G.Target;
   private readonly blurred: G.Target;
   private readonly glass: G.Target;
@@ -64,22 +70,26 @@ export class RainWindowScene {
   private wipedNext: G.Target;
   private time = 40;
 
-  constructor(gl: WebGL2RenderingContext) {
+  constructor(gl: WebGL2RenderingContext, plate: Plate) {
     if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("float targets unsupported");
     this.gl = gl;
     const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
     this.aspect = w / h;
+    this.fit = coverFit(plate.city.naturalWidth / plate.city.naturalHeight, this.aspect);
+    this.moving = new MovingLights(...toCanvas(VANISHING_POINT, this.fit));
     this.water = new Water(this.aspect);
     this.programs = {
-      skyline: G.createProgram(gl, S.SKYLINE_FS),
+      plate: G.createProgram(gl, S.PLATE_FS),
+      bokeh: G.createProgram(gl, S.BOKEH_FS),
       copy: G.createProgram(gl, S.COPY_FS),
       light: G.createProgram(gl, S.LIGHT_FS, S.LIGHT_VS),
       drop: G.createProgram(gl, S.DROP_FS, S.DROP_VS),
       fade: G.createProgram(gl, S.FADE_FS),
       glass: G.createProgram(gl, S.GLASS_FS),
     };
-    this.skyline = this.createSkylineTexture();
-    this.lights = new G.QuadBatch(gl, this.city.capacity, LIGHT_LAYOUT);
+    this.city = G.createImageTexture(gl, plate.city, true);
+    this.skyMask = G.createImageTexture(gl, plate.skyMask, false);
+    this.lights = new G.QuadBatch(gl, LIGHT_CAPACITY, LIGHT_LAYOUT);
     this.drops = new G.QuadBatch(gl, DROP_COUNT, [4, 1]);
 
     const target = (scale: number, mipmaps: boolean) =>
@@ -89,32 +99,20 @@ export class RainWindowScene {
         Math.max(1, Math.round(h * scale)),
         mipmaps,
       );
-    this.base = target(0.75, true);
+    this.still = target(0.75, true);
+    this.stillBlurred = target(0.5, false);
     this.sharp = target(0.75, true);
-    this.blurred = target(0.75, true);
+    this.blurred = target(0.5, true);
     this.glass = target(1, false);
     this.wiped = target(0.5, false);
     this.wipedNext = target(0.5, false);
   }
 
-  private createSkylineTexture(): G.Texture {
-    const { gl } = this;
-    const [w, h] = SKYLINE_SIZE;
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, w, h);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, this.city.skyline);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    return { tex };
-  }
-
   render(f: SceneFrame): void {
     this.time += f.dt;
-    this.city.advance(f.dt, f.traffic);
+    this.moving.advance(f.dt, f.traffic);
     this.water.advance(f.dt, f.rain);
-    const haze = ramp(HAZE, f.warmth);
-    this.drawCity(f, haze);
+    this.drawCity(f);
     this.drawWater(f.dt);
     G.use(this.gl, this.programs.glass, null, {
       sharp: this.sharp,
@@ -124,36 +122,50 @@ export class RainWindowScene {
       aspect: this.aspect,
       time: this.time,
       mist: mix(0.18, 0.62, f.rain),
-      hazeCol: haze,
+      hazeCol: ramp(HAZE, f.warmth),
     });
     G.fill(this.gl);
   }
 
-  private drawCity(f: SceneFrame, haze: Vec3): void {
-    const { gl, programs, aspect, time } = this;
-    G.use(gl, programs.skyline, this.base, {
-      heights: this.skyline,
+  private drawStill(f: SceneFrame): void {
+    const key = `${f.lights.toFixed(3)} ${f.warmth.toFixed(3)}`;
+    if (key === this.stillKey) return;
+    this.stillKey = key;
+    const { gl, programs } = this;
+    G.use(gl, programs.plate, this.still, {
+      plate: this.city,
+      skyMask: this.skyMask,
+      fit: this.fit,
+      vp: VANISHING_POINT,
       top: ramp(SKY_TOP, f.warmth),
       glow: ramp(SKY_GLOW, f.warmth),
-      haze,
-      vp: VANISHING_POINT,
-      time,
-      aspect,
+      tint: ramp(LAMP_TINT, f.warmth),
+      warmth: f.warmth,
+      lit: mix(0.2, 1.05, f.lights),
     });
     G.fill(gl);
-    G.buildMipmaps(gl, this.base);
+    G.buildMipmaps(gl, this.still);
+    G.use(gl, programs.bokeh, this.stillBlurred, {
+      src: this.still,
+      aspect: this.aspect,
+      radius: 0.015,
+    });
+    G.fill(gl);
+  }
 
-    this.city.fill(this.lights, f.traffic, f.fireworks);
+  private drawCity(f: SceneFrame): void {
+    const { gl, programs, aspect } = this;
+    this.drawStill(f);
+    this.moving.fill(this.lights, f.traffic, f.fireworks);
     this.lights.upload();
     const tint = ramp(LAMP_TINT, f.warmth);
-    const lit = mix(0.2, 1.05, f.lights);
-    for (const [out, lod, focus] of [
-      [this.sharp, 0, 0],
-      [this.blurred, 2, 1],
+    for (const [src, out, focus] of [
+      [this.still, this.sharp, 0],
+      [this.stillBlurred, this.blurred, 1],
     ] as const) {
-      G.use(gl, programs.copy, out, { src: this.base, lod });
+      G.use(gl, programs.copy, out, { src });
       G.fill(gl);
-      G.use(gl, programs.light, out, { aspect, focus, lit, time, tint });
+      G.use(gl, programs.light, out, { aspect, focus, tint });
       gl.blendFunc(gl.ONE, gl.ONE);
       this.lights.draw();
       G.buildMipmaps(gl, out);
