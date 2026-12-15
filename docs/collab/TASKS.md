@@ -14,7 +14,7 @@
 | S05 | macOS 實機驗證：需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac），驗證桌布嵌入與安裝流程 | human | W01、W12 | 待辦 | — |
 | S06 | 首發前處理簽章：Apple Developer 帳號（每年 99 美元）；Windows 優先申請開源專案免費簽章計畫（例如 SignPath Foundation，條件待查證） | human | — | 待辦 | — |
 | S07 | （選做）寄信向富果、永豐、Finnhub、OANDA 確認個人用途條款，確認後在 docs/data-sources.md 升為 A 級；claude 可代擬信件 | human | — | 待辦 | — |
-| S08 | 完成永豐 Shioaji 前置作業：申請 API Key 與 Secret、簽署 API 同意書、完成模擬測試，並用官方安裝程式裝好 Shioaji 命令列工具，供開發實測 | human | — | 待辦 | — |
+| S08 | 完成永豐 Shioaji 前置作業：申請 API Key 與 Secret、簽署 API 同意書、完成模擬測試，並用官方安裝程式裝好 Shioaji 命令列工具，供開發實測 | human | — | 完成 | — |
 | C01 | 審閱四份契約草案（theme-protocol、ipc、provider-adapter、layer-pack），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
 
 ## MVP

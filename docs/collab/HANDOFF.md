@@ -15,6 +15,18 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W03 Shioaji 轉接器；S08 完成
+- 做了什麼：
+  - human 完成 S08：簽署、模擬測試、建立行情＋正式環境權限的 Key，本機服務以正式模式登入成功（Shioaji 1.8.1）。
+  - `crates/providers/src/shioaji.rs`：連使用者本機的 Shioaji 服務（預設 `http://127.0.0.1:8080`，不走系統代理）。訂閱時先打 `/data/snapshots` 立刻送出最新價（收盤後也有值），再訂閱個股 Tick、指數 Quote，讀 `/stream/data` 的 SSE；斷線指數退避後重來；取消時退訂。
+  - 只允許行情端點：所有請求經過允許清單（info、health、contracts、snapshots、stream），下單、帳務、`..` 路徑一律拒絕，有測試。
+  - `test()` 先確認 `/api/v1/info` 的 `name` 是 Shioaji（避開佔用同埠的其他程式），再看 `/health`；模擬模式回報 `realtime: false`。
+  - `search()` 只支援精確代號（服務沒有名稱搜尋）；名稱搜尋之後由證交所 OpenAPI 名單提供。
+  - 共用工具：`sse.rs`（SSE 解析）、`time.rs`（台北時間轉 Unix 毫秒，gold-api 也改用它）。reqwest 加 `stream` 功能。
+- 驗證方式與結果：快照回應檔是實錄；串流回應檔 `stream.txt` 是依官方文件欄位**合成**的（收盤後沒有 tick），**下一個交易時段要實錄替換**。實連本機服務的測試通過，結束後服務上沒有殘留訂閱。
+- 下一步：交易時段實錄 tick 與指數推播；設定精靈的 Shioaji 教學（W09 的 antigravity 可依 data-sources.md 第 5 節撰寫）。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 · claude · W02 骨架、W03 Binance 轉接器
 - 做了什麼：
   - `crates/hub`（W02）：`DataHub` 依標的的交易所前綴分派給轉接器（註冊順序即優先順序）、保存每檔最新報價、以 broadcast 分送；`RateLimiter`（token bucket）、`Backoff`（指數退避）。
