@@ -149,8 +149,10 @@ pub async fn set_watchlist(
     let (parsed, mut problems) = parse_assets(assets);
     let (known, unknown) = drop_unknown(&core, parsed).await;
     problems.extend(unknown);
-    store.update(|s| s.watchlist = known.iter().map(ToString::to_string).collect())?;
+    let saved = store.update(|s| s.watchlist = known.iter().map(ToString::to_string).collect());
+    // Stream even if saving failed, so quotes always match `get_watchlist`.
     problems.extend(stream(&core, &scenery, &known).await);
+    saved?;
     Ok(problems)
 }
 
