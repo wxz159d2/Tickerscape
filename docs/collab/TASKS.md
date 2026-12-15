@@ -35,7 +35,7 @@
 | W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；先交 G1 三張候選 | antigravity | W08b | 進行中 | antigravity/W08c-generated-art |
 | W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 完成 | claude/W08d-ink-flow |
 | W08e | 水族箱與韭菜田改為底圖加即時繪製（G3-C、G2-B） | antigravity | W08c、W08d | 進行中 | antigravity/W08e-aquarium-live、antigravity/W08e-leek-live |
-| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | 介面已合併；介面接線 antigravity/W09-core-wiring（PR #16，待修）；核心指令已合併（PR #18）；Key 保存與映射待做 |
+| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | 介面已合併；介面接線 antigravity/W09-core-wiring（PR #16，待修）；核心指令已合併（PR #18）；Key 保存 claude/W09-api-keys（待審）；映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | antigravity/W09-settings-ui（介面待審，核心待 claude） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W11-i18n（已合併）；補標的名稱 antigravity/W11b-symbols |
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |

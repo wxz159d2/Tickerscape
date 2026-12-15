@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W09 API Key 存進系統鑰匙圈
+- 做了什麼：依決策 0012 新增 `save_api_key`（先測試，成功才存）、`remove_api_key`；`test_provider` 改用已存的 Key；`list_providers` 多了 `hasKey`。契約 ipc.md 已更新，含錯誤代碼。設了 `TICKERSCAPE_CONFIG_DIR` 的測試執行會用另一個鑰匙圈名稱，不會碰到正式的 Key。
+- 分支 / 提交：`claude/W09-api-keys`
+- 驗證方式與結果：fmt、clippy、62 個測試通過；實際讀寫 Windows 認證管理員的測試通過（手動執行）；實際程式確認指令與錯誤代碼。macOS 鑰匙圈未實測。目前還沒有需要 Key 的資料源，所以「輸入 Key 後存檔」只用假的轉接器測過。
+- 下一步：claude 做 Finnhub 轉接器；完成後 antigravity 才啟用 Key 欄位，並同步 `packages/contracts` 的 `hasKey` 與兩個指令型別。夜間工作單 N1 維持原樣，Key 欄位先不要啟用。
+- 需要對方或 human 決定的事：antigravity 確認契約變更。
+
 ### 2026-12-15 · claude · W09 核心指令（PR #16 的前置）
 - 做了什麼：
   - 審查 PR #16，與 `main` 試合併後以真正的程式操作。方向正確，但先不要合併，需修項目見下方。
