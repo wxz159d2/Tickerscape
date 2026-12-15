@@ -15,6 +15,52 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W03 Shioaji 轉接器；S08 完成
+- 做了什麼：
+  - human 完成 S08：簽署、模擬測試、建立行情＋正式環境權限的 Key，本機服務以正式模式登入成功（Shioaji 1.8.1）。
+  - `crates/providers/src/shioaji.rs`：連使用者本機的 Shioaji 服務（預設 `http://127.0.0.1:8080`，不走系統代理）。訂閱時先打 `/data/snapshots` 立刻送出最新價（收盤後也有值），再訂閱個股 Tick、指數 Quote，讀 `/stream/data` 的 SSE；斷線指數退避後重來；取消時退訂。
+  - 只允許行情端點：所有請求經過允許清單（info、health、contracts、snapshots、stream），下單、帳務、`..` 路徑一律拒絕，有測試。
+  - `test()` 先確認 `/api/v1/info` 的 `name` 是 Shioaji（避開佔用同埠的其他程式），再看 `/health`；模擬模式回報 `realtime: false`。
+  - `search()` 只支援精確代號（服務沒有名稱搜尋）；名稱搜尋之後由證交所 OpenAPI 名單提供。
+  - 共用工具：`sse.rs`（SSE 解析）、`time.rs`（台北時間轉 Unix 毫秒，gold-api 也改用它）。reqwest 加 `stream` 功能。
+- 驗證方式與結果：快照回應檔是實錄；串流回應檔 `stream.txt` 是依官方文件欄位**合成**的（收盤後沒有 tick），**下一個交易時段要實錄替換**。實連本機服務的測試通過，結束後服務上沒有殘留訂閱。
+- 下一步：交易時段實錄 tick 與指數推播；設定精靈的 Shioaji 教學（W09 的 antigravity 可依 data-sources.md 第 5 節撰寫）。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-15 · claude · W02 骨架、W03 Binance 轉接器
+- 做了什麼：
+  - `crates/hub`（W02）：`DataHub` 依標的的交易所前綴分派給轉接器（註冊順序即優先順序）、保存每檔最新報價、以 broadcast 分送；`RateLimiter`（token bucket）、`Backoff`（指數退避）。
+  - `crates/providers`（W03）：Binance 公開行情轉接器，WebSocket `@miniTicker` 合併串流（只用行情專用網域 `*.binance.vision`）、23 小時主動重連、斷線指數退避；`test` 打 `/api/v3/ping`；`search` 篩 `/api/v3/ticker/price`。錄製回應檔在 `crates/providers/tests/fixtures/binance/`。
+  - gold-api.com 轉接器：`SPOT:XAUUSD` 等四種貴金屬（可換計價幣別，例如 `SPOT:XAUTWD`），每 30 秒輪詢一次（條款要求快取 30 秒）。免費端點沒有前一日收盤，`change_pct` 暫以當日（UTC）第一筆價格為基準，重啟會重設，待歷史快取取代。
+  - 契約：`ProviderAdapter` 新增 `exchanges()`；`set_watchlist` 改回傳 `WatchProblem[]`；`data://quote` 補 `volume`，`price` 為字串。
+  - Tauri：`list_providers`、`test_provider`、`search_assets`、`set_watchlist` 接上資料中樞；報價只用 `emit_to("settings", "data://quote")` 送給設定視窗，不會送進桌布視窗。
+  - 決策 0009（提案）：reqwest、tokio-tungstenite、futures-util、tracing，TLS 用系統原生。
+- 分支 / 提交：`claude/W02-hub-binance`（疊在 W06 之上）。
+- 驗證方式與結果：全部測試通過；`cargo test -p tickerscape-providers -- --ignored` 實連 Binance，1.4 秒內收到 BTCUSDT 報價、搜尋有結果；實連 gold-api.com 收到金價；程式啟動 8 秒未當掉。
+- 下一步：資料中樞的備援切換、健康狀態事件 `data://health`、30 日歷史快取（W05 的成交量比與波動率百分位要用）；其餘轉接器依序做 Coinbase、Finnhub、OANDA、證交所 OpenAPI、富果、Shioaji（等 S08）。
+- 需要對方或 human 決定的事：決策 0009 待 human 事後確認。
+
+### 2026-12-15 · claude · W06：綁定引擎與密碼本
+- 做了什麼：新增 `crates/bindings`。`Codebook`（密碼本）讀寫設計文件中的 JSON 格式；`BindingEngine` 把訊號依區間、反向、曲線（linear、sigmoid、step）換算成 0 到 1，做指數平滑，丟棄主題沒宣告的參數，多條綁定同一參數取平均；事件規則在條件由假變真時觸發，含冷卻時間。設計文件綁定規則一節補上細節。
+- 分支 / 提交：`claude/W06-binding-engine`（疊在 W01 之上）。
+- 驗證方式與結果：6 個單元測試通過，含設計文件範例 JSON 的讀寫往返；clippy 無警告。
+- 下一步：W02 資料中樞與 W03 Binance 轉接器，接著把報價 → 訊號 → 綁定 → 主題串起來。密碼本的存檔位置與 `get_bindings`／`set_bindings` command 等設定介面需要時再接。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-15 · claude · W01：桌布引擎（Windows 部分）
+- 做了什麼：新增 `crates/wallpaper`：Windows 上把視窗掛到桌面圖示後方的 WorkerW（同時支援 Windows 11 24H2 起 WorkerW 在 Progman 底下的新結構與舊結構），移除視窗框線讓畫面填滿螢幕；結束時重新套用原本的桌布避免殘影；讀取全螢幕程式與電池狀態。Tauri 端每個螢幕開一個無邊框視窗（`wallpaper-N`，載入 `wallpaper.html`），每 2 秒檢查並在暫停原因改變時送出 `wallpaper://pause`；新增 `get_power_state` command。ipc 契約已更新。決策 0008（提案）：`windows` 套件。
+- 分支 / 提交：`claude/W01-wallpaper-windows`（疊在 W05 之上）。
+- 驗證方式與結果：在 Windows 11（24H2 結構、單螢幕 2560×1440）以 `TICKERSCAPE_WALLPAPER=1` 實測：視窗的父視窗為 WorkerW，視窗與 WebView 都是 (0, 0, 2560, 1440)；結束後桌布恢復。clippy、測試通過。未測：多螢幕、高 DPI 縮放、舊版 Windows 10 結構、macOS。
+- 下一步：桌布模式暫時用環境變數 `TICKERSCAPE_WALLPAPER=1` 開啟，W09 設定介面做好後改由設定控制；`wallpaper.html` 是暫用畫面，W07 主題執行環境接手。macOS 待 S05。程式被強制結束時不會重新套用桌布，可能留下最後一格畫面，直到 Windows 重繪桌面。
+- 需要對方或 human 決定的事：無（決策 0008 已由 human 核准）。
+
+### 2026-12-15 · claude · W05：訊號引擎（第一版）
+- 做了什麼：新增 `crates/signals`。`SignalEngine` 接收 `Quote`，算出 `<標的>.change_pct`、`.change_intraday`（近 15 分鐘）、`.volatility`（近 30 分鐘對數報酬標準差）、`.distance_to_alert`，以及 `watchlist.breadth`、`watchlist.change`、`watchlist.volatility`、`portfolio_pnl`。每個訊號附建議的滿刻度區間，交給 W06 換算成 0 到 1。各市場的漲跌滿刻度：加密 ±10%、台美股 ±5%、原油 ±4%、貴金屬與指數 ±3%、外匯 ±1%。設計文件標準訊號表補上 `watchlist.change`。
+- 分支 / 提交：`claude/W05-signal-engine`（疊在 `claude/S03-core-scaffold` 之上）。
+- 驗證方式與結果：7 個單元測試通過；clippy 無警告。
+- 下一步：`volume_ratio` 與波動率的 30 日百分位需要歷史資料，等 W02 資料中樞的快取；`market_session` 與 `data_health` 由 W04 行事曆與 W02 提供。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 · claude · S03、W18a：核心骨架與圖層匯入
 - 做了什麼：
   - S03：根目錄 Cargo workspace、`rust-toolchain.toml`（1.100.1）、`clippy.toml`、`apps/desktop/src-tauri` 的 Tauri 2 骨架（設定視窗、圖示、最小權限）、暫用的 `apps/desktop/placeholder/index.html`、GitHub Actions CI（Windows 與 macOS：fmt、clippy、test）。

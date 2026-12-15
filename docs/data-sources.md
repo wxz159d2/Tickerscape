@@ -83,6 +83,11 @@
 - **前置作業**：使用者需有永豐證券戶，在永豐網站申請 API Key 與 Secret，首次使用簽署 API 同意書，並在模擬環境完成測試（登入與模擬下單）。這是永豐依法規的要求，Tickerscape 只提供教學，無法代辦。
 - **本機服務**：使用者以永豐官方安裝程式裝好 Shioaji 命令列工具；Tickerscape 偵測並啟動 `shioaji server start`，透過 localhost 取得行情。
 - **只讀行情**：Tickerscape 不呼叫下單、帳務功能。精靈引導使用者建立只有行情權限的 Key（實作時依永豐後台實際選項確認）。
+- **實測紀錄（2026-12-15，Shioaji 1.8.1）**：
+  - 本機服務預設只綁 `127.0.0.1:8080`，可用環境變數 `SJ_HTTP_ADDR` 改；預設是模擬模式，正式行情要設 `SJ_PRODUCTION=true` 或加 `--production`。
+  - 其他程式也常佔 8080（例如 uTorrent 的網頁介面綁在 `0.0.0.0` 與 `::`），這時 `localhost` 會解析到 IPv6 而連到別的程式。轉接器一律連 `127.0.0.1`，並先打 `/api/v1/info` 確認 `name` 是 `Shioaji API Server` 才使用；位址可在設定裡改。
+  - 服務本身也有下單與帳務端點；轉接器只呼叫 `/api/v1/stream/*`、`/api/v1/data/snapshots`、`/api/v1/data/contracts*`、`/api/v1/health`、`/api/v1/info`，以允許清單寫死在程式裡。
+  - 會攔截 HTTPS 的防護軟體（例如 AdGuard 的「已過濾的應用程式」）可能擋住 `shioaji.exe` 連永豐主機，精靈教學要提示把它排除。
 - **開發測試**：專案負責人有永豐帳戶，可提供開發期間的實測。Key 只放開發者本機的 `.env.local` 或系統鑰匙圈，不得提交。
 
 ## 6. 為何其他市場首發不支援

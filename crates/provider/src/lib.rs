@@ -97,7 +97,11 @@ pub struct AssetInfo {
 
 /// Readable state reported by `ProviderAdapter::test`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", tag = "state")]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "state"
+)]
 pub enum ProviderTestResult {
     Ok {
         realtime: bool,
@@ -156,6 +160,8 @@ impl Drop for SubscriptionHandle {
 pub trait ProviderAdapter: Send + Sync {
     fn id(&self) -> &'static str;
     fn markets(&self) -> &[Market];
+    /// Exchange prefixes of the asset ids this adapter serves, e.g. `["BINANCE"]`.
+    fn exchanges(&self) -> &[&'static str];
     fn needs_key(&self) -> bool;
     fn license(&self) -> LicenseInfo;
     fn rate_limit(&self) -> RateLimit;
@@ -182,6 +188,15 @@ mod tests {
     fn test_result_is_tagged_for_the_ui() {
         let json = serde_json::to_string(&ProviderTestResult::ServiceNotInstalled).unwrap();
         assert_eq!(json, r#"{"state":"serviceNotInstalled"}"#);
+        let ok = ProviderTestResult::Ok {
+            realtime: true,
+            asset_count: Some(4),
+            quota_left: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&ok).unwrap(),
+            r#"{"state":"ok","realtime":true,"assetCount":4,"quotaLeft":null}"#
+        );
     }
 
     #[tokio::test]

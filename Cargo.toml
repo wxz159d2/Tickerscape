@@ -4,6 +4,11 @@ members = [
     "apps/desktop/src-tauri",
     "crates/provider",
     "crates/layerpack",
+    "crates/signals",
+    "crates/wallpaper",
+    "crates/bindings",
+    "crates/hub",
+    "crates/providers",
 ]
 
 [workspace.package]
@@ -15,16 +20,21 @@ publish = false
 
 [workspace.dependencies]
 async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 png = "0.17"
+reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "native-tls", "stream", "system-proxy"] }
 rust_decimal = { version = "1", features = ["serde-str"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+tracing = "0.1"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Only platform FFI modules may opt out, with a module-level allow and a reason.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

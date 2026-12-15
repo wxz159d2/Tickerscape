@@ -14,19 +14,19 @@
 | S05 | macOS 實機驗證：需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac），驗證桌布嵌入與安裝流程 | human | W01、W12 | 待辦 | — |
 | S06 | 首發前處理簽章：Apple Developer 帳號（每年 99 美元）；Windows 優先申請開源專案免費簽章計畫（例如 SignPath Foundation，條件待查證） | human | — | 待辦 | — |
 | S07 | （選做）寄信向富果、永豐、Finnhub、OANDA 確認個人用途條款，確認後在 docs/data-sources.md 升為 A 級；claude 可代擬信件 | human | — | 待辦 | — |
-| S08 | 完成永豐 Shioaji 前置作業：申請 API Key 與 Secret、簽署 API 同意書、完成模擬測試，並用官方安裝程式裝好 Shioaji 命令列工具，供開發實測 | human | — | 待辦 | — |
+| S08 | 完成永豐 Shioaji 前置作業：申請 API Key 與 Secret、簽署 API 同意書、完成模擬測試，並用官方安裝程式裝好 Shioaji 命令列工具，供開發實測 | human | — | 完成 | — |
 | C01 | 審閱四份契約草案（theme-protocol、ipc、provider-adapter、layer-pack），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
 
 ## MVP
 
 | 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
 | --- | --- | --- | --- | --- | --- |
-| W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停 | claude | S03 | 待辦 | — |
-| W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 待辦 | — |
-| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 待辦 | — |
+| W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停。Windows 部分待審；macOS 待 S05 | claude | S03 | 進行中 | claude/W01-wallpaper-windows |
+| W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 進行中 | claude/W02-hub-binance |
+| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance |
 | W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
-| W05 | 訊號引擎 | claude | W02 | 待辦 | — |
-| W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待辦 | — |
+| W05 | 訊號引擎 | claude | W02 | 待審 | claude/W05-signal-engine |
+| W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待審 | claude/W06-binding-engine |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待辦 | — |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 待辦 | — |
