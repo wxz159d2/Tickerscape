@@ -5,6 +5,7 @@
   import { renderLeekField } from "@tickerscape/theme-leek-field";
   import { renderCityNight } from "@tickerscape/theme-city-night";
   import { renderAquarium } from "@tickerscape/theme-aquarium";
+  import { renderInkFlow } from "@tickerscape/theme-ink-flow";
   import { formatMessage } from "../lib/i18n.ts";
 
   interface Props {
@@ -14,7 +15,7 @@
   let { locale }: Props = $props();
   const t = (key: string) => formatMessage(locale, key);
 
-  type ThemeId = "leek-field" | "city-night" | "aquarium";
+  type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow";
   const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
     {
       id: "leek-field",
@@ -33,6 +34,12 @@
       nameKey: "theme.aquarium.name",
       descKey: "theme.aquarium.desc",
       eventName: "feeding_frenzy",
+    },
+    {
+      id: "ink-flow",
+      nameKey: "theme.inkFlow.name",
+      descKey: "theme.inkFlow.desc",
+      eventName: "bloom",
     },
   ];
 
@@ -88,6 +95,14 @@
         session: sample.session,
         frozen,
         fireworksPulse: eventPulse,
+      });
+    } else if (selected === "ink-flow") {
+      renderInkFlow(ctx, {
+        params: { flow: energy, warmth: mood, streams: light, glow: 1 - weather },
+        timeSec,
+        session: sample.session,
+        frozen,
+        bloomPulse: eventPulse,
       });
     } else {
       renderAquarium(ctx, {

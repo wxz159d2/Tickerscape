@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./webgl": {
+      "types": "./src/webgl/index.ts",
+      "default": "./src/webgl/index.ts"
     }
   },
   "dependencies": {

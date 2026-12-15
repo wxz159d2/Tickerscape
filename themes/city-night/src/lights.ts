@@ -1,7 +1,6 @@
 // Moving lights added over the still picture: traffic and fireworks. Coordinates
 // are 0..1 from the bottom left; sizes are in pixels of a 1080-line picture.
-import type { QuadBatch } from "./gl.ts";
-import { createRng, mix, type Vec3 } from "./math.ts";
+import { createRng, mix, type QuadBatch, type Vec3 } from "@tickerscape/theme-sdk/webgl";
 
 interface Burst {
   /** Offset from the vanishing point, where the sky is open. */

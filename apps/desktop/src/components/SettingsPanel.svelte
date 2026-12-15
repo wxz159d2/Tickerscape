@@ -93,9 +93,9 @@
     "BINANCE:BTCUSDT.change_pct",
   ] as const;
 
-  let bindingTheme = $state<"leek-field" | "city-night" | "aquarium" | "layered-scene">(
-    "leek-field",
-  );
+  let bindingTheme = $state<
+    "leek-field" | "city-night" | "aquarium" | "ink-flow" | "layered-scene"
+  >("leek-field");
   let bindingsByTheme = $state<Record<string, BindingRow[]>>({
     "leek-field": [
       { param: "growth", signal: "watchlist.change", invert: false },
@@ -114,6 +114,12 @@
       { param: "buoyancy", signal: "watchlist.change", invert: false },
       { param: "clarity", signal: "watchlist.breadth", invert: false },
       { param: "bubbles", signal: "portfolio_pnl", invert: false },
+    ],
+    "ink-flow": [
+      { param: "flow", signal: "watchlist.volatility", invert: false },
+      { param: "warmth", signal: "watchlist.change", invert: false },
+      { param: "streams", signal: "watchlist.breadth", invert: false },
+      { param: "glow", signal: "portfolio_pnl", invert: false },
     ],
     "layered-scene": [
       { param: "mood", signal: "watchlist.change", invert: false },
@@ -354,6 +360,7 @@
             <option value="leek-field">{t("theme.leekField.name")}</option>
             <option value="city-night">{t("theme.cityNight.name")}</option>
             <option value="aquarium">{t("theme.aquarium.name")}</option>
+            <option value="ink-flow">{t("theme.inkFlow.name")}</option>
             <option value="layered-scene">{t("theme.layeredScene.name")}</option>
           </select>
         </label>

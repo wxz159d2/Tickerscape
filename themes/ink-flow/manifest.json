@@ -1,0 +1,35 @@
+{
+  "id": "ink-flow",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "flow",
+      "description": "Speed and swirl of the currents",
+      "default": 0.35
+    },
+    {
+      "name": "warmth",
+      "description": "Ink colour, from cold blue to warm orange, and whether it sinks or rises",
+      "default": 0.5
+    },
+    {
+      "name": "streams",
+      "description": "Number of ink streams",
+      "default": 0.5
+    },
+    {
+      "name": "glow",
+      "description": "Brightness of the ink",
+      "default": 0.5
+    }
+  ],
+  "events": [
+    {
+      "name": "bloom",
+      "description": "A flower of light opens in the water"
+    }
+  ]
+}

@@ -15,6 +15,18 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W08d 流光主題
+- 做了什麼：
+  - 新主題 `themes/ink-flow`（流光）：深水中的發光墨流，WebGL2 流體模擬，沒有圖檔。參數 `flow`、`warmth`、`streams`、`glow`，事件 `bloom`。墨水存的是顏料比例而非顏色，所以凍結時整個畫面立即變成中性色。
+  - 已接上核心 `THEMES`、桌布視窗、主題選單、綁定設定、官網展示與五語系。
+  - WebGL 共用程式從 `city-night` 移到 `@tickerscape/theme-sdk/webgl`（`createSceneRenderer`、`QuadBatch` 等），之後的 WebGL 主題可直接用。
+  - `city-night` 雨滴碰撞改為只查鄰近格子（Codex 在 PR #14 的建議）。
+  - 決策 0011：human 核准隨專案散布底圖 A。PR #14、#15 已合併。
+- 分支 / 提交：`claude/W08d-ink-flow`
+- 驗證方式與結果：型別、lint、語系、前端與 Rust 測試、建置通過；大漲、大跌、平盤、bloom、老闆鍵、主題選單、改變解析度皆截圖確認；Windows 實際桌布（RTX 5070、2560×1440、即時行情）約 30 fps。內顯、多螢幕、macOS 未測；官網只確認可建置。
+- 下一步：與 antigravity 的 PR #16（主題選單「套用」按鈕）會合；後合併的一方解衝突，並確認流光可套用。
+- 需要對方或 human 決定的事：G2、G3、G4 構圖選擇（PR #13）。
+
 ### 2026-12-15 · claude · W08d 雨窗夜城改用底圖 A
 - 做了什麼：human 選定 G1 候選 A。`themes/city-night` 以 `assets/city.webp`（由 `final/g1/rain-window-city.webp` 縮成 2560×1440）取代程式畫的城市；另以程式算出天空遮罩 `assets/sky-mask.webp`，讓天空隨漲跌由冷藍變成晚霞。車流消失點 (0.61, 0.325)。來源、prompt、條款連結寫在主題的 `CREDITS.md`。
 - 分支 / 提交：`claude/W08d-city-plate`（從 `claude/W01-live-wallpaper` 開出，等 PR #14 合併後再對 `main` 開 PR）

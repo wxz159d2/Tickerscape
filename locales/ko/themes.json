@@ -5,6 +5,8 @@
   "theme.cityNight.desc": "스카이라인 불빛과 밤안개가 시장 에너지에 맞춰 흐릅니다.",
   "theme.aquarium.name": "아쿠아리움",
   "theme.aquarium.desc": "물고기 떼의 움직임과 기포, 물빛이 변동성에 따라 잔잔히 바뀝니다.",
+  "theme.inkFlow.name": "흐르는 빛",
+  "theme.inkFlow.desc": "어두운 물속을 떠도는 빛나는 잉크의 색과 속도, 밀도가 시장에 따라 달라집니다.",
   "theme.layeredScene.name": "레이어드 씬",
   "theme.layeredScene.desc": "직접 만든 투명 PNG 레이어로 시세에 반응하는 나만의 시차 배경화면을 만듭니다.",
   "theme.gallery.replay": "과거 리플레이",

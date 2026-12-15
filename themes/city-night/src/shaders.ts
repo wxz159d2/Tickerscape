@@ -1,13 +1,5 @@
 // GLSL for the rainy window. Art direction: docs/design-studies/wallpaper-art.
 
-export const QUAD_VS = `#version 300 es
-out vec2 uv;
-void main() {
-  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-  uv = p;
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
 const NOISE = `
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
