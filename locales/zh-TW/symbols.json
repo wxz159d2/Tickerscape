@@ -1,0 +1,22 @@
+{
+  "TWSE:2330": "台積電",
+  "TWSE:0050": "元大台灣50",
+  "TWSE:2317": "鴻海",
+  "TWSE:2454": "聯發科",
+  "NASDAQ:AAPL": "蘋果",
+  "NASDAQ:NVDA": "輝達",
+  "NASDAQ:MSFT": "微軟",
+  "NYSE:TSM": "台積電 ADR",
+  "BINANCE:BTCUSDT": "比特幣",
+  "BINANCE:ETHUSDT": "以太幣",
+  "METAL:XAUUSD": "黃金",
+  "METAL:XAGUSD": "白銀",
+  "FX:USDTWD": "美元／台幣",
+  "FX:USDJPY": "美元／日圓",
+  "FX:EURUSD": "歐元／美元",
+  "OIL:WTI": "西德州原油",
+  "OIL:BRENT": "布蘭特原油",
+  "INDEX:SPX": "標普 500",
+  "INDEX:NDX": "那斯達克 100",
+  "INDEX:TWII": "台灣加權指數"
+}

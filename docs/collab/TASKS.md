@@ -10,7 +10,7 @@
 | S01 | 在 Windows 與 Mac 安裝 Rust 工具鏈（rustup）與 Tauri 2 前置需求。Windows 已完成：Rust 1.100.1、pnpm 12.29.0、MSVC Build Tools 2022、WebView2；Mac 暫緩：目前沒有 Mac，macOS 版改由 GitHub Actions 的 macOS 環境建置，實機測試待定 | human | — | 完成（Mac 暫緩） | — |
 | S02 | 建立 GitHub 遠端儲存庫：已建私有庫 https://github.com/wxz159d2/Tickerscape ，MVP 前轉公開 | human | — | 完成 | — |
 | S03 | 建立 Tauri 2 專案骨架於 `apps/desktop`、Cargo workspace、`rust-toolchain.toml`、CI 建置兩平台 | claude | S01 | 待審 | claude/S03-core-scaffold |
-| S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待辦 | — |
+| S04 | 建立 pnpm workspace、Svelte 5 設定介面骨架、ESLint/Prettier、i18n 函式庫與五語系空檔 | antigravity | S03 | 待審 | antigravity/S04-ui-scaffold |
 | S05 | macOS 實機驗證：需要時租用雲端 Mac（MacinCloud 或 AWS EC2 Mac），驗證桌布嵌入與安裝流程 | human | W01、W12 | 待辦 | — |
 | S06 | 首發前處理簽章：Apple Developer 帳號（每年 99 美元）；Windows 優先申請開源專案免費簽章計畫（例如 SignPath Foundation，條件待查證） | human | — | 待辦 | — |
 | S07 | （選做）寄信向富果、永豐、Finnhub、OANDA 確認個人用途條款，確認後在 docs/data-sources.md 升為 A 級；claude 可代擬信件 | human | — | 待辦 | — |
@@ -27,16 +27,16 @@
 | W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
 | W05 | 訊號引擎 | claude | W02 | 待審 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 待審 | claude/W06-binding-engine |
-| W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待辦 | — |
-| W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待辦 | — |
-| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 待辦 | — |
-| W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 待辦 | — |
-| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待辦 | — |
+| W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 待審 | antigravity/W07-theme-runtime |
+| W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 待審 | antigravity/W08-launch-themes |
+| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 待審 | antigravity/W09-settings-ui |
+| W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | antigravity/W09-settings-ui（介面待審，核心待 claude） |
+| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 待審 | antigravity/W11-i18n |
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
-| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待辦 | — |
-| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 待辦 | — |
+| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 待審 | antigravity/W13-theme-sdk |
+| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 待審 | antigravity/W14-website |
 | W18a | 圖層工坊（核心，決策 0006）：layers.json 型別、圖層匯入驗證（契約 layer-pack §4）、清除 EXIF、寫入主題包 | claude | S03 | 待審 | claude/S03-core-scaffold |
-| W18b | 圖層工坊（前端，決策 0006）：prompt 產生器（契約 layer-pack §5）、layered-scene 主題（視差、動作、網格變形、心情變體）、工坊編輯介面 | antigravity | W07、W13 | 待辦 | —
+| W18b | 圖層工坊（前端，決策 0006）：prompt 產生器（契約 layer-pack §5）、layered-scene 主題（視差、動作、網格變形、心情變體）、工坊編輯介面 | antigravity | W07、W13 | 待審 | antigravity/W18b-layer-studio |
 
 ## 之後
 

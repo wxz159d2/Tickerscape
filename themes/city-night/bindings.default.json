@@ -1,0 +1,9 @@
+{
+  "themeId": "city-night",
+  "bindings": [
+    { "signal": "watchlist.breadth", "param": "lights" },
+    { "signal": "watchlist.volatility", "param": "traffic" },
+    { "signal": "watchlist.change", "param": "skyGlow" },
+    { "signal": "portfolio_pnl", "param": "fog", "invert": true }
+  ]
+}

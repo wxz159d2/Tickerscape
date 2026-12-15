@@ -1,0 +1,22 @@
+{
+  "TWSE:2330": "台积电",
+  "TWSE:0050": "元大台湾50",
+  "TWSE:2317": "鸿海",
+  "TWSE:2454": "联发科",
+  "NASDAQ:AAPL": "苹果",
+  "NASDAQ:NVDA": "英伟达",
+  "NASDAQ:MSFT": "微软",
+  "NYSE:TSM": "台积电 ADR",
+  "BINANCE:BTCUSDT": "比特币",
+  "BINANCE:ETHUSDT": "以太坊",
+  "METAL:XAUUSD": "黄金",
+  "METAL:XAGUSD": "白银",
+  "FX:USDTWD": "美元/新台币",
+  "FX:USDJPY": "美元/日元",
+  "FX:EURUSD": "欧元/美元",
+  "OIL:WTI": "WTI 原油",
+  "OIL:BRENT": "布伦特原油",
+  "INDEX:SPX": "标普 500",
+  "INDEX:NDX": "纳斯达克 100",
+  "INDEX:TWII": "台湾加权指数"
+}

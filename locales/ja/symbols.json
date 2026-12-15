@@ -1,0 +1,22 @@
+{
+  "TWSE:2330": "TSMC（台湾積体電路）",
+  "TWSE:0050": "元大台湾50 ETF",
+  "TWSE:2317": "鴻海精密工業",
+  "TWSE:2454": "メディアテック",
+  "NASDAQ:AAPL": "アップル",
+  "NASDAQ:NVDA": "エヌビディア",
+  "NASDAQ:MSFT": "マイクロソフト",
+  "NYSE:TSM": "TSMC ADR",
+  "BINANCE:BTCUSDT": "ビットコイン",
+  "BINANCE:ETHUSDT": "イーサリアム",
+  "METAL:XAUUSD": "金（ゴールド）",
+  "METAL:XAGUSD": "銀（シルバー）",
+  "FX:USDTWD": "米ドル／台湾ドル",
+  "FX:USDJPY": "米ドル／円",
+  "FX:EURUSD": "ユーロ／米ドル",
+  "OIL:WTI": "WTI 原油",
+  "OIL:BRENT": "ブレント原油",
+  "INDEX:SPX": "S&P 500",
+  "INDEX:NDX": "ナスダック 100",
+  "INDEX:TWII": "台湾加権指数"
+}
