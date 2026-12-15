@@ -1,12 +1,31 @@
 <script lang="ts">
-  import type { Locale, Market } from "@tickerscape/contracts";
+  import { onDestroy, onMount } from "svelte";
+  import type {
+    AssetInfo,
+    DataQuoteEvent,
+    Locale,
+    Market,
+    ProviderTestResult,
+    WatchProblem,
+  } from "@tickerscape/contracts";
   import {
+    changeColorTone,
     defaultColorConvention,
     formatMessage,
     formatPercent,
     localizeSymbol,
+    trimDecimalZeros,
     type MarketColorConvention,
   } from "../lib/i18n.ts";
+  import {
+    getWatchlist,
+    isTauriRuntime,
+    listenQuotes,
+    listProviders,
+    searchAssets,
+    setWatchlist,
+    testProvider,
+  } from "../lib/ipc.ts";
   import { ALL_MARKETS, PROVIDER_CATALOG, recommendProvidersForMarkets } from "../lib/providers.ts";
 
   interface Props {
@@ -22,8 +41,9 @@
 
   // --- Tab 1: Providers & Setup Wizard ---
   let selectedMarkets = $state<Market[]>(["crypto", "us_stock", "tw_stock"]);
-  let keyInputs = $state<Record<string, string>>({});
-  let savedProviders = $state<Record<string, boolean>>({});
+  let registeredProviderIds = $state<string[]>([]);
+  let testingProvider = $state<Record<string, boolean>>({});
+  let testResults = $state<Record<string, { ok: boolean; text: string }>>({});
 
   const recommended = $derived(recommendProvidersForMarkets(selectedMarkets));
 
@@ -35,15 +55,46 @@
     }
   }
 
-  function saveProviderKey(id: string): void {
-    const val = keyInputs[id]?.trim();
-    if (!val) return;
-    // Clear plaintext immediately after submission per contract rule
-    keyInputs = { ...keyInputs, [id]: "" };
-    savedProviders = { ...savedProviders, [id]: true };
+  function formatTestResult(res: ProviderTestResult): { ok: boolean; text: string } {
+    switch (res.state) {
+      case "ok":
+        return {
+          ok: true,
+          text: res.realtime
+            ? t("settings.wizard.testOkRealtime")
+            : t("settings.wizard.testOkDelayed"),
+        };
+      case "invalidKey":
+        return { ok: false, text: t("settings.wizard.testInvalidKey") };
+      case "serviceNotInstalled":
+        return { ok: false, text: t("settings.wizard.testServiceNotInstalled") };
+      case "serviceNotLoggedIn":
+        return { ok: false, text: t("settings.wizard.testServiceNotLoggedIn") };
+      case "onboardingIncomplete":
+        return { ok: false, text: t("settings.wizard.testOnboardingIncomplete") };
+      case "unreachable":
+        return { ok: false, text: t("settings.wizard.testUnreachable") };
+    }
   }
 
-  // --- Tab 2: Unlimited Watchlist ---
+  async function runProviderTest(id: string): Promise<void> {
+    if (!isTauriRuntime()) return;
+    testingProvider = { ...testingProvider, [id]: true };
+    try {
+      const res = await testProvider(id);
+      testResults = { ...testResults, [id]: formatTestResult(res) };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      testResults = {
+        ...testResults,
+        [id]: { ok: false, text: t("settings.wizard.testError", { error: msg }) },
+      };
+    } finally {
+      testingProvider = { ...testingProvider, [id]: false };
+    }
+  }
+
+  // --- Tab 2: Unlimited Watchlist wired to `set_watchlist` & `search_assets` ---
   const POPULAR_ASSETS = [
     "TWSE:2330",
     "TWSE:0050",
@@ -51,17 +102,48 @@
     "NASDAQ:NVDA",
     "BINANCE:BTCUSDT",
     "BINANCE:ETHUSDT",
-    "METAL:XAUUSD",
+    "SPOT:XAUUSD",
     "FX:USDTWD",
     "OIL:WTI",
     "INDEX:SPX",
   ] as const;
 
-  let watchlist = $state<string[]>(["TWSE:2330", "NASDAQ:NVDA", "BINANCE:BTCUSDT", "METAL:XAUUSD"]);
+  // In Tauri, starts empty and loads saved list via `get_watchlist` (never sends defaults).
+  let watchlist = $state<string[]>([]);
   let assetInput = $state("");
+  let searchQuery = $state("");
+  let searchResults = $state<AssetInfo[]>([]);
+  let searching = $state(false);
+  let watchSyncState = $state<"idle" | "syncing" | "synced">("idle");
+  let watchProblems = $state<WatchProblem[]>([]);
+  let watchSaveError = $state("");
+
+  async function syncWatchlistToCore(assets: string[]): Promise<void> {
+    if (!isTauriRuntime()) return;
+    watchSyncState = "syncing";
+    watchSaveError = "";
+    try {
+      watchProblems = await setWatchlist(assets);
+      watchlist = await getWatchlist();
+      watchSyncState = "synced";
+    } catch (err) {
+      watchSaveError = err instanceof Error ? err.message : String(err);
+      try {
+        watchlist = await getWatchlist();
+      } catch {
+        // Keep current UI list if reload fails
+      }
+      watchSyncState = "idle";
+    }
+  }
 
   function addAsset(raw: string): void {
     const normalized = raw.trim().toUpperCase();
+    if (!normalized) return;
+    if (isTauriRuntime()) {
+      void syncWatchlistToCore([...watchlist, normalized]);
+      return;
+    }
     if (!normalized.includes(":") || watchlist.includes(normalized)) return;
     watchlist = [...watchlist, normalized];
   }
@@ -72,7 +154,29 @@
   }
 
   function removeAsset(id: string): void {
-    watchlist = watchlist.filter((item) => item !== id);
+    const next = watchlist.filter((item) => item !== id);
+    watchlist = next;
+    void syncWatchlistToCore(next);
+  }
+
+  async function runAssetSearch(): Promise<void> {
+    if (!isTauriRuntime() || !searchQuery.trim()) return;
+    searching = true;
+    try {
+      searchResults = (await searchAssets(searchQuery.trim())).slice(0, 12);
+    } catch {
+      searchResults = [];
+    } finally {
+      searching = false;
+    }
+  }
+
+  function formatWatchProblem(p: WatchProblem): string {
+    const key = `settings.watchlist.problem.${p.reason}`;
+    return t(key, {
+      asset: p.asset ?? "—",
+      provider: p.provider ?? "—",
+    });
   }
 
   // --- Tab 3: Binding Cipher Editor ---
@@ -89,13 +193,13 @@
     "portfolio_pnl",
     "market_session",
     "TWSE:2330.change_pct",
-    "NASDAQ:NVDA.change_pct",
+    "SPOT:XAUUSD.change_pct",
     "BINANCE:BTCUSDT.change_pct",
   ] as const;
 
   let bindingTheme = $state<
     "leek-field" | "city-night" | "aquarium" | "ink-flow" | "layered-scene"
-  >("leek-field");
+  >("city-night");
   let bindingsByTheme = $state<Record<string, BindingRow[]>>({
     "leek-field": [
       { param: "growth", signal: "watchlist.change", invert: false },
@@ -133,36 +237,56 @@
 
   const activeBindings = $derived(bindingsByTheme[bindingTheme] ?? []);
 
-  // --- Tab 4: Stealth, Boss Key & Decode Card (W10 frontend) ---
+  // --- Tab 4: Stealth, Boss Key & Live Decode Card (`data://quote`) ---
   let bossHotkey = $state("Ctrl+Shift+B");
   let bossFrozen = $state(false);
   let colorOverride = $state<MarketColorConvention | "auto">("auto");
+  let liveQuotes = $state<Record<string, DataQuoteEvent>>({});
+  let unlistenQuotes: (() => void) | null = null;
+  let destroyed = false;
 
   const effectiveColors = $derived<MarketColorConvention>(
     colorOverride === "auto" ? defaultColorConvention(locale) : colorOverride,
   );
 
-  // Sample preview changes for the private Decode Card until live data://quote streams arrive
-  const SAMPLE_CHANGES: Record<string, number> = {
-    "TWSE:2330": 1.85,
-    "TWSE:0050": 0.92,
-    "NASDAQ:AAPL": 0.64,
-    "NASDAQ:NVDA": 3.42,
-    "BINANCE:BTCUSDT": -1.24,
-    "BINANCE:ETHUSDT": -0.78,
-    "METAL:XAUUSD": 0.45,
-    "FX:USDTWD": 0.12,
-    "OIL:WTI": -0.95,
-    "INDEX:SPX": 0.58,
-  };
-
-  function changeTone(pct: number): "up" | "down" {
-    const isUp = pct >= 0;
-    if (effectiveColors === "red-up") {
-      return isUp ? "up" : "down";
-    }
-    return isUp ? "down" : "up";
+  function changeTone(pct: number): "up" | "down" | "flat" {
+    return changeColorTone(pct, effectiveColors);
   }
+
+  onMount(() => {
+    if (!isTauriRuntime()) return;
+    void listProviders()
+      .then((list) => {
+        if (!destroyed) registeredProviderIds = list.map((p) => p.id);
+      })
+      .catch(() => {
+        if (!destroyed) registeredProviderIds = [];
+      });
+    void getWatchlist()
+      .then((saved) => {
+        if (!destroyed) watchlist = saved;
+      })
+      .catch(() => {
+        // Leave empty if core watchlist unavailable
+      });
+    void listenQuotes((quote) => {
+      if (!destroyed) {
+        liveQuotes = { ...liveQuotes, [quote.asset]: quote };
+      }
+    }).then((unlisten) => {
+      if (destroyed) {
+        unlisten();
+      } else {
+        unlistenQuotes = unlisten;
+      }
+    });
+  });
+
+  onDestroy(() => {
+    destroyed = true;
+    unlistenQuotes?.();
+    unlistenQuotes = null;
+  });
 </script>
 
 <section class="settings-panel">
@@ -224,6 +348,8 @@
       <h4>{t("settings.wizard.recommended", { count: recommended.length })}</h4>
       <div class="provider-list">
         {#each recommended as provider (provider.id)}
+          {@const canTest = isTauriRuntime() && registeredProviderIds.includes(provider.id)}
+          {@const testRes = testResults[provider.id]}
           <article class="provider-card">
             <div class="provider-head">
               <div>
@@ -238,7 +364,13 @@
                   {provider.delayed ? t("settings.wizard.delayed") : t("settings.wizard.realtime")}
                 </span>
                 <span class="tag">
-                  {provider.needsKey ? t("settings.wizard.needsKey") : t("settings.wizard.noKey")}
+                  {#if provider.localService}
+                    {t("settings.wizard.localCliAuth")}
+                  {:else if provider.needsKey}
+                    {t("settings.wizard.needsKey")}
+                  {:else}
+                    {t("settings.wizard.noKey")}
+                  {/if}
                 </span>
                 {#if provider.needsBrokerageAccount}
                   <span class="tag warn">{t("settings.wizard.needsBroker")}</span>
@@ -251,23 +383,34 @@
                 <input
                   type="password"
                   autocomplete="off"
+                  disabled
                   placeholder={t("settings.wizard.keyPlaceholder")}
-                  value={keyInputs[provider.id] ?? ""}
-                  oninput={(e) => {
-                    keyInputs = { ...keyInputs, [provider.id]: e.currentTarget.value };
-                  }}
                 />
-                <button
-                  type="button"
-                  class="btn-primary"
-                  onclick={() => saveProviderKey(provider.id)}
-                >
+                <button type="button" class="btn-primary" disabled>
                   {t("settings.wizard.saveKey")}
                 </button>
               </div>
-              {#if savedProviders[provider.id]}
-                <p class="saved-msg">{t("settings.wizard.savedNotice")}</p>
-              {/if}
+              <p class="pending-msg">{t("settings.wizard.keyringPending")}</p>
+            {/if}
+
+            {#if canTest}
+              <div class="test-row">
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  disabled={testingProvider[provider.id]}
+                  onclick={() => void runProviderTest(provider.id)}
+                >
+                  {testingProvider[provider.id]
+                    ? t("settings.wizard.testing")
+                    : t("settings.wizard.testBtn")}
+                </button>
+                {#if testRes}
+                  <span class:status-ok={testRes.ok} class:status-err={!testRes.ok}>
+                    {testRes.text}
+                  </span>
+                {/if}
+              </div>
             {/if}
 
             {#if provider.id === "shioaji"}
@@ -318,21 +461,80 @@
         </button>
       </div>
 
-      <p class="muted">{t("settings.watchlist.count", { count: watchlist.length })}</p>
+      {#if isTauriRuntime()}
+        <div class="add-row">
+          <input
+            type="text"
+            bind:value={searchQuery}
+            placeholder={t("settings.watchlist.searchPlaceholder")}
+            onkeydown={(e) => {
+              if (e.key === "Enter") void runAssetSearch();
+            }}
+          />
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={searching || !searchQuery.trim()}
+            onclick={() => void runAssetSearch()}
+          >
+            {t("settings.watchlist.searchBtn")}
+          </button>
+        </div>
 
-      <div class="watchlist-grid">
-        {#each watchlist as asset (asset)}
-          <div class="asset-item">
-            <div>
-              <strong>{localizeSymbol(locale, asset)}</strong>
-              <code>{asset}</code>
-            </div>
-            <button type="button" class="btn-ghost" onclick={() => removeAsset(asset)}>
-              {t("settings.watchlist.remove")}
-            </button>
+        {#if searchResults.length > 0}
+          <div class="market-chips">
+            {#each searchResults as hit (hit.id)}
+              <button
+                type="button"
+                class="chip"
+                disabled={watchlist.includes(hit.id)}
+                onclick={() => addAsset(hit.id)}
+              >
+                + {hit.name} ({hit.id})
+              </button>
+            {/each}
           </div>
-        {/each}
+        {/if}
+      {/if}
+
+      <div class="sync-status">
+        <span class="muted">{t("settings.watchlist.count", { count: watchlist.length })}</span>
+        {#if watchSyncState === "syncing"}
+          <span class="muted">{t("settings.watchlist.syncing")}</span>
+        {:else if watchSyncState === "synced" && watchProblems.length === 0}
+          <span class="status-ok">{t("settings.watchlist.synced")}</span>
+        {/if}
       </div>
+
+      {#if watchSaveError}
+        <p class="status-err">{t("settings.watchlist.saveError", { error: watchSaveError })}</p>
+      {/if}
+
+      {#if watchProblems.length > 0}
+        <ul class="problem-list">
+          {#each watchProblems as problem, idx (idx)}
+            <li>{formatWatchProblem(problem)}</li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if watchlist.length === 0}
+        <p class="muted">{t("settings.watchlist.empty")}</p>
+      {:else}
+        <div class="watchlist-grid">
+          {#each watchlist as asset (asset)}
+            <div class="asset-item">
+              <div>
+                <strong>{localizeSymbol(locale, asset)}</strong>
+                <code>{asset}</code>
+              </div>
+              <button type="button" class="btn-ghost" onclick={() => removeAsset(asset)}>
+                {t("settings.watchlist.remove")}
+              </button>
+            </div>
+          {/each}
+        </div>
+      {/if}
 
       <div class="quick-add">
         <span class="muted">{t("settings.watchlist.quickAdd")}</span>
@@ -434,20 +636,33 @@
 
       <div class="decode-card">
         <h4>{t("settings.stealth.decodeTitle")}</h4>
+        {#if !isTauriRuntime()}
+          <p class="muted">{t("settings.stealth.browserPreviewNote")}</p>
+        {/if}
         {#if bossFrozen}
           <p class="muted">{t("settings.stealth.decodeFrozen")}</p>
         {:else}
           <div class="decode-grid">
             {#each watchlist as asset (asset)}
-              {@const pct = SAMPLE_CHANGES[asset] ?? 0.35}
+              {@const quote = liveQuotes[asset]}
               <div class="decode-row">
                 <div>
                   <strong>{localizeSymbol(locale, asset)}</strong>
                   <code>{asset}</code>
                 </div>
-                <span class={`pct ${changeTone(pct)}`}>
-                  {formatPercent(locale, pct)}
-                </span>
+                <div class="quote-right">
+                  {#if quote}
+                    <span class="price-text">{trimDecimalZeros(quote.price)}</span>
+                    <span class={`pct ${changeTone(quote.changePct)}`}>
+                      {formatPercent(locale, quote.changePct)}
+                    </span>
+                    {#if quote.delayed}
+                      <span class="tag">{t("settings.stealth.delayedBadge")}</span>
+                    {/if}
+                  {:else}
+                    <span class="muted">{t("settings.stealth.waitingQuote")}</span>
+                  {/if}
+                </div>
               </div>
             {/each}
           </div>
@@ -604,8 +819,10 @@
   }
 
   .key-row,
-  .add-row {
+  .add-row,
+  .test-row {
     display: flex;
+    align-items: center;
     gap: 0.5rem;
   }
 
@@ -622,10 +839,42 @@
     color: var(--text-primary);
   }
 
-  .saved-msg {
+  .key-row input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .pending-msg {
     margin: 0;
     font-size: 0.8rem;
+    color: var(--status-warn);
+  }
+
+  .status-ok {
+    font-size: 0.82rem;
     color: var(--status-ok);
+  }
+
+  .status-err {
+    font-size: 0.82rem;
+    color: var(--status-err);
+  }
+
+  .sync-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .problem-list {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--status-warn);
+    font-size: 0.83rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
   }
 
   .shioaji-guide {
@@ -692,9 +941,22 @@
   }
 
   .asset-item div,
-  .decode-row div {
+  .decode-row > div:first-child {
     display: flex;
     flex-direction: column;
+  }
+
+  .quote-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+  }
+
+  .price-text {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    font-weight: 600;
   }
 
   .asset-item code,
@@ -778,6 +1040,10 @@
     color: #3fb950;
   }
 
+  .pct.flat {
+    color: var(--text-secondary);
+  }
+
   .btn-primary {
     padding: 0.45rem 0.9rem;
     border-radius: 8px;
@@ -786,6 +1052,25 @@
     color: var(--accent-fg);
     font-weight: 600;
     cursor: pointer;
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    padding: 0.42rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    cursor: pointer;
+    font-size: 0.84rem;
+  }
+
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .btn-ghost {

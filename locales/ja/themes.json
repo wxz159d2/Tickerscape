@@ -12,5 +12,16 @@
   "theme.gallery.replay": "履歴リプレイ",
   "theme.gallery.triggerEvent": "イベントを再生",
   "theme.gallery.freeze": "ボスキー凍結",
-  "theme.gallery.activeBadge": "プレビュー中"
+  "theme.gallery.activeBadge": "プレビュー中",
+  "theme.gallery.apply": "壁紙に適用",
+  "theme.gallery.applied": "壁紙に使用中",
+  "theme.gallery.applyUnavailable": "壁紙への適用はデスクトップ版のみ対応",
+  "theme.gallery.applyError": "テーマの適用に失敗しました：{error}",
+  "theme.gallery.wallpaperOn": "ライブ壁紙：オン",
+  "theme.gallery.wallpaperOff": "ライブ壁紙：オフ",
+  "theme.gallery.enableWallpaper": "壁紙をオンにする",
+  "theme.gallery.disableWallpaper": "壁紙をオフにする",
+  "theme.gallery.applySavedNote": "壁紙はオフです。適用すると選択のみ保存され、オンにした際に反映されます。",
+  "theme.gallery.selectedSaved": "選択を保存済み",
+  "theme.gallery.unsupportedPlatform": "この OS ではライブ壁紙にまだ対応していません（現在は Windows のみ対応）。"
 }

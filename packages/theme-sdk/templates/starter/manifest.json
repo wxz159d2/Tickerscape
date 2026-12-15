@@ -5,12 +5,12 @@
   "entry": "index.html",
   "defaultFps": 30,
   "params": [
-    {
-      "name": "mood",
-      "description": "Scene color warmth and atmosphere (0=cool, 1=warm)",
-      "default": 0.5
-    },
-    { "name": "energy", "description": "Motion speed and intensity", "default": 0.3 }
+    { "name": "warmth", "description": "Horizon color warmth (0=cool indigo, 1=warm amber)", "default": 0.5 },
+    { "name": "activity", "description": "Wave motion speed and amplitude", "default": 0.35 },
+    { "name": "brightness", "description": "Ribbon glow intensity", "default": 0.55 },
+    { "name": "mist", "description": "Soft horizon mist density", "default": 0.2 }
   ],
-  "events": [{ "name": "fireworks", "description": "Celebration burst on strong breakout" }]
+  "events": [
+    { "name": "pulse", "description": "Soft radial light ripple across the horizon" }
+  ]
 }

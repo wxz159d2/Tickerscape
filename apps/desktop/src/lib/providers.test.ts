@@ -17,6 +17,7 @@ describe("provider catalog", () => {
     expect(byId["coinmarketcap"]?.tier).toBe("A");
     expect(byId["binance"]?.tier).toBe("B");
     expect(byId["shioaji"]?.needsBrokerageAccount).toBe(true);
+    expect(byId["shioaji"]?.needsKey).toBe(false);
     expect(byId["shioaji"]?.localService).toBe(true);
     expect(byId["twse-openapi"]?.delayed).toBe(true);
   });
