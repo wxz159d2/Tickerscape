@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
+import { ReefSimulation } from "./boids.ts";
 import { resolveAquariumParams } from "./index.ts";
 
 describe("aquarium theme", () => {
@@ -19,10 +20,25 @@ describe("aquarium theme", () => {
     expect(
       resolveAquariumParams({ activity: 0.95, buoyancy: 0.05, bubbles: 0.95, clarity: 0.1 }, true),
     ).toEqual({
-      activity: 0.1,
+      activity: 0.12,
       buoyancy: 0.5,
-      bubbles: 0.15,
+      bubbles: 0.18,
       clarity: 0.65,
     });
+  });
+
+  it("steers boids fish school higher under high buoyancy and lower under low buoyancy", () => {
+    const high = new ReefSimulation(30, 10, 10);
+    const low = new ReefSimulation(30, 10, 10);
+    for (let i = 0; i < 120; i += 1) {
+      high.step(1 / 30, 0.5, 0.95, 0.4, 0);
+      low.step(1 / 30, 0.5, 0.05, 0.4, 0);
+    }
+    const meanHigh = high.fish.reduce((s, f) => s + f.y, 0) / high.fish.length;
+    const meanLow = low.fish.reduce((s, f) => s + f.y, 0) / low.fish.length;
+    expect(meanHigh).toBeGreaterThan(meanLow + 0.15);
+    for (const f of high.fish) {
+      expect(Number.isFinite(f.x) && Number.isFinite(f.y)).toBe(true);
+    }
   });
 });

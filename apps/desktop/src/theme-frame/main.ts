@@ -2,7 +2,11 @@
 // script (vite.theme-frame.config.ts): module scripts need CORS, which an
 // opaque origin does not have.
 import type { SessionState } from "@tickerscape/contracts";
-import { DEFAULT_AQUARIUM_PARAMS, renderAquarium } from "@tickerscape/theme-aquarium";
+import {
+  DEFAULT_AQUARIUM_PARAMS,
+  preloadAquarium,
+  renderAquarium,
+} from "@tickerscape/theme-aquarium";
 import {
   DEFAULT_CITY_PARAMS,
   preloadCityNight,
@@ -56,6 +60,7 @@ const THEMES: Record<string, BuiltinTheme> = {
   },
   aquarium: {
     eventSeconds: 1.4,
+    preload: preloadAquarium,
     draw: (ctx, { params, pulse, ...rest }) =>
       renderAquarium(ctx, {
         ...rest,
