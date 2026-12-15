@@ -12,5 +12,16 @@
   "theme.gallery.replay": "历史回放情景",
   "theme.gallery.triggerEvent": "触发事件动画",
   "theme.gallery.freeze": "老板键冻结",
-  "theme.gallery.activeBadge": "预览中"
+  "theme.gallery.activeBadge": "预览中",
+  "theme.gallery.apply": "应用到壁纸",
+  "theme.gallery.applied": "壁纸使用中",
+  "theme.gallery.applyUnavailable": "仅在桌面版可应用到壁纸",
+  "theme.gallery.applyError": "应用主题失败：{error}",
+  "theme.gallery.wallpaperOn": "动态壁纸：已开启",
+  "theme.gallery.wallpaperOff": "动态壁纸：未开启",
+  "theme.gallery.enableWallpaper": "开启壁纸",
+  "theme.gallery.disableWallpaper": "关闭壁纸",
+  "theme.gallery.applySavedNote": "壁纸未开启；应用只会记住选择，开启壁纸后生效。",
+  "theme.gallery.selectedSaved": "已记住此主题",
+  "theme.gallery.unsupportedPlatform": "当前操作系统暂不支持动态壁纸（目前支持 Windows）。"
 }

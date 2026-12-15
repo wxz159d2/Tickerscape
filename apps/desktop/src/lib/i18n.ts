@@ -108,6 +108,30 @@ export function formatPrice(locale: Locale, price: number, currency?: string): s
   return formatter.format(price);
 }
 
+/**
+ * Strips redundant trailing zeros after a decimal point while preserving exact precision.
+ * e.g. "90500.00000000" -> "90500", "1050.5000" -> "1050.5", "0.004200" -> "0.0042".
+ */
+export function trimDecimalZeros(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.includes(".")) return trimmed;
+  return trimmed.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+}
+
+export function changeColorTone(
+  pct: number,
+  convention: MarketColorConvention,
+): "up" | "down" | "flat" {
+  if (!Number.isFinite(pct) || Math.abs(pct) < 1e-9) {
+    return "flat";
+  }
+  const isUp = pct > 0;
+  if (convention === "red-up") {
+    return isUp ? "up" : "down";
+  }
+  return isUp ? "down" : "up";
+}
+
 export function formatBytes(locale: Locale, bytes: number): string {
   const mb = bytes / (1024 * 1024);
   const formatter = new Intl.NumberFormat(locale, {
