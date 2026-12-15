@@ -1,10 +1,15 @@
 // Drops on the glass. x runs 0..aspect and y 0..1 from the bottom; radii share that scale.
-import { createRng, mix } from "./math.ts";
+import { createRng, mix } from "@tickerscape/theme-sdk/webgl";
 
 const BEADS = 4200;
 const BIG = 330;
 export const DROP_COUNT = BEADS + BIG;
 export const MAX_RADIUS = 0.024;
+
+/** Two drops can touch only within 2 * MAX_RADIUS, so neighbouring cells are enough. */
+const CELL = MAX_RADIUS * 2;
+/** Extra rows below and above the glass. */
+const ROWS = Math.ceil(1 / CELL) + 4;
 
 export interface Drop {
   x: number;
@@ -26,9 +31,12 @@ export class Water {
   private readonly aspect: number;
   private readonly random = createRng(11);
   private nextBead = 0;
+  private readonly columns: number;
+  private cells: Drop[][] = [];
 
   constructor(aspect: number) {
     this.aspect = aspect;
+    this.columns = Math.ceil(aspect / CELL) + 2;
     this.drops = Array.from({ length: DROP_COUNT }, (_, i) => this.create(i >= BEADS));
   }
 
@@ -50,6 +58,7 @@ export class Water {
 
   advance(dt: number, rain: number): void {
     if (dt <= 0) return;
+    this.sortIntoCells();
     for (const d of this.drops) {
       if (d.age < 1) d.age = Math.min(1, d.age + dt * 0.5);
       if (!d.big) continue;
@@ -102,9 +111,32 @@ export class Water {
     bead.age = 1;
   }
 
+  private cellOf(d: Drop): [number, number] {
+    const clamp = (v: number, size: number) => Math.max(0, Math.min(size - 1, Math.floor(v)));
+    return [clamp(d.x / CELL + 1, this.columns), clamp(d.y / CELL + 2, ROWS)];
+  }
+
+  /** Once per step; drops move less than a cell in between. */
+  private sortIntoCells(): void {
+    this.cells = Array.from({ length: this.columns * ROWS }, () => []);
+    for (const d of this.drops) {
+      const [column, row] = this.cellOf(d);
+      this.cells[row * this.columns + column]?.push(d);
+    }
+  }
+
+  private *near(d: Drop): Generator<Drop> {
+    const [column, row] = this.cellOf(d);
+    for (let y = Math.max(0, row - 1); y <= Math.min(ROWS - 1, row + 1); y += 1) {
+      for (let x = Math.max(0, column - 1); x <= Math.min(this.columns - 1, column + 1); x += 1) {
+        yield* this.cells[y * this.columns + x] ?? [];
+      }
+    }
+  }
+
   /** A running drop absorbs the smaller ones it touches. */
   private swallow(d: Drop): void {
-    for (const other of this.drops) {
+    for (const other of this.near(d)) {
       const dy = other.y - d.y;
       if (other === d || other.r > d.r || Math.abs(dy) > d.r * 1.5 || dy > d.r * 0.4) continue;
       const dx = other.x - d.x;

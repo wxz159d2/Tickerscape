@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { ThemeManifest } from "@tickerscape/contracts";
 import aquarium from "@tickerscape/theme-aquarium/manifest.json";
 import cityNight from "@tickerscape/theme-city-night/manifest.json";
+import inkFlow from "@tickerscape/theme-ink-flow/manifest.json";
 import leekField from "@tickerscape/theme-leek-field/manifest.json";
 import { detectInitialLocale } from "../lib/i18n.ts";
 import {
@@ -19,7 +20,7 @@ interface WallpaperState {
   pause: PauseReason | null;
 }
 
-const manifests = [leekField, cityNight, aquarium] as ThemeManifest[];
+const manifests = [leekField, cityNight, aquarium, inkFlow] as ThemeManifest[];
 const stage = new WallpaperStage(manifests, detectInitialLocale(), (themeId) =>
   createIframeLayer(document, themeId),
 );

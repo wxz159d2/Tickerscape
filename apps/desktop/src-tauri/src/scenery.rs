@@ -40,10 +40,11 @@ macro_rules! builtin {
 }
 
 /// `layered-scene` is missing on purpose: it needs an imported layer pack first.
-const THEMES: [BuiltinTheme; 3] = [
+const THEMES: [BuiltinTheme; 4] = [
     builtin!("leek-field"),
     builtin!("city-night"),
     builtin!("aquarium"),
+    builtin!("ink-flow"),
 ];
 
 #[derive(Deserialize)]

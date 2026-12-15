@@ -8,6 +8,7 @@ import {
   preloadCityNight,
   renderCityNight,
 } from "@tickerscape/theme-city-night";
+import { DEFAULT_INK_PARAMS, renderInkFlow } from "@tickerscape/theme-ink-flow";
 import { DEFAULT_LEEK_PARAMS, renderLeekField } from "@tickerscape/theme-leek-field";
 import { connectTheme } from "@tickerscape/theme-sdk";
 import { canvasSize, QualityGovernor } from "./quality.ts";
@@ -55,6 +56,15 @@ const THEMES: Record<string, BuiltinTheme> = {
         ...rest,
         params: { ...DEFAULT_AQUARIUM_PARAMS, ...params },
         feedPulse: pulse,
+      }),
+  },
+  "ink-flow": {
+    eventSeconds: 2,
+    draw: (ctx, { params, pulse, ...rest }) =>
+      renderInkFlow(ctx, {
+        ...rest,
+        params: { ...DEFAULT_INK_PARAMS, ...params },
+        bloomPulse: pulse,
       }),
   },
 };

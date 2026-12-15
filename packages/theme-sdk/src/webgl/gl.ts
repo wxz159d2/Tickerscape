@@ -1,5 +1,13 @@
 // Thin WebGL2 helpers for full-screen passes and instanced quads.
-import { QUAD_VS } from "./shaders.ts";
+
+/** One triangle that covers the screen; `uv` runs 0..1 from the bottom left. */
+const QUAD_VS = `#version 300 es
+out vec2 uv;
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  uv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
 
 export interface Program {
   handle: WebGLProgram;
@@ -90,6 +98,11 @@ export function createImageTexture(
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return { tex };
+}
+
+export function deleteTarget(gl: WebGL2RenderingContext, target: Target): void {
+  gl.deleteFramebuffer(target.fb);
+  gl.deleteTexture(target.tex);
 }
 
 export function clear(gl: WebGL2RenderingContext, target: Target): void {

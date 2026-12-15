@@ -1,6 +1,7 @@
 import type { SessionState } from "@tickerscape/contracts";
+import { createSceneRenderer } from "@tickerscape/theme-sdk/webgl";
 import { currentPlate, loadPlate } from "./plate.ts";
-import { RainWindowScene } from "./scene.ts";
+import { RainWindowScene, type SceneFrame } from "./scene.ts";
 
 export interface CityNightParams {
   lights: number;
@@ -51,69 +52,30 @@ export async function preloadCityNight(): Promise<void> {
   await loadPlate();
 }
 
-interface View {
-  canvas: HTMLCanvasElement;
-  gl: WebGL2RenderingContext;
-  scene: RainWindowScene;
-  lastTime: number;
-}
-
-/** One WebGL view per target canvas; "unsupported" means WebGL2 cannot run here. */
-const views = new WeakMap<HTMLCanvasElement, View | "unsupported">();
-
-function viewFor(target: HTMLCanvasElement, timeSec: number): View | null {
-  const existing = views.get(target);
-  if (existing === "unsupported") return null;
-  if (existing) {
-    const { canvas, gl } = existing;
-    const fits = canvas.width === target.width && canvas.height === target.height;
-    if (fits && !gl.isContextLost()) return existing;
-    views.delete(target);
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-  }
-
-  const plate = currentPlate();
-  if (!plate) return null; // still loading
-  const canvas = document.createElement("canvas");
-  canvas.width = target.width;
-  canvas.height = target.height;
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-  try {
-    if (!gl) throw new Error("WebGL2 is not available");
-    const view = { canvas, gl, scene: new RainWindowScene(gl, plate), lastTime: timeSec };
-    views.set(target, view);
-    return view;
-  } catch (error) {
-    if (gl?.isContextLost()) return null; // try again on the next frame
-    console.error("city-night cannot start", error);
-    views.set(target, "unsupported");
-    return null;
-  }
-}
+const render = createSceneRenderer<SceneFrame>({
+  name: "city-night",
+  background: "#0b1022",
+  ready: () => currentPlate() !== undefined,
+  create(gl) {
+    const plate = currentPlate();
+    if (!plate) throw new Error("pictures are not loaded");
+    return new RainWindowScene(gl, plate);
+  },
+});
 
 /** Draws the rainy window into a 2D canvas, so previews and wallpapers share one path. */
 export function renderCityNight(
   ctx: CanvasRenderingContext2D,
   options: CityNightRenderOptions,
 ): void {
-  const { width, height } = ctx.canvas;
-  if (width === 0 || height === 0) return;
-  const view = viewFor(ctx.canvas, options.timeSec);
-  if (!view) {
-    ctx.fillStyle = "#0b1022";
-    ctx.fillRect(0, 0, width, height);
-    return;
-  }
-  const p = resolveCityParams(options.params, options.frozen);
-  const elapsed = options.timeSec - view.lastTime;
-  view.lastTime = options.timeSec;
-  view.scene.render({
-    dt: options.frozen ? 0 : Math.max(0, Math.min(0.1, elapsed)),
+  const { frozen } = options;
+  const p = resolveCityParams(options.params, frozen);
+  render(ctx, options.timeSec, (dt) => ({
+    dt: frozen ? 0 : dt,
     lights: p.lights,
     traffic: p.traffic,
     warmth: p.skyGlow,
     rain: rainAmount(p),
-    fireworks: options.frozen ? 0 : clamp01(options.fireworksPulse ?? 0),
-  });
-  ctx.drawImage(view.canvas, 0, 0);
+    fireworks: frozen ? 0 : clamp01(options.fireworksPulse ?? 0),
+  }));
 }

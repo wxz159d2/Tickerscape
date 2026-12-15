@@ -1,0 +1,86 @@
+// Runs a WebGL2 scene behind a 2D canvas, so previews and wallpapers share one path.
+
+export interface Scene<Frame> {
+  render(frame: Frame): void;
+  /** Keeps the scene when the canvas changes size. Without it the scene is rebuilt. */
+  resize?(width: number, height: number): void;
+}
+
+export interface SceneOptions<Frame> {
+  /** Theme id, for error messages. */
+  name: string;
+  /** Shown while loading and where WebGL2 cannot run. */
+  background: string;
+  ready?(): boolean;
+  create(gl: WebGL2RenderingContext): Scene<Frame>;
+}
+
+interface View<Frame> {
+  canvas: HTMLCanvasElement;
+  gl: WebGL2RenderingContext;
+  scene: Scene<Frame>;
+  lastTime: number;
+}
+
+/** Longest step a scene has to handle, in seconds. */
+const MAX_STEP = 0.1;
+
+/**
+ * Returns a function that draws one frame. It calls `frame` with the seconds
+ * since the previous one, and keeps one scene per target canvas.
+ */
+export function createSceneRenderer<Frame>(options: SceneOptions<Frame>) {
+  const views = new WeakMap<HTMLCanvasElement, View<Frame> | "unsupported">();
+
+  function viewFor(target: HTMLCanvasElement, timeSec: number): View<Frame> | null {
+    const { width, height } = target;
+    const existing = views.get(target);
+    if (existing === "unsupported") return null;
+    if (existing) {
+      const { canvas, gl, scene } = existing;
+      if (!gl.isContextLost()) {
+        if (canvas.width === width && canvas.height === height) return existing;
+        if (scene.resize) {
+          canvas.width = width;
+          canvas.height = height;
+          scene.resize(width, height);
+          return existing;
+        }
+      }
+      views.delete(target);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+
+    if (options.ready && !options.ready()) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+    try {
+      if (!gl) throw new Error("WebGL2 is not available");
+      const view = { canvas, gl, scene: options.create(gl), lastTime: timeSec };
+      views.set(target, view);
+      return view;
+    } catch (error) {
+      if (gl?.isContextLost()) return null; // try again on the next frame
+      console.error(`${options.name} cannot start`, error);
+      views.set(target, "unsupported");
+      return null;
+    }
+  }
+
+  return (ctx: CanvasRenderingContext2D, timeSec: number, frame: (dt: number) => Frame): void => {
+    const { width, height } = ctx.canvas;
+    if (width === 0 || height === 0) return;
+    const view = viewFor(ctx.canvas, timeSec);
+    if (!view) {
+      ctx.fillStyle = options.background;
+      ctx.fillRect(0, 0, width, height);
+      return;
+    }
+    const dt = Math.max(0, Math.min(MAX_STEP, timeSec - view.lastTime));
+    view.lastTime = timeSec;
+    view.scene.render(frame(dt));
+    ctx.drawImage(view.canvas, 0, 0);
+  };
+}

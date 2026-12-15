@@ -1,7 +1,7 @@
 // A night street seen through a wet window. The street is kept twice, sharp and
 // out of focus; drops on the glass refract the sharp one.
-import * as G from "./gl.ts";
-import { mix, ramp, type Vec3 } from "./math.ts";
+import * as G from "@tickerscape/theme-sdk/webgl";
+import { mix, ramp, type Vec3 } from "@tickerscape/theme-sdk/webgl";
 import { LIGHT_CAPACITY, LIGHT_LAYOUT, MovingLights } from "./lights.ts";
 import { coverFit, toCanvas, VANISHING_POINT, type Plate } from "./plate.ts";
 import * as S from "./shaders.ts";
@@ -45,7 +45,7 @@ const LAMP_TINT: MoodColors = [
   [1.25, 0.86, 0.58],
 ];
 
-export class RainWindowScene {
+export class RainWindowScene implements G.Scene<SceneFrame> {
   private readonly gl: WebGL2RenderingContext;
   private readonly aspect: number;
   private readonly fit: [number, number];

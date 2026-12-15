@@ -3,11 +3,12 @@
   import type { Locale } from "@tickerscape/contracts";
   import { renderAquarium } from "@tickerscape/theme-aquarium";
   import { renderCityNight } from "@tickerscape/theme-city-night";
+  import { renderInkFlow } from "@tickerscape/theme-ink-flow";
   import { renderLeekField } from "@tickerscape/theme-leek-field";
   import { LOCALES, t } from "./i18n.ts";
 
   type Page = "overview" | "markets" | "docs";
-  type DemoTheme = "leek-field" | "city-night" | "aquarium";
+  type DemoTheme = "leek-field" | "city-night" | "aquarium" | "ink-flow";
 
   let locale = $state<Locale>("zh-TW");
   let page = $state<Page>("overview");
@@ -80,6 +81,13 @@
     } else if (demoTheme === "city-night") {
       renderCityNight(ctx, {
         params: { lights: 0.7, traffic: 0.55, skyGlow: wave, fog: 0.16 },
+        timeSec: sec,
+        session: "open",
+        frozen: false,
+      });
+    } else if (demoTheme === "ink-flow") {
+      renderInkFlow(ctx, {
+        params: { flow: 0.45, warmth: wave, streams: 0.7, glow: 0.6 },
         timeSec: sec,
         session: "open",
         frozen: false,
@@ -172,6 +180,13 @@
               onclick={() => (demoTheme = "aquarium")}
             >
               {t(locale, "theme.aquarium.name")}
+            </button>
+            <button
+              type="button"
+              class:selected={demoTheme === "ink-flow"}
+              onclick={() => (demoTheme = "ink-flow")}
+            >
+              {t(locale, "theme.inkFlow.name")}
             </button>
           </div>
           <canvas bind:this={canvasEl} width="960" height="440"></canvas>

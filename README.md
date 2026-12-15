@@ -39,7 +39,7 @@ Japan, Korea, Hong Kong, China A-share and European individual stocks are not su
 | `crates/` | Rust libraries: data hub, provider adapters, signals, bindings |
 | `packages/theme-runtime/` | Theme sandbox and message channel |
 | `packages/theme-sdk/` | SDK for theme authors |
-| `themes/` | Built-in themes: leek-field, city-night, aquarium |
+| `themes/` | Built-in themes: leek-field, city-night, aquarium, ink-flow |
 | `locales/` | UI strings: zh-TW, zh-CN, en, ja, ko |
 | `website/` | Project website and docs site |
 | `docs/` | Design, contracts, conventions, decisions, collaboration board |

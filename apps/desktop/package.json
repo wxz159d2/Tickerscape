@@ -15,6 +15,7 @@
     "@tickerscape/contracts": "workspace:*",
     "@tickerscape/theme-aquarium": "workspace:*",
     "@tickerscape/theme-city-night": "workspace:*",
+    "@tickerscape/theme-ink-flow": "workspace:*",
     "@tickerscape/theme-layered-scene": "workspace:*",
     "@tickerscape/theme-leek-field": "workspace:*",
     "@tickerscape/theme-runtime": "workspace:*",
