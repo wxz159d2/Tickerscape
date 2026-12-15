@@ -101,7 +101,7 @@ fn starting_scenery(saved: Option<String>) -> Result<Scenery, String> {
         .or_else(|_| Scenery::new(scenery::DEFAULT_THEME))
 }
 
-/// Streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
+/// Loads saved keys and streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
 /// replaces it for one run, for development.
 fn start_watchlist(app: AppHandle, saved: Vec<String>) {
     let assets: Vec<String> = match std::env::var("TICKERSCAPE_WATCHLIST") {
@@ -113,11 +113,13 @@ fn start_watchlist(app: AppHandle, saved: Vec<String>) {
             .collect(),
         Err(_) => saved,
     };
-    if assets.is_empty() {
-        return;
-    }
     tauri::async_runtime::spawn(async move {
-        let problems = commands::watch(&app.state::<Core>(), &app.state::<Scenery>(), assets).await;
+        let (core, scenery, keys) = (
+            app.state::<Core>(),
+            app.state::<Scenery>(),
+            app.state::<Keys>(),
+        );
+        let problems = commands::start(&core, &scenery, &keys, assets).await;
         for p in problems {
             eprintln!("watchlist problem: {p:?}");
         }

@@ -127,6 +127,10 @@ pub enum AdapterError {
     Network(String),
     #[error("provider rejected the request: {0}")]
     Rejected(String),
+    #[error("no API key saved")]
+    KeyMissing,
+    #[error("the provider does not accept the API key")]
+    InvalidKey,
     #[error("rate limit reached")]
     RateLimited,
     #[error("unsupported asset: {0}")]
@@ -165,6 +169,9 @@ pub trait ProviderAdapter: Send + Sync {
     /// Exchange prefixes of the asset ids this adapter serves, e.g. `["BINANCE"]`.
     fn exchanges(&self) -> &[&'static str];
     fn needs_key(&self) -> bool;
+    /// Hands over the user's saved key, or `None` after it is removed. Applies to
+    /// later calls; running subscriptions keep the key they started with.
+    fn set_key(&self, _key: Option<Secret>) {}
     fn license(&self) -> LicenseInfo;
     fn rate_limit(&self) -> RateLimit;
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;

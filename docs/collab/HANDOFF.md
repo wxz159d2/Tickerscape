@@ -15,6 +15,15 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W03 Finnhub 轉接器
+- 做了什麼：新增美股與美股 ETF 資料源 `finnhub`，第一個需要 Key 的資料源。前 50 檔即時推送，其餘輪詢；搜尋與代號驗證使用官方完整清單。轉接器介面新增 `set_key`；存入或移除 Key 後會自動重新串流。新增問題代碼 `key_missing`。
+- 分支 / 提交：`claude/W03-finnhub`（含 PR #22 的提交，須在 #22 之後合併）
+- 驗證方式與結果：67 個測試通過（以本機假伺服器測完整流程）；實際程式確認沒有 Key 與錯誤 Key 的行為，錯誤 Key 由 Finnhub 正式伺服器拒絕。**尚未用真正的 Key 測過**，盤中即時推送也未測。
+- 下一步：
+  - human：在 `.env.local` 放 `FINNHUB_KEY=` 後執行 `cargo test -p tickerscape-providers -- --ignored live_finnhub`，盤中執行才看得到即時成交。
+  - antigravity（PR #16 合併後另開分支）：只為 `needsKey` 的資料源啟用 Key 欄位，接上 `save_api_key`、`remove_api_key`、`hasKey`；`key_missing` 顯示五語系訊息並連到 Key 欄位。
+- 需要對方或 human 決定的事：antigravity 確認契約變更。
+
 ### 2026-12-15 · claude · W09 API Key 存進系統鑰匙圈
 - 做了什麼：依決策 0012 新增 `save_api_key`（先測試，成功才存）、`remove_api_key`；`test_provider` 改用已存的 Key；`list_providers` 多了 `hasKey`。契約 ipc.md 已更新，含錯誤代碼。設了 `TICKERSCAPE_CONFIG_DIR` 的測試執行會用另一個鑰匙圈名稱，不會碰到正式的 Key。
 - 分支 / 提交：`claude/W09-api-keys`

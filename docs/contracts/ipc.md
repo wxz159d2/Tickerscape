@@ -8,9 +8,9 @@
 | --- | --- | --- | --- |
 | `list_providers` | — | `ProviderInfo[]` | 所有支援的資料源與其涵蓋市場、是否需要 Key、授權資訊（`LicenseInfo`：等級 A／B／C、是否需開戶、是否延遲、出處標示、條款連結、查證日期）、教學頁 ID；`hasKey` 表示是否已存 Key（不含內容） |
 | `recommend_providers` | `markets: Market[]` | `ProviderInfo[]` | 涵蓋所選市場的最少 Key 組合 |
-| `save_api_key` | `provider: string, key: string` | `ProviderTestResult` | 先用這把 Key 測試連線，**只有結果為 `ok` 才存進系統鑰匙圈**，並取代舊的 Key；其他結果不存，舊的 Key 不受影響。之後介面再也拿不到原文。錯誤代碼見下方 |
+| `save_api_key` | `provider: string, key: string` | `ProviderTestResult` | 先用這把 Key 測試連線，**只有結果為 `ok` 才存進系統鑰匙圈**，並取代舊的 Key；其他結果不存，舊的 Key 不受影響。存入後立即重新串流相關標的。之後介面再也拿不到原文。錯誤代碼見下方 |
 | `test_provider` | `provider: string` | `ProviderTestResult` | 用已存的 Key 測試。需要 Key 而尚未儲存時回傳 `invalidKey`。連線成功與否、即時或延遲、可用標的數、剩餘額度 |
-| `remove_api_key` | `provider: string` | `void` | 從系統鑰匙圈刪除；沒有存過也視為成功 |
+| `remove_api_key` | `provider: string` | `void` | 從系統鑰匙圈刪除，並停止相關標的的串流；沒有存過也視為成功 |
 | `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱。各資料源的結果輪流排列，最相符的在前 |
 | `get_watchlist` | — | `string[]` | 已存檔的追蹤清單；第一次啟動時為空 |
 | `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 取代並存檔整份清單，重複的代號會去掉。標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目，見下方「追蹤清單的問題代碼」。存檔失敗時回傳錯誤，但新清單在本次執行仍然生效 |
@@ -43,6 +43,7 @@
 | `invalid_id` | 不是 `交易所:代號` 格式 | 否 |
 | `unknown_asset` | 資料源沒有這個標的 | 否 |
 | `no_provider` | 還沒有資料源負責該交易所 | 是 |
+| `key_missing` | 資料源需要 Key 但尚未儲存（看 `provider`）。存入 Key 後自動開始串流 | 是 |
 | `rate_limited`、`network`、`rejected` | 資料源拒絕或連不上（看 `provider`） | 是 |
 
 資料源無法確認標的是否存在時（例如離線，或 Shioaji），視為存在並照常訂閱。

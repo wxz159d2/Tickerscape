@@ -17,8 +17,8 @@ use tokio::sync::Mutex;
 /// Shared core state managed by Tauri.
 pub struct Core {
     pub hub: Mutex<DataHub>,
-    /// Held while the watchlist changes, so calls take effect in order.
-    pub watching: Mutex<()>,
+    /// What is streaming now. Held while that changes, so calls take effect in order.
+    pub watching: Mutex<Vec<AssetId>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,6 +90,7 @@ pub async fn test_provider(
 #[tauri::command]
 pub async fn save_api_key(
     core: State<'_, Core>,
+    scenery: State<'_, Scenery>,
     keys: State<'_, Keys>,
     provider: String,
     key: String,
@@ -97,7 +98,8 @@ pub async fn save_api_key(
     let adapter = adapter(&core, &provider).await?;
     let (key, result) = check_key(adapter.as_ref(), &key).await?;
     if matches!(result, ProviderTestResult::Ok { .. }) {
-        keys.save(&provider, key).await?;
+        keys.save(&provider, key.clone()).await?;
+        use_key(&core, &scenery, adapter.as_ref(), Some(key)).await;
     }
     Ok(result)
 }
@@ -106,11 +108,29 @@ pub async fn save_api_key(
 #[tauri::command]
 pub async fn remove_api_key(
     core: State<'_, Core>,
+    scenery: State<'_, Scenery>,
     keys: State<'_, Keys>,
     provider: String,
 ) -> Result<(), String> {
-    adapter(&core, &provider).await?;
-    keys.remove(&provider).await
+    let adapter = adapter(&core, &provider).await?;
+    keys.remove(&provider).await?;
+    use_key(&core, &scenery, adapter.as_ref(), None).await;
+    Ok(())
+}
+
+/// Gives an adapter its new key and restarts the streams that depend on it.
+async fn use_key(
+    core: &Core,
+    scenery: &Scenery,
+    adapter: &dyn ProviderAdapter,
+    key: Option<Secret>,
+) {
+    let watching = core.watching.lock().await;
+    adapter.set_key(key);
+    let served = adapter.exchanges();
+    if watching.iter().any(|a| served.contains(&a.exchange())) {
+        stream(core, scenery, &watching).await;
+    }
 }
 
 async fn check_key(
@@ -166,6 +186,8 @@ pub enum WatchReason {
     UnknownAsset,
     /// No provider serves this exchange yet. Saved.
     NoProvider,
+    /// The provider needs a key and none is saved. Saved.
+    KeyMissing,
     RateLimited,
     Network,
     Rejected,
@@ -206,22 +228,37 @@ pub async fn set_watchlist(
     store: State<'_, Store>,
     assets: Vec<String>,
 ) -> Result<Vec<WatchProblem>, String> {
-    let _in_order = core.watching.lock().await;
+    let mut watching = core.watching.lock().await;
     let (parsed, mut problems) = parse_assets(assets);
     let (known, unknown) = drop_unknown(&core, parsed).await;
     problems.extend(unknown);
     let saved = store.update(|s| s.watchlist = known.iter().map(ToString::to_string).collect());
     // Stream even if saving failed, so quotes always match `get_watchlist`.
     problems.extend(stream(&core, &scenery, &known).await);
+    *watching = known;
     saved?;
     Ok(problems)
 }
 
-/// Streams a list without checking or saving it: at startup, the saved one.
-pub async fn watch(core: &Core, scenery: &Scenery, assets: Vec<String>) -> Vec<WatchProblem> {
-    let _in_order = core.watching.lock().await;
+/// At startup: hands saved keys to their adapters, then streams a list
+/// without checking or saving it.
+pub async fn start(
+    core: &Core,
+    scenery: &Scenery,
+    keys: &Keys,
+    assets: Vec<String>,
+) -> Vec<WatchProblem> {
+    let mut watching = core.watching.lock().await;
+    let adapters = core.hub.lock().await.adapters().to_vec();
+    for a in adapters.iter().filter(|a| a.needs_key()) {
+        // `load` logs failures; the watchlist then reports a missing key.
+        if let Ok(key) = keys.load(a.id()).await {
+            a.set_key(key);
+        }
+    }
     let (parsed, mut problems) = parse_assets(assets);
     problems.extend(stream(core, scenery, &parsed).await);
+    *watching = parsed;
     problems
 }
 
@@ -289,6 +326,7 @@ async fn stream(core: &Core, scenery: &Scenery, assets: &[AssetId]) -> Vec<Watch
                 asset: None,
                 provider: Some(provider),
                 reason: match &error {
+                    AdapterError::KeyMissing => WatchReason::KeyMissing,
                     AdapterError::RateLimited => WatchReason::RateLimited,
                     AdapterError::Network(_) => WatchReason::Network,
                     _ => WatchReason::Rejected,
@@ -418,7 +456,7 @@ mod tests {
         hub.register(Arc::new(tickerscape_providers::gold_api::GoldApi::new()));
         Core {
             hub: Mutex::new(hub),
-            watching: Mutex::new(()),
+            watching: Mutex::default(),
         }
     }
 
