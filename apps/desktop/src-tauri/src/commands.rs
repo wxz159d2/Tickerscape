@@ -1,16 +1,20 @@
 //! IPC commands exposed to the settings UI (docs/contracts/ipc.md).
 
+use crate::scenery::{market_of, Scenery};
+use crate::settings::Store;
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, State};
 use tickerscape_hub::{DataHub, WatchError};
 use tickerscape_layerpack::{inspect_dir, ImportReport, Rules};
-use tickerscape_provider::{AssetId, AssetInfo, ProviderInfo, ProviderTestResult};
+use tickerscape_provider::{AdapterError, AssetId, AssetInfo, ProviderInfo, ProviderTestResult};
 use tokio::sync::Mutex;
 
 /// Shared core state managed by Tauri.
 pub struct Core {
     pub hub: Mutex<DataHub>,
+    /// Held while the watchlist changes, so calls take effect in order.
+    pub watching: Mutex<()>,
 }
 
 #[derive(Debug, Serialize)]
@@ -64,18 +68,46 @@ pub async fn test_provider(
     adapter.test(None).await.map_err(|e| e.to_string())
 }
 
-/// Searches every provider; results keep provider priority order.
+/// Searches every provider. Results alternate between providers, best first,
+/// so a long list from one cannot bury the others.
 #[tauri::command]
 pub async fn search_assets(core: State<'_, Core>, query: String) -> Result<Vec<AssetInfo>, String> {
     let adapters = core.hub.lock().await.adapters().to_vec();
-    let mut out = Vec::new();
+    let mut lists = Vec::new();
     for a in adapters {
         match a.search(&query).await {
-            Ok(mut hits) => out.append(&mut hits),
+            Ok(hits) => lists.push(hits),
             Err(e) => tracing::warn!("search on {} failed: {e}", a.id()),
         }
     }
-    Ok(out)
+    Ok(alternate(lists))
+}
+
+fn alternate<T>(lists: Vec<Vec<T>>) -> Vec<T> {
+    let mut lists: Vec<_> = lists.into_iter().map(Vec::into_iter).collect();
+    let mut out = Vec::new();
+    loop {
+        let before = out.len();
+        out.extend(lists.iter_mut().filter_map(Iterator::next));
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
+/// Why something on the watchlist cannot be streamed. The UI translates `reason`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchReason {
+    /// Not `EXCHANGE:SYMBOL`. Not saved.
+    InvalidId,
+    /// The provider does not offer this asset. Not saved.
+    UnknownAsset,
+    /// No provider serves this exchange yet. Saved.
+    NoProvider,
+    RateLimited,
+    Network,
+    Rejected,
 }
 
 #[derive(Debug, Serialize)]
@@ -83,41 +115,127 @@ pub async fn search_assets(core: State<'_, Core>, query: String) -> Result<Vec<A
 pub struct WatchProblem {
     pub asset: Option<String>,
     pub provider: Option<&'static str>,
-    pub reason: String,
+    pub reason: WatchReason,
+    /// English detail for bug reports.
+    pub detail: Option<String>,
 }
 
-/// Replaces the watchlist. Returns assets that cannot be streamed and why.
+impl WatchProblem {
+    fn asset(asset: String, reason: WatchReason) -> Self {
+        Self {
+            asset: Some(asset),
+            provider: None,
+            reason,
+            detail: None,
+        }
+    }
+}
+
+/// The saved watchlist.
+#[tauri::command]
+pub fn get_watchlist(store: State<'_, Store>) -> Vec<String> {
+    store.get().watchlist
+}
+
+/// Replaces and saves the watchlist. Returns what cannot be streamed and why.
 #[tauri::command]
 pub async fn set_watchlist(
     core: State<'_, Core>,
+    scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
     assets: Vec<String>,
 ) -> Result<Vec<WatchProblem>, String> {
+    let _in_order = core.watching.lock().await;
+    let (parsed, mut problems) = parse_assets(assets);
+    let (known, unknown) = drop_unknown(&core, parsed).await;
+    problems.extend(unknown);
+    let saved = store.update(|s| s.watchlist = known.iter().map(ToString::to_string).collect());
+    // Stream even if saving failed, so quotes always match `get_watchlist`.
+    problems.extend(stream(&core, &scenery, &known).await);
+    saved?;
+    Ok(problems)
+}
+
+/// Streams a list without checking or saving it: at startup, the saved one.
+pub async fn watch(core: &Core, scenery: &Scenery, assets: Vec<String>) -> Vec<WatchProblem> {
+    let _in_order = core.watching.lock().await;
+    let (parsed, mut problems) = parse_assets(assets);
+    problems.extend(stream(core, scenery, &parsed).await);
+    problems
+}
+
+/// Splits the list into asset ids, without repeats, and malformed entries.
+fn parse_assets(assets: Vec<String>) -> (Vec<AssetId>, Vec<WatchProblem>) {
     let mut parsed = Vec::new();
     let mut problems = Vec::new();
     for a in assets {
         match a.parse::<AssetId>() {
+            Ok(id) if parsed.contains(&id) => {}
             Ok(id) => parsed.push(id),
-            Err(e) => problems.push(WatchProblem {
-                asset: Some(a),
-                provider: None,
-                reason: e.to_string(),
-            }),
+            Err(_) => problems.push(WatchProblem::asset(a, WatchReason::InvalidId)),
         }
     }
-    let errors = core.hub.lock().await.set_watchlist(&parsed).await;
-    problems.extend(errors.into_iter().map(|e| match e {
-        WatchError::NoProvider(a) => WatchProblem {
-            asset: Some(a.to_string()),
-            provider: None,
-            reason: "no_provider".into(),
-        },
-        WatchError::Adapter { provider, error } => WatchProblem {
-            asset: None,
-            provider: Some(provider),
-            reason: error.to_string(),
-        },
-    }));
-    Ok(problems)
+    (parsed, problems)
+}
+
+/// Asks each provider which assets it does not offer. If it cannot answer, its assets stay.
+async fn drop_unknown(core: &Core, assets: Vec<AssetId>) -> (Vec<AssetId>, Vec<WatchProblem>) {
+    let adapters = core.hub.lock().await.adapters().to_vec();
+    let mut unknown = Vec::new();
+    for adapter in adapters {
+        let served = adapter.exchanges();
+        let own: Vec<AssetId> = assets
+            .iter()
+            .filter(|a| served.contains(&a.exchange()))
+            .cloned()
+            .collect();
+        if own.is_empty() {
+            continue;
+        }
+        match adapter.unknown_assets(&own).await {
+            Ok(mut list) => unknown.append(&mut list),
+            Err(e) => tracing::warn!("cannot check assets on {}: {e}", adapter.id()),
+        }
+    }
+    let known = assets
+        .into_iter()
+        .filter(|a| !unknown.contains(a))
+        .collect();
+    let problems = unknown
+        .into_iter()
+        .map(|a| WatchProblem::asset(a.to_string(), WatchReason::UnknownAsset))
+        .collect();
+    (known, problems)
+}
+
+/// Points both the data hub and the signal engine at `assets`.
+async fn stream(core: &Core, scenery: &Scenery, assets: &[AssetId]) -> Vec<WatchProblem> {
+    let mut hub = core.hub.lock().await;
+    // Before subscribing, so the first quotes are not dropped.
+    let routed = assets.iter().filter_map(|a| {
+        let market = market_of(a, hub.route(a)?.markets())?;
+        Some((a.clone(), market))
+    });
+    scenery.set_watchlist(routed.collect());
+    let errors = hub.set_watchlist(assets).await;
+    errors
+        .into_iter()
+        .map(|e| match e {
+            WatchError::NoProvider(a) => {
+                WatchProblem::asset(a.to_string(), WatchReason::NoProvider)
+            }
+            WatchError::Adapter { provider, error } => WatchProblem {
+                asset: None,
+                provider: Some(provider),
+                reason: match &error {
+                    AdapterError::RateLimited => WatchReason::RateLimited,
+                    AdapterError::Network(_) => WatchReason::Network,
+                    _ => WatchReason::Rejected,
+                },
+                detail: Some(error.to_string()),
+            },
+        })
+        .collect()
 }
 
 /// Forwards every quote to the settings window only (never to wallpaper windows).
@@ -156,4 +274,56 @@ pub async fn inspect_layer_pack(dir: PathBuf) -> Result<ImportReport, String> {
 #[tauri::command]
 pub fn get_power_state() -> tickerscape_wallpaper::PowerState {
     tickerscape_wallpaper::power_state()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    /// gold-api checks symbols without the network.
+    fn core() -> Core {
+        let mut hub = DataHub::new();
+        hub.register(Arc::new(tickerscape_providers::gold_api::GoldApi::new()));
+        Core {
+            hub: Mutex::new(hub),
+            watching: Mutex::new(()),
+        }
+    }
+
+    #[tokio::test]
+    async fn sorts_out_bad_entries_before_streaming() {
+        let list = [
+            "spot:xauusd",
+            "SPOT:XAUUSD",
+            "SPOT:FOOUSD",
+            "no colon",
+            "OIL:WTI",
+        ];
+        let (parsed, malformed) = parse_assets(list.map(String::from).to_vec());
+        assert_eq!(parsed.len(), 3, "repeats are dropped");
+        assert_eq!(malformed[0].asset.as_deref(), Some("no colon"));
+        assert_eq!(malformed[0].reason, WatchReason::InvalidId);
+
+        let (known, unknown) = drop_unknown(&core(), parsed).await;
+        let names: Vec<String> = known.iter().map(ToString::to_string).collect();
+        assert_eq!(names, ["SPOT:XAUUSD", "OIL:WTI"]);
+        assert_eq!(unknown.len(), 1);
+        assert_eq!(unknown[0].reason, WatchReason::UnknownAsset);
+    }
+
+    #[test]
+    fn search_results_alternate_between_providers() {
+        let lists = vec![vec![1, 2, 3], vec![], vec![10], vec![20, 21]];
+        assert_eq!(alternate(lists), [1, 10, 20, 2, 21, 3]);
+    }
+
+    #[test]
+    fn problems_use_the_contract_codes() {
+        let p = WatchProblem::asset("OIL:WTI".into(), WatchReason::NoProvider);
+        assert_eq!(
+            serde_json::to_value(p).unwrap(),
+            serde_json::json!({"asset": "OIL:WTI", "provider": null, "reason": "no_provider", "detail": null})
+        );
+    }
 }

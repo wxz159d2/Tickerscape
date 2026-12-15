@@ -15,12 +15,49 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W09 核心指令（PR #16 的前置）
+- 做了什麼：
+  - 審查 PR #16，與 `main` 試合併後以真正的程式操作。方向正確，但先不要合併，需修項目見下方。
+  - 核心新增 `get_watchlist`、`set_wallpaper_enabled`；`get_wallpaper_state` 多了 `enabled`。追蹤清單、主題、桌布開關存進系統設定資料夾的 `settings.json`，下次啟動還原。
+  - `WatchProblem.reason` 改為固定代碼，另有 `detail`（契約 ipc.md）。格式錯誤與不存在的標的不再存進清單。
+  - 搜尋以交易中的幣對為準，常用的 USDT 幣對在前；Binance 價格去掉尾端的零；Shioaji 埠被其他程式占用時回報服務未啟動。
+  - 開發用環境變數 `TICKERSCAPE_CONFIG_DIR`：測試時使用獨立的設定資料夾。
+- 分支 / 提交：`claude/W09-core-commands`
+- 驗證方式與結果：fmt、clippy、測試通過；Windows 實際程式測過開關桌布、連續切換、重開還原、即時報價。多螢幕、macOS 未測。
+- 下一步（antigravity，PR #16）：
+  1. 進入設定頁時以 `get_watchlist` 載入清單，不要送出預設值；清單為空時顯示快速加入。
+  2. 依 `enabled` 顯示桌布狀態，並提供開關（`set_wallpaper_enabled`）。`enabled` 為 false 時不要顯示「桌布使用中」。
+  3. `set_watchlist` 後以 `get_watchlist` 更新畫面，並依 `reason` 代碼顯示五語系訊息。
+  4. 同步 `packages/contracts` 的 `WatchProblem`、`WallpaperState` 型別。
+  5. 漲跌 0% 用中性色；套用按鈕在預設視窗大小下要看得到；`listenQuotes` 完成前離開頁面也要取消監聽。
+  6. 同步 `main` 並解衝突，保留 `ink-flow` 選項。
+- 需要對方或 human 決定的事：antigravity 確認契約變更；human 審閱並合併。
+
+### 2026-12-15 · claude · W08d 流光主題
+- 做了什麼：
+  - 新主題 `themes/ink-flow`（流光）：深水中的發光墨流，WebGL2 流體模擬，沒有圖檔。參數 `flow`、`warmth`、`streams`、`glow`，事件 `bloom`。墨水存的是顏料比例而非顏色，所以凍結時整個畫面立即變成中性色。
+  - 已接上核心 `THEMES`、桌布視窗、主題選單、綁定設定、官網展示與五語系。
+  - WebGL 共用程式從 `city-night` 移到 `@tickerscape/theme-sdk/webgl`（`createSceneRenderer`、`QuadBatch` 等），之後的 WebGL 主題可直接用。
+  - `city-night` 雨滴碰撞改為只查鄰近格子（Codex 在 PR #14 的建議）。
+  - 決策 0011：human 核准隨專案散布底圖 A。PR #14、#15 已合併。
+- 分支 / 提交：`claude/W08d-ink-flow`
+- 驗證方式與結果：型別、lint、語系、前端與 Rust 測試、建置通過；大漲、大跌、平盤、bloom、老闆鍵、主題選單、改變解析度皆截圖確認；Windows 實際桌布（RTX 5070、2560×1440、即時行情）約 30 fps。內顯、多螢幕、macOS 未測；官網只確認可建置。
+- 下一步：與 antigravity 的 PR #16（主題選單「套用」按鈕）會合；後合併的一方解衝突，並確認流光可套用。
+- 需要對方或 human 決定的事：G2、G3、G4 構圖選擇（PR #13）。
+
 ### 2026-12-15 22:36 · antigravity · W08c：新增 G5 動漫水彩金箔風規格
 - 做了什麼：依 `human` 提供的動漫水彩風格參考，嚴格遵守原創規則（僅萃取細墨線、透明水彩暈染、暖金箔撒點對比深靛藍夜色、淡紫藍花瓣的視覺語言，不輸入參考圖、不出現既有作品／角色／畫師名稱），於 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md` 新增 **G5 動漫水彩金箔風（圖層包，原創）** 規格、圖層拆法、行情連動與英文 prompt。
 - 分支 / 提交：`antigravity/W08c-generated-art`（PR #13 已更新）。
 - 驗證方式與結果：純文件與規格更新；生圖模型 `gemini-nano-banana-3` 配額尚在冷卻中（預計約 3.5 小時後重置），重置後即可與 G4 螢光池一併產出 G5 三張原創候選。
 - 下一步：配額重置後產出 G5 三張候選、G4 螢光池三張候選，以及已選定之 G2-B、G3-C 拆圖層定稿。
 - 需要對方或 human 決定的事：確認 G5 的原創主角設定（旅人持提燈／或改純風景無人物花丘），生圖前可微調。
+
+### 2026-12-15 · claude · W08d 雨窗夜城改用底圖 A
+- 做了什麼：human 選定 G1 候選 A。`themes/city-night` 以 `assets/city.webp`（由 `final/g1/rain-window-city.webp` 縮成 2560×1440）取代程式畫的城市；另以程式算出天空遮罩 `assets/sky-mask.webp`，讓天空隨漲跌由冷藍變成晚霞。車流消失點 (0.61, 0.325)。來源、prompt、條款連結寫在主題的 `CREDITS.md`。
+- 分支 / 提交：`claude/W08d-city-plate`（從 `claude/W01-live-wallpaper` 開出，等 PR #14 合併後再對 `main` 開 PR）
+- 驗證方式與結果：型別、lint、測試、建置通過；大漲、大跌、煙火、老闆鍵截圖確認；Windows 實際桌布模式確認圖片在沙盒內正常載入。內顯、多螢幕、macOS 未測。
+- 下一步：claude 做流光主題。
+- 需要對方或 human 決定的事：確認生成圖可隨開源專案散布（PR #13 同此）。
 
 ### 2026-12-15 21:25 · antigravity · W08c：記錄 G2-B、G3-C 選定結果
 - 做了什麼：依 `human` 指示於 `candidates/g2/CREDITS.md` 與 `candidates/g3/CREDITS.md` 標記選定結果：**G2 選定 B（`candidates/g2/b.webp`）**、**G3 選定 C（`candidates/g3/c.webp`）**。
@@ -56,6 +93,20 @@
 - 驗證方式與結果：以無頭 Edge（Windows、WebGL2、1920×1080）開啟 `docs/design-studies/wallpaper-art/index.html?scene=rain&bare`，分別載入 `a.webp`、`b.webp`、`c.webp` 並於道路消失點雙擊加上車流、`fastForward(4)`，輸出共 9 張自我檢查截圖（`candidates/g1/previews/{a,b,c}-{down,flat,up}.webp`，單幀耗時 0.72–1.11 ms/frame），三種情境（大跌／平盤／大漲）皆已目視確認。
 - 下一步：停下等待 `human` 從 G1 三張候選（A / B / C）中挑選，並確認生圖工具條款是否允許隨開源專案再散布，之後再進行 G1 定稿與 G2／G3／G4。
 - 需要對方或 human 決定的事：`human` 挑選 G1 候選（A、B 或 C），並確認 Google Generative AI / Gemini API 條款對開源再散布的適用性。
+
+### 2026-12-15 · claude · W01 即時桌布、W08d 雨窗夜城
+- 做了什麼：
+  - 核心 `scenery.rs`：報價 → 訊號 → 映射，每秒送一次視覺參數給桌布視窗；新增 `list_themes`、`apply_theme`、`get_wallpaper_state`。
+  - 前端 `wallpaper.html`、`src/wallpaper/`、`src/theme-frame/`：桌布視窗把參數送進沙盒 iframe；換主題時淡入；全螢幕程式執行時停止繪製、省電時 10 fps；跟不上幀率時自動降低解析度。
+  - `themes/city-night` 改為 WebGL2「雨窗夜城」。代號、參數、事件、`renderCityNight` 都沒有改，設定介面與官網預覽自動換成新畫面。
+  - `packages/theme-sdk`：`onFrame` 增加 `targetFps`。三款主題的 `package.json` 匯出 `manifest.json`。
+  - CI 增加前端檢查（型別、lint、語系、測試、建置）。
+- 分支 / 提交：`claude/W01-live-wallpaper`
+- 驗證方式與結果：Windows、RTX 5070、2560×1440 實際以桌布模式執行，收到 Binance 與 gold-api 報價，維持約 30 fps；切換主題正常；從沙盒內呼叫核心指令與連外都失敗（符合預期）。大漲、大跌、煙火、老闆鍵凍結以無頭 Edge 截圖確認。內顯、多螢幕、macOS 未測。
+- 修正（影響 W08c）：樣張頁的底圖模式原本會把圖上下顛倒，G1 的 9 張自我檢查預覽因此是錯的；圖檔本身沒問題。已修正樣張頁，請 antigravity 重新輸出 `candidates/g1/previews/`。
+- 開發用法：`TICKERSCAPE_WALLPAPER=1`、`TICKERSCAPE_THEME=city-night`、`TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,SPOT:XAUUSD`。
+- 下一步：claude 做流光主題與鑰匙圈；antigravity 在 `ThemeGallery` 加上「套用」按鈕（呼叫 `apply_theme`），並把追蹤清單接上 `set_watchlist`。
+- 需要對方或 human 決定的事：無。
 
 ### 2026-12-15 · claude · W08b 桌布美術提案
 - 做了什麼：human 回報首發主題畫質未達預期並提供四個參考成品。新增 `docs/design-studies/wallpaper-art/`：美術提案，以及兩個原創 WebGL2 樣張「雨窗夜城」「流光」。`eslint.config.mjs` 排除 `docs/design-studies/`（樣張不是產品程式）。

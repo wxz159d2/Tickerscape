@@ -1,0 +1,21 @@
+{
+  "themeId": "ink-flow",
+  "bindings": [
+    {
+      "signal": "watchlist.volatility",
+      "param": "flow"
+    },
+    {
+      "signal": "watchlist.change",
+      "param": "warmth"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "streams"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "glow"
+    }
+  ]
+}

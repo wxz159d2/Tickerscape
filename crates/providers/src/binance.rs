@@ -9,10 +9,14 @@ use async_trait::async_trait;
 use futures_util::StreamExt;
 use rust_decimal::Decimal;
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 use tickerscape_hub::Backoff;
 use tickerscape_provider::*;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
 const WS_BASE: &str = "wss://data-stream.binance.vision/stream?streams=";
@@ -21,9 +25,16 @@ const EXCHANGE: &str = "BINANCE";
 /// Binance closes stream connections after 24 hours; reconnect a bit earlier.
 const MAX_CONNECTION: Duration = Duration::from_secs(23 * 3600);
 const MAX_STREAMS: u32 = 1024;
+const PAIRS_PATH: &str =
+    "/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false";
+/// New listings are rare, and the list is a few megabytes.
+const PAIRS_MAX_AGE: Duration = Duration::from_secs(3600);
+
+type Pairs = Arc<Vec<Pair>>;
 
 pub struct Binance {
     http: reqwest::Client,
+    pairs: Mutex<Option<(Instant, Pairs)>>,
 }
 
 impl Default for Binance {
@@ -39,7 +50,24 @@ impl Binance {
             .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")))
             .build()
             .unwrap_or_default();
-        Self { http }
+        Self {
+            http,
+            pairs: Mutex::new(None),
+        }
+    }
+
+    /// Every pair trading now, cached.
+    async fn pairs(&self) -> Result<Pairs, AdapterError> {
+        let mut cache = self.pairs.lock().await;
+        if let Some((at, pairs)) = cache.as_ref() {
+            if at.elapsed() < PAIRS_MAX_AGE {
+                return Ok(pairs.clone());
+            }
+        }
+        let info: ExchangeInfo = self.get_json(PAIRS_PATH).await?;
+        let pairs = Arc::new(info.symbols);
+        *cache = Some((Instant::now(), pairs.clone()));
+        Ok(pairs)
     }
 
     async fn get_json<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<T, AdapterError> {
@@ -84,7 +112,7 @@ struct MiniTicker {
 /// Parses one combined-stream `@miniTicker` message.
 pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
     let m = serde_json::from_str::<Combined>(text).ok()?.data;
-    let price = Decimal::from_str(&m.close).ok()?;
+    let price = Decimal::from_str(&m.close).ok()?.normalize();
     let close: f64 = m.close.parse().ok()?;
     let open: f64 = m.open.parse().ok()?;
     let change_pct = if open > 0.0 {
@@ -102,16 +130,25 @@ pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
     })
 }
 
-#[derive(Deserialize)]
-struct TickerPrice {
+/// One tradable pair from `/api/v3/exchangeInfo`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pair {
     symbol: String,
+    base_asset: String,
+    quote_asset: String,
 }
 
-/// Filters `/api/v3/ticker/price` symbols by a search query.
-pub fn match_symbols(text: &str, query: &str, limit: usize) -> Vec<AssetInfo> {
-    let Ok(list) = serde_json::from_str::<Vec<TickerPrice>>(text) else {
-        return Vec::new();
-    };
+#[derive(Deserialize)]
+struct ExchangeInfo {
+    symbols: Vec<Pair>,
+}
+
+/// Most used quote currencies first; search results follow this order.
+const QUOTE_ORDER: [&str; 5] = ["USDT", "USDC", "FDUSD", "BTC", "ETH"];
+
+/// Searches pairs: exact symbol, then pairs of that coin, then prefixes, then the rest.
+pub fn match_pairs(pairs: &[Pair], query: &str, limit: usize) -> Vec<AssetInfo> {
     let q = query
         .trim()
         .to_ascii_uppercase()
@@ -119,15 +156,23 @@ pub fn match_symbols(text: &str, query: &str, limit: usize) -> Vec<AssetInfo> {
     if q.is_empty() {
         return Vec::new();
     }
-    let mut hits: Vec<&TickerPrice> = list.iter().filter(|t| t.symbol.contains(&q)).collect();
-    // Exact and prefix matches first, then shorter symbols.
-    hits.sort_by_key(|t| (t.symbol != q, !t.symbol.starts_with(&q), t.symbol.len()));
+    let mut hits: Vec<&Pair> = pairs.iter().filter(|p| p.symbol.contains(&q)).collect();
+    hits.sort_by_key(|p| {
+        let quote = QUOTE_ORDER.iter().position(|c| *c == p.quote_asset);
+        (
+            p.symbol != q,
+            p.base_asset != q,
+            !p.symbol.starts_with(&q),
+            quote.unwrap_or(QUOTE_ORDER.len()),
+            p.symbol.len(),
+        )
+    });
     hits.into_iter()
         .take(limit)
-        .filter_map(|t| {
+        .filter_map(|p| {
             Some(AssetInfo {
-                id: AssetId::new(EXCHANGE, &t.symbol).ok()?,
-                name: t.symbol.clone(),
+                id: AssetId::new(EXCHANGE, &p.symbol).ok()?,
+                name: format!("{}/{}", p.base_asset, p.quote_asset),
                 market: Market::Crypto,
             })
         })
@@ -192,17 +237,17 @@ impl ProviderAdapter for Binance {
     }
 
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError> {
-        let resp = self
-            .http
-            .get(format!("{REST_BASE}/api/v3/ticker/price"))
-            .send()
-            .await
-            .map_err(|e| AdapterError::Network(e.to_string()))?;
-        let text = resp
-            .text()
-            .await
-            .map_err(|e| AdapterError::Network(e.to_string()))?;
-        Ok(match_symbols(&text, query, 50))
+        Ok(match_pairs(&self.pairs().await?, query, 50))
+    }
+
+    async fn unknown_assets(&self, assets: &[AssetId]) -> Result<Vec<AssetId>, AdapterError> {
+        let pairs = self.pairs().await?;
+        let known: HashSet<&str> = pairs.iter().map(|p| p.symbol.as_str()).collect();
+        Ok(assets
+            .iter()
+            .filter(|a| !known.contains(a.symbol()))
+            .cloned()
+            .collect())
     }
 
     async fn subscribe(
@@ -252,7 +297,7 @@ async fn run_session(url: &str, tx: &QuoteSender, backoff: &mut Backoff) -> bool
             return true;
         }
     };
-    let started = tokio::time::Instant::now();
+    let started = Instant::now();
     while let Some(msg) = ws.next().await {
         if started.elapsed() > MAX_CONNECTION {
             return true;
@@ -283,13 +328,13 @@ mod tests {
     use super::*;
 
     const FIXTURE: &str = include_str!("../tests/fixtures/binance/miniticker.json");
-    const PRICES: &str = include_str!("../tests/fixtures/binance/ticker_price.json");
+    const PAIRS: &str = include_str!("../tests/fixtures/binance/exchange_info.json");
 
     #[test]
     fn parses_recorded_mini_ticker() {
         let q = parse_mini_ticker(FIXTURE).unwrap();
         assert_eq!(q.asset.to_string(), "BINANCE:BTCUSDT");
-        assert_eq!(q.price.to_string(), "91234.56000000");
+        assert_eq!(q.price.to_string(), "91234.56");
         assert!((q.change_pct - (91234.56 / 90000.0 - 1.0) * 100.0).abs() < 1e-9);
         assert_eq!(q.ts, 1_797_264_000_123);
         assert_eq!(q.volume, Some(12_345.678));
@@ -297,13 +342,25 @@ mod tests {
     }
 
     #[test]
-    fn search_ranks_exact_and_prefix_first() {
-        let hits = match_symbols(PRICES, "btc/usdt", 10);
-        assert_eq!(hits[0].id.to_string(), "BINANCE:BTCUSDT");
-        let hits = match_symbols(PRICES, "eth", 10);
-        let names: Vec<&str> = hits.iter().map(|h| h.name.as_str()).collect();
-        assert_eq!(names, ["ETHBTC", "ETHUSDT", "STETHETH"]);
-        assert!(match_symbols(PRICES, " ", 10).is_empty());
+    fn search_puts_the_usual_pair_first() {
+        let pairs = serde_json::from_str::<ExchangeInfo>(PAIRS).unwrap().symbols;
+        let names = |q: &str| -> Vec<String> {
+            let hits = match_pairs(&pairs, q, 10);
+            hits.into_iter().map(|h| h.name).collect()
+        };
+        assert_eq!(names("btc/usdt"), ["BTC/USDT", "WBTC/USDT"]);
+        assert_eq!(
+            names("eth"),
+            [
+                "ETH/USDT",
+                "ETH/BTC",
+                "ETH/EUR",
+                "ETHFI/USDT",
+                "SOL/ETH",
+                "WBETH/ETH"
+            ]
+        );
+        assert!(names(" ").is_empty());
     }
 
     #[test]
@@ -347,6 +404,9 @@ mod tests {
             .unwrap();
         assert_eq!(q.asset.to_string(), "BINANCE:BTCUSDT");
         assert!(q.price > Decimal::ZERO);
-        assert!(!b.search("btc").await.unwrap().is_empty());
+        let hits = b.search("eth").await.unwrap();
+        assert_eq!(hits[0].id.to_string(), "BINANCE:ETHUSDT");
+        let assets = ["BINANCE:BTCUSDT", "BINANCE:NOSUCHCOIN"].map(|s| s.parse().unwrap());
+        assert_eq!(b.unknown_assets(&assets).await.unwrap(), &assets[1..]);
     }
 }

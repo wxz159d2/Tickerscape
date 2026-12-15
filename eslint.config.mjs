@@ -14,6 +14,7 @@ export default tseslint.config(
       "crates/**",
       ".claude/**",
       "docs/design-studies/**",
+      "apps/desktop/public/theme-frame.js",
     ],
   },
   js.configs.recommended,

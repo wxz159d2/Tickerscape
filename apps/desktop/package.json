@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
+    "build:theme-frame": "vite build --config vite.theme-frame.config.ts",
+    "dev": "pnpm build:theme-frame && vite",
+    "build": "pnpm build:theme-frame && vite build",
     "preview": "vite preview",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
@@ -14,8 +15,10 @@
     "@tickerscape/contracts": "workspace:*",
     "@tickerscape/theme-aquarium": "workspace:*",
     "@tickerscape/theme-city-night": "workspace:*",
+    "@tickerscape/theme-ink-flow": "workspace:*",
     "@tickerscape/theme-layered-scene": "workspace:*",
     "@tickerscape/theme-leek-field": "workspace:*",
+    "@tickerscape/theme-runtime": "workspace:*",
     "@tickerscape/theme-sdk": "workspace:*",
     "intl-messageformat": "^10.7.16",
     "svelte": "^5.25.0"

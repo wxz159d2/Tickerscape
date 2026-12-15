@@ -13,6 +13,7 @@ pub trait ProviderAdapter: Send + Sync {
     fn rate_limit(&self) -> RateLimit;              // 每分鐘、每日上限
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError>;
+    async fn unknown_assets(&self, assets: &[AssetId]) -> Result<Vec<AssetId>, AdapterError>; // 資料源沒有的標的；預設為空（無法判斷）
     async fn subscribe(&self, assets: &[AssetId], tx: QuoteSender) -> Result<SubscriptionHandle, AdapterError>;
 }
 
@@ -45,7 +46,7 @@ pub struct Quote {
 - 轉接器不得把 Key 寫進日誌或錯誤訊息。
 - `license()` 的內容必須與 `docs/data-sources.md` 一致；條款變動時兩邊一起改。
 - 「不支援」等級的資料源不得實作轉接器。
-- **本機服務型轉接器**（例如 Shioaji）：資料源本身是使用者電腦上的官方服務（`shioaji server start`，localhost 的 REST + SSE）。轉接器負責偵測服務是否安裝、啟動與健康檢查，`test()` 要回報「未安裝」「未登入」「未完成永豐簽署或模擬測試」等可讀狀態。
+- **本機服務型轉接器**（例如 Shioaji）：資料源本身是使用者電腦上的官方服務（`shioaji server start`，localhost 的 REST + SSE）。轉接器負責偵測服務是否安裝、啟動與健康檢查，`test()` 要回報「未安裝」「未登入」「未完成永豐簽署或模擬測試」等可讀狀態；連接埠被其他程式占用時視為服務未啟動。
 - 對可以下單的券商介面，轉接器只能呼叫行情相關端點，不得呼叫下單、帳務端點。
 - 支援 WebSocket 的資料源優先用推播；否則依 `rate_limit` 輪詢。
 - 標的代號一律轉成 `交易所:代號` 的統一格式。台股上市為 `TWSE:2330`、上櫃為 `TPEX:6488`，指數用交易所的指數代號，例如 `TWSE:IX0001`（加權指數）、`TPEX:IX0043`（櫃買指數）。沒有單一交易所的商品用中性前綴：外匯 `FX:USDTWD`、貴金屬現貨 `SPOT:XAUUSD`（金屬代號 + 計價幣別），讓主要來源與備援來源共用同一個代號。

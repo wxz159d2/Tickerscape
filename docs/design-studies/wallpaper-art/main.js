@@ -48,7 +48,9 @@ if (query.has("bare")) $("ui").hidden = true;
 
 /** Puts a generated or painted picture behind the rainy glass. */
 window.setPlate = async (source) => {
-  plate = await createImageBitmap(source instanceof Blob ? source : await (await fetch(source)).blob());
+  const blob = source instanceof Blob ? source : await (await fetch(source)).blob();
+  // WebGL ignores UNPACK_FLIP_Y for ImageBitmap, so flip here.
+  plate = await createImageBitmap(blob, { imageOrientation: "flipY" });
   $("scenes").children[0].click();
 };
 $("plate").onchange = (e) => e.target.files[0] && setPlate(e.target.files[0]);

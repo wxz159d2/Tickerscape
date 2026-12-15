@@ -1,0 +1,53 @@
+{
+  "timezone": "UTC",
+  "symbols": [
+    {
+      "symbol": "ETHBTC",
+      "status": "TRADING",
+      "baseAsset": "ETH",
+      "quoteAsset": "BTC"
+    },
+    {
+      "symbol": "SOLETH",
+      "status": "TRADING",
+      "baseAsset": "SOL",
+      "quoteAsset": "ETH"
+    },
+    {
+      "symbol": "BTCUSDT",
+      "status": "TRADING",
+      "baseAsset": "BTC",
+      "quoteAsset": "USDT"
+    },
+    {
+      "symbol": "ETHEUR",
+      "status": "TRADING",
+      "baseAsset": "ETH",
+      "quoteAsset": "EUR"
+    },
+    {
+      "symbol": "ETHFIUSDT",
+      "status": "TRADING",
+      "baseAsset": "ETHFI",
+      "quoteAsset": "USDT"
+    },
+    {
+      "symbol": "ETHUSDT",
+      "status": "TRADING",
+      "baseAsset": "ETH",
+      "quoteAsset": "USDT"
+    },
+    {
+      "symbol": "WBETHETH",
+      "status": "TRADING",
+      "baseAsset": "WBETH",
+      "quoteAsset": "ETH"
+    },
+    {
+      "symbol": "WBTCUSDT",
+      "status": "TRADING",
+      "baseAsset": "WBTC",
+      "quoteAsset": "USDT"
+    }
+  ]
+}
