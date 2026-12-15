@@ -68,7 +68,7 @@ void main() {
   col += rayColor * rays * rayStrength;
 
   // Fine caustic light ripples projected onto the lower reef rocks
-  float reefMask = smoothstep(0.50, 0.06, uv.y);
+  float reefMask = (1.0 - smoothstep(0.06, 0.50, uv.y));
   float c = caustic(uv * vec2(1.75, 1.0), uTime);
   col += vec3(0.38, 0.88, 0.90) * c * reefMask * (0.045 + uClarity * 0.095) * (0.55 + uBuoyancy * 0.55);
 
@@ -220,11 +220,11 @@ void main() {
     fragColor = vec4(vec3(0.76, 0.95, 1.0), a);
   } else if (vKind < 1.5) {
     // Soft suspended marine snow particle
-    float a = smoothstep(1.0, 0.15, r) * vAlpha;
+    float a = (1.0 - smoothstep(0.15, 1.0, r)) * vAlpha;
     fragColor = vec4(vec3(0.72, 0.89, 0.94), a);
   } else {
     // Golden organic flake for feeding_frenzy
-    float a = smoothstep(1.0, 0.1, r) * vAlpha;
+    float a = (1.0 - smoothstep(0.1, 1.0, r)) * vAlpha;
     fragColor = vec4(vec3(1.0, 0.86, 0.48), a);
   }
 }`;
