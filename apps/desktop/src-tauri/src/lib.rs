@@ -4,7 +4,7 @@ mod commands;
 mod wallpaper;
 
 use commands::Core;
-use tauri::{Manager, RunEvent};
+use tauri::{Manager, RunEvent, WindowEvent};
 use tickerscape_hub::DataHub;
 
 /// Builds and runs the Tauri application.
@@ -39,9 +39,15 @@ pub fn run() {
             std::process::exit(1);
         }
     };
-    app.run(|_handle, event| {
-        if let RunEvent::Exit = event {
-            wallpaper::teardown();
-        }
+    app.run(|handle, event| match event {
+        // Until there is a tray icon, closing settings quits the app; otherwise
+        // wallpaper windows would keep it running with no way to stop it.
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Destroyed,
+            ..
+        } if label == "settings" => handle.exit(0),
+        RunEvent::Exit => wallpaper::teardown(),
+        _ => {}
     });
 }
