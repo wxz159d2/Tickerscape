@@ -52,6 +52,27 @@ no lens flare.
 - **星夜湖畔**：湖邊小屋亮著一扇窗，滿天星河倒映水面。
 - **螢光池**：一隻小狐狸坐在發出微光的水池中央石頭上，四周是暗色蓮葉。（不要用黑貓，避免與參考作品相似。）
 
+### G5 動漫水彩金箔風（圖層包，原創）
+
+對應 human 提供之動漫水彩風格參考，**僅萃取視覺語言**（不輸入參考圖、不使用任何既有作品／角色／畫師名稱）：細緻日系手繪墨線、透明水彩暈染、暖金箔撒點與深靛藍夜色對比、淡紫藍花叢與飄散花瓣。先出 3 張原創完整構圖候選，選定後拆圖層：
+
+- **原創構圖方向**：靜謐花丘或微風山坡上的一位原創旅人（披深墨綠或象牙白斗篷、手持星光提燈或枝花，側影／背影不搶焦點），畫面左側透出暖金箔暈染、右側為深靛藍夜色與淡紫藍花叢，上方保留乾淨空間給桌面圖示。
+- **圖層拆法（選定後）**：`00-background`（水彩紙紋與金箔／深靛藍暈染，另附 `.up` 暖金箔較盛、`.down` 深靛藍夜色較深）、`20-mid`（淡紫藍花叢與花丘）、`30-subject`（原創旅人與提燈，含輕微呼吸與衣襬 `mesh-wave`）、`50-fx`（飄散淡紫藍花瓣與金箔微粒，或由引擎即時繪製花瓣與金箔粒子）。
+- **與行情連動**：`mood` 控制暖金箔 ↔ 深靛藍比例，`wind` 控制花瓣與衣襬擺動，`light` 控制金箔光點與提燈亮度，`freeze` 定格為平靜均勻的水彩插畫。
+
+```text
+Original Japanese anime watercolor and fine ink illustration for a widescreen desktop wallpaper,
+16:9. Delicate hand-drawn ink linework with soft translucent watercolor washes, textured cold-press
+paper grain, and subtle metallic gold-leaf speckles. Warm luminous gold-leaf wash glowing softly on
+the left side transitioning into a deep midnight-indigo ink wash on the right. A cluster of pale
+periwinkle-blue five-petal blossoms framing the right edge. A solitary original fantasy traveler
+wearing an ivory and dark-teal cloak (seen in serene side-profile holding a small brass lantern,
+facing the breeze) positioned in the lower-middle foreground. Calm uncluttered upper third for
+desktop icons. Original character design, poetic tranquil mood, rich watercolor pigment blooms.
+Strictly NO text, NO numbers, NO logos, NO watermarks, NO existing anime characters, NO horns,
+NO magic staff, NO reference-image copying.
+```
+
 ## 交付
 
 - 分支 `antigravity/W08c-generated-art`，從最新 `main` 開，PR 直接對 `main`。

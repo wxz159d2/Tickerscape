@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import starterManifest from "../templates/starter/manifest.json";
+import { resolveStarterParams } from "../templates/starter/src/index.ts";
 import { ParamSmoother } from "./client.ts";
 import {
   buildLayerFileNames,
@@ -60,5 +62,16 @@ describe("layer prompt generator", () => {
     const variant = generateVariantPrompt("00-background.png");
     expect(variant).toContain('"00-background.up.png"');
     expect(variant).toContain('"00-background.down.png"');
+  });
+});
+
+describe("starter template", () => {
+  it("declares 4 params and 1 event and freezes neutrally", () => {
+    expect(starterManifest.protocol).toBe(0);
+    expect(starterManifest.params).toHaveLength(4);
+    expect(starterManifest.events).toHaveLength(1);
+    expect(
+      resolveStarterParams({ warmth: 0.98, activity: 0.95, brightness: 0.9, mist: 0.8 }, true),
+    ).toEqual({ warmth: 0.5, activity: 0.05, brightness: 0.45, mist: 0.12 });
   });
 });
