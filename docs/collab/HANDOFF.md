@@ -15,6 +15,16 @@
 
 ## 紀錄
 
+### 2026-12-15 21:25 · antigravity · W08c：記錄 G2-B、G3-C 選定結果
+- 做了什麼：依 `human` 指示於 `candidates/g2/CREDITS.md` 與 `candidates/g3/CREDITS.md` 標記選定結果：**G2 選定 B（`candidates/g2/b.webp`）**、**G3 選定 C（`candidates/g3/c.webp`）**。
+- 分支 / 提交：`antigravity/W08c-generated-art`（PR #13 已更新）。
+- 驗證方式與結果：純文件紀錄更新。
+- 下一步：待生圖模型 `gemini-nano-banana-3` 配額重置（約 4 小時 45 分後）即可執行：
+  1. 依 `layer-pack.md` 將 **G2-B** 拆成 `00-background`（含 `.up` 晴朗金色、`.down` 陰鬱灰藍）、`10-far`、`20-mid`、`40-near` 圖層包。
+  2. 依 `layer-pack.md` 將 **G3-C** 拆成 `00-background`、`10-far`、`20-mid`、`40-near` 圖層包。
+  3. 補完 G4 螢光池（小狐狸）候選與星夜湖畔拆圖層。
+- 需要對方或 human 決定的事：待 `human` 決定 G4 星夜湖畔（A 或 B），以及審閱合併 PR #13（讓 claude W08d 取用 G1 定稿 `final/g1/rain-window-city.webp`）。
+
 ### 2026-12-15 21:20 · antigravity · W08c（G1 定稿＋G2／G3／G4 星夜湖畔候選）
 - 做了什麼：
   - **G1 定稿（選定候選 A）**：依 `human` 選定結果輸出 3840×2160 WebP 定稿底圖至 `docs/design-studies/wallpaper-art/final/g1/rain-window-city.webp`（897.0 KB，已清除 EXIF/GPS）與 `final/g1/CREDITS.md`（建議車流消失點 `x = 0.61`、`y_from_bottom = 0.32`，供 claude W08d 直接取用）。未修改任何現有主題程式碼。
