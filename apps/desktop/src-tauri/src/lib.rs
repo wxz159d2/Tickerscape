@@ -1,11 +1,13 @@
 //! Tauri entry point. Commands follow docs/contracts/ipc.md.
 
 mod commands;
+mod keys;
 mod scenery;
 mod settings;
 mod wallpaper;
 
 use commands::Core;
+use keys::Keys;
 use scenery::Scenery;
 use settings::Store;
 use std::path::PathBuf;
@@ -21,6 +23,8 @@ pub fn run() {
             commands::inspect_layer_pack,
             commands::get_power_state,
             commands::test_provider,
+            commands::save_api_key,
+            commands::remove_api_key,
             commands::search_assets,
             commands::get_watchlist,
             commands::set_watchlist,
@@ -34,6 +38,7 @@ pub fn run() {
             let saved = store.get();
             app.manage(store);
             app.manage(wallpaper::Switch::default());
+            app.manage(Keys::new(keychain_service()));
             let mut hub = DataHub::new();
             for adapter in tickerscape_providers::all() {
                 hub.register(adapter);
@@ -78,6 +83,14 @@ fn settings_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     }
 }
 
+/// Runs with their own settings folder also keep their keys apart.
+fn keychain_service() -> &'static str {
+    match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
+        Some(_) => "Tickerscape (development)",
+        None => "Tickerscape",
+    }
+}
+
 /// `TICKERSCAPE_THEME` picks a theme for one run. A saved theme that no longer
 /// exists falls back to the default.
 fn starting_scenery(saved: Option<String>) -> Result<Scenery, String> {
@@ -88,7 +101,7 @@ fn starting_scenery(saved: Option<String>) -> Result<Scenery, String> {
         .or_else(|_| Scenery::new(scenery::DEFAULT_THEME))
 }
 
-/// Streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
+/// Loads saved keys and streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
 /// replaces it for one run, for development.
 fn start_watchlist(app: AppHandle, saved: Vec<String>) {
     let assets: Vec<String> = match std::env::var("TICKERSCAPE_WATCHLIST") {
@@ -100,11 +113,13 @@ fn start_watchlist(app: AppHandle, saved: Vec<String>) {
             .collect(),
         Err(_) => saved,
     };
-    if assets.is_empty() {
-        return;
-    }
     tauri::async_runtime::spawn(async move {
-        let problems = commands::watch(&app.state::<Core>(), &app.state::<Scenery>(), assets).await;
+        let (core, scenery, keys) = (
+            app.state::<Core>(),
+            app.state::<Scenery>(),
+            app.state::<Keys>(),
+        );
+        let problems = commands::start(&core, &scenery, &keys, assets).await;
         for p in problems {
             eprintln!("watchlist problem: {p:?}");
         }

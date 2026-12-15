@@ -21,6 +21,7 @@ publish = false
 [workspace.dependencies]
 async-trait = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+keyring = "4.2"
 png = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "native-tls", "stream", "system-proxy"] }
 rust_decimal = { version = "1", features = ["serde-str"] }

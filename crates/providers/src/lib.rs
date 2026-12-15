@@ -3,6 +3,7 @@
 //! docs/data-sources.md.
 
 pub mod binance;
+pub mod finnhub;
 pub mod gold_api;
 pub mod shioaji;
 mod sse;
@@ -16,6 +17,7 @@ pub fn all() -> Vec<Arc<dyn ProviderAdapter>> {
     vec![
         Arc::new(binance::Binance::new()),
         Arc::new(gold_api::GoldApi::new()),
+        Arc::new(finnhub::Finnhub::new()),
         Arc::new(shioaji::Shioaji::new(shioaji::DEFAULT_BASE)),
     ]
 }

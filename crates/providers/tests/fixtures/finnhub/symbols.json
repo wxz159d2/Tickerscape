@@ -1,0 +1,50 @@
+[
+  {
+    "currency": "USD",
+    "description": "APPLE HOSPITALITY REIT INC",
+    "displaySymbol": "APLE",
+    "mic": "XNYS",
+    "symbol": "APLE",
+    "type": "REIT"
+  },
+  {
+    "currency": "USD",
+    "description": "APPLE INC",
+    "displaySymbol": "AAPL",
+    "mic": "XNAS",
+    "symbol": "AAPL",
+    "type": "Common Stock"
+  },
+  {
+    "currency": "USD",
+    "description": "BERKSHIRE HATHAWAY INC-CL B",
+    "displaySymbol": "BRK.B",
+    "mic": "XNYS",
+    "symbol": "BRK.B",
+    "type": "Common Stock"
+  },
+  {
+    "currency": "USD",
+    "description": "SPDR S&P 500 ETF TRUST",
+    "displaySymbol": "SPY",
+    "mic": "ARCX",
+    "symbol": "SPY",
+    "type": "ETP"
+  },
+  {
+    "currency": "USD",
+    "description": "PINEAPPLE TEST INC",
+    "displaySymbol": "PNPL",
+    "mic": "OOTC",
+    "symbol": "PNPL",
+    "type": "Common Stock"
+  },
+  {
+    "currency": "USD",
+    "description": "SNAPPLE TEST CORP",
+    "displaySymbol": "SNPT",
+    "mic": "XNAS",
+    "symbol": "SNPT",
+    "type": "Common Stock"
+  }
+]

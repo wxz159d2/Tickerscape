@@ -2,14 +2,22 @@
 // script (vite.theme-frame.config.ts): module scripts need CORS, which an
 // opaque origin does not have.
 import type { SessionState } from "@tickerscape/contracts";
-import { DEFAULT_AQUARIUM_PARAMS, renderAquarium } from "@tickerscape/theme-aquarium";
+import {
+  DEFAULT_AQUARIUM_PARAMS,
+  preloadAquarium,
+  renderAquarium,
+} from "@tickerscape/theme-aquarium";
 import {
   DEFAULT_CITY_PARAMS,
   preloadCityNight,
   renderCityNight,
 } from "@tickerscape/theme-city-night";
 import { DEFAULT_INK_PARAMS, renderInkFlow } from "@tickerscape/theme-ink-flow";
-import { DEFAULT_LEEK_PARAMS, renderLeekField } from "@tickerscape/theme-leek-field";
+import {
+  DEFAULT_LEEK_PARAMS,
+  preloadLeekField,
+  renderLeekField,
+} from "@tickerscape/theme-leek-field";
 import { connectTheme } from "@tickerscape/theme-sdk";
 import { canvasSize, QualityGovernor } from "./quality.ts";
 
@@ -32,6 +40,7 @@ interface BuiltinTheme {
 const THEMES: Record<string, BuiltinTheme> = {
   "leek-field": {
     eventSeconds: 1.4,
+    preload: preloadLeekField,
     draw: (ctx, { params, pulse, ...rest }) =>
       renderLeekField(ctx, {
         ...rest,
@@ -51,6 +60,7 @@ const THEMES: Record<string, BuiltinTheme> = {
   },
   aquarium: {
     eventSeconds: 1.4,
+    preload: preloadAquarium,
     draw: (ctx, { params, pulse, ...rest }) =>
       renderAquarium(ctx, {
         ...rest,

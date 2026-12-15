@@ -34,7 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # The Arm macOS runners are often out of capacity; Intel ones start sooner.
+        os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always

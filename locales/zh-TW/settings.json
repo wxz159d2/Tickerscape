@@ -38,6 +38,7 @@
   "settings.watchlist.problem.invalid_id": "「{asset}」格式不正確，請使用 交易所:代號（例如 TWSE:2330）。",
   "settings.watchlist.problem.unknown_asset": "資料源找不到「{asset}」，未存入清單。",
   "settings.watchlist.problem.no_provider": "「{asset}」目前沒有對應的已啟用資料源。",
+  "settings.watchlist.problem.key_missing": "資料源（{provider}）需要 API Key，儲存後會自動開始更新。",
   "settings.watchlist.problem.rate_limited": "資料源（{provider}）達到速率限制，稍後將自動重試。",
   "settings.watchlist.problem.network": "資料源（{provider}）網路連線失敗，請檢查連線。",
   "settings.watchlist.problem.rejected": "資料源（{provider}）拒絕此訂閱請求。",

@@ -33,6 +33,8 @@ export interface ProviderInfo {
   id: string;
   markets: Market[];
   needsKey: boolean;
+  /** Whether a key is saved; the key itself never reaches the UI. */
+  hasKey: boolean;
   license: LicenseInfo;
   rateLimit?: RateLimit;
   guideId: string;
@@ -56,6 +58,7 @@ export const WATCH_PROBLEM_REASONS = [
   "invalid_id",
   "unknown_asset",
   "no_provider",
+  "key_missing",
   "rate_limited",
   "network",
   "rejected",
