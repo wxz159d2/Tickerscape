@@ -10,5 +10,9 @@
   "theme.gallery.replay": "Replay Scenario",
   "theme.gallery.triggerEvent": "Trigger Event",
   "theme.gallery.freeze": "Boss Key Freeze",
-  "theme.gallery.activeBadge": "Previewing"
+  "theme.gallery.activeBadge": "Previewing",
+  "theme.gallery.apply": "Apply to Wallpaper",
+  "theme.gallery.applied": "Active Wallpaper",
+  "theme.gallery.applyUnavailable": "Desktop app required to apply wallpaper",
+  "theme.gallery.applyError": "Failed to apply theme: {error}"
 }

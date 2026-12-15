@@ -10,5 +10,9 @@
   "theme.gallery.replay": "履歴リプレイ",
   "theme.gallery.triggerEvent": "イベントを再生",
   "theme.gallery.freeze": "ボスキー凍結",
-  "theme.gallery.activeBadge": "プレビュー中"
+  "theme.gallery.activeBadge": "プレビュー中",
+  "theme.gallery.apply": "壁紙に適用",
+  "theme.gallery.applied": "壁紙に使用中",
+  "theme.gallery.applyUnavailable": "壁紙への適用はデスクトップ版のみ対応",
+  "theme.gallery.applyError": "テーマの適用に失敗しました：{error}"
 }

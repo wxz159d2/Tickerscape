@@ -10,5 +10,9 @@
   "theme.gallery.replay": "歷史回放情境",
   "theme.gallery.triggerEvent": "觸發事件動畫",
   "theme.gallery.freeze": "老闆鍵凍結",
-  "theme.gallery.activeBadge": "預覽中"
+  "theme.gallery.activeBadge": "預覽中",
+  "theme.gallery.apply": "套用到桌布",
+  "theme.gallery.applied": "桌布使用中",
+  "theme.gallery.applyUnavailable": "僅於桌面版可套用到桌布",
+  "theme.gallery.applyError": "套用主題失敗：{error}"
 }

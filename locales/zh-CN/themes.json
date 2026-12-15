@@ -10,5 +10,9 @@
   "theme.gallery.replay": "历史回放情景",
   "theme.gallery.triggerEvent": "触发事件动画",
   "theme.gallery.freeze": "老板键冻结",
-  "theme.gallery.activeBadge": "预览中"
+  "theme.gallery.activeBadge": "预览中",
+  "theme.gallery.apply": "应用到壁纸",
+  "theme.gallery.applied": "壁纸使用中",
+  "theme.gallery.applyUnavailable": "仅在桌面版可应用到壁纸",
+  "theme.gallery.applyError": "应用主题失败：{error}"
 }

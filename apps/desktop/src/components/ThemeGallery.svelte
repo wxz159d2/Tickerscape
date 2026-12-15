@@ -6,13 +6,15 @@
   import { renderCityNight } from "@tickerscape/theme-city-night";
   import { renderAquarium } from "@tickerscape/theme-aquarium";
   import { formatMessage } from "../lib/i18n.ts";
+  import { applyTheme, getWallpaperState, isTauriRuntime } from "../lib/ipc.ts";
 
   interface Props {
     locale: Locale;
   }
 
   let { locale }: Props = $props();
-  const t = (key: string) => formatMessage(locale, key);
+  const t = (key: string, values?: Record<string, string | number>) =>
+    formatMessage(locale, key, values);
 
   type ThemeId = "leek-field" | "city-night" | "aquarium";
   const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
@@ -37,6 +39,9 @@
   ];
 
   let selected = $state<ThemeId>("leek-field");
+  let activeWallpaperTheme = $state<string | null>(null);
+  let applyError = $state("");
+  let applying = $state(false);
   let scenario = $state<"rally-day" | "crash-day" | "sideways-day">("rally-day");
   let frozen = $state(false);
   let eventPulse = $state(0);
@@ -48,6 +53,20 @@
 
   function triggerEvent(): void {
     eventPulse = 1;
+  }
+
+  async function applySelectedTheme(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    applying = true;
+    applyError = "";
+    try {
+      await applyTheme(selected);
+      activeWallpaperTheme = selected;
+    } catch (err) {
+      applyError = err instanceof Error ? err.message : String(err);
+    } finally {
+      applying = false;
+    }
   }
 
   function frame(nowMs: number): void {
@@ -102,6 +121,15 @@
 
   onMount(() => {
     rafId = window.requestAnimationFrame(frame);
+    if (isTauriRuntime()) {
+      void getWallpaperState()
+        .then((state) => {
+          activeWallpaperTheme = state.themeId;
+        })
+        .catch(() => {
+          // Wallpaper window may be disabled when TICKERSCAPE_WALLPAPER is unset
+        });
+    }
   });
 
   onDestroy(() => {
@@ -153,11 +181,25 @@
         {t("theme.gallery.triggerEvent")} (<code>{activeMeta.eventName}</code>)
       </button>
 
+      <button
+        type="button"
+        class="btn-primary"
+        disabled={!isTauriRuntime() || applying || activeWallpaperTheme === selected}
+        title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
+        onclick={() => void applySelectedTheme()}
+      >
+        {activeWallpaperTheme === selected ? t("theme.gallery.applied") : t("theme.gallery.apply")}
+      </button>
+
       <label class="checkbox-field">
         <input type="checkbox" bind:checked={frozen} />
         <span>{t("theme.gallery.freeze")}</span>
       </label>
     </div>
+
+    {#if applyError}
+      <p class="apply-error">{t("theme.gallery.applyError", { error: applyError })}</p>
+    {/if}
   </div>
 </section>
 
@@ -259,6 +301,28 @@
     border-radius: 8px;
     border: 1px solid var(--border-subtle);
     background: var(--bg-elevated);
+  }
+
+  .btn-primary {
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    border: 0;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.84rem;
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .apply-error {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--status-err);
   }
 
   .btn-secondary {

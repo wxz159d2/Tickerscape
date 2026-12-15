@@ -10,5 +10,9 @@
   "theme.gallery.replay": "과거 리플레이",
   "theme.gallery.triggerEvent": "이벤트 재생",
   "theme.gallery.freeze": "보스 키 정지",
-  "theme.gallery.activeBadge": "미리보기 중"
+  "theme.gallery.activeBadge": "미리보기 중",
+  "theme.gallery.apply": "배경화면에 적용",
+  "theme.gallery.applied": "현재 배경화면",
+  "theme.gallery.applyUnavailable": "데스크톱 앱에서만 배경화면에 적용할 수 있습니다",
+  "theme.gallery.applyError": "테마 적용 실패: {error}"
 }

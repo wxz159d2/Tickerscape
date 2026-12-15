@@ -1,6 +1,6 @@
 /**
  * IPC command and event types synchronized with docs/contracts/ipc.md
- * and apps/desktop/src-tauri/src/commands.rs.
+ * and apps/desktop/src-tauri/src/commands.rs + scenery.rs.
  */
 import type { ImportReport } from "./layer-pack.ts";
 
@@ -23,11 +23,18 @@ export interface LicenseInfo {
   verifiedOn: string;
 }
 
+export interface RateLimit {
+  perMinute?: number | null;
+  perDay?: number | null;
+  maxSubscriptions?: number | null;
+}
+
 export interface ProviderInfo {
   id: string;
   markets: Market[];
   needsKey: boolean;
   license: LicenseInfo;
+  rateLimit?: RateLimit;
   guideId: string;
 }
 
@@ -45,6 +52,26 @@ export interface AssetInfo {
   market: Market;
 }
 
+export interface WatchProblem {
+  asset?: string | null;
+  provider?: string | null;
+  reason: string;
+}
+
+export type PauseReason = "fullscreen_app" | "battery_saver" | null;
+
+export interface WallpaperState {
+  themeId: string;
+  params: Record<string, number>;
+  pause: PauseReason;
+}
+
+export interface PowerState {
+  fullscreenApp: boolean;
+  onBattery: boolean;
+  batterySaver: boolean;
+}
+
 export interface DataHealthEvent {
   provider: string;
   state: "ok" | "delayed" | "down";
@@ -53,8 +80,10 @@ export interface DataHealthEvent {
 
 export interface DataQuoteEvent {
   asset: string;
-  price: number;
+  /** Decimal string from Rust `rust_decimal::Decimal` to preserve precision. */
+  price: string;
   changePct: number;
+  volume?: number | null;
   ts: number;
   delayed: boolean;
 }
@@ -66,5 +95,12 @@ export interface AppFreezeEvent {
 export interface IpcCommands {
   app_info: { args: Record<string, never>; result: AppInfo };
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
+  test_provider: { args: { provider: string }; result: ProviderTestResult };
+  search_assets: { args: { query: string }; result: AssetInfo[] };
+  set_watchlist: { args: { assets: string[] }; result: WatchProblem[] };
+  list_themes: { args: Record<string, never>; result: string[] };
+  apply_theme: { args: { themeId: string }; result: void };
+  get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
+  get_power_state: { args: Record<string, never>; result: PowerState };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };
 }
