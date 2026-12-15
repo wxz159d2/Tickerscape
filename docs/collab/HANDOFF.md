@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W06：綁定引擎與密碼本
+- 做了什麼：新增 `crates/bindings`。`Codebook`（密碼本）讀寫設計文件中的 JSON 格式；`BindingEngine` 把訊號依區間、反向、曲線（linear、sigmoid、step）換算成 0 到 1，做指數平滑，丟棄主題沒宣告的參數，多條綁定同一參數取平均；事件規則在條件由假變真時觸發，含冷卻時間。設計文件綁定規則一節補上細節。
+- 分支 / 提交：`claude/W06-binding-engine`（疊在 W01 之上）。
+- 驗證方式與結果：6 個單元測試通過，含設計文件範例 JSON 的讀寫往返；clippy 無警告。
+- 下一步：W02 資料中樞與 W03 Binance 轉接器，接著把報價 → 訊號 → 綁定 → 主題串起來。密碼本的存檔位置與 `get_bindings`／`set_bindings` command 等設定介面需要時再接。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-15 · claude · W01：桌布引擎（Windows 部分）
 - 做了什麼：新增 `crates/wallpaper`：Windows 上把視窗掛到桌面圖示後方的 WorkerW（同時支援 Windows 11 24H2 起 WorkerW 在 Progman 底下的新結構與舊結構），移除視窗框線讓畫面填滿螢幕；結束時重新套用原本的桌布避免殘影；讀取全螢幕程式與電池狀態。Tauri 端每個螢幕開一個無邊框視窗（`wallpaper-N`，載入 `wallpaper.html`），每 2 秒檢查並在暫停原因改變時送出 `wallpaper://pause`；新增 `get_power_state` command。ipc 契約已更新。決策 0008（提案）：`windows` 套件。
 - 分支 / 提交：`claude/W01-wallpaper-windows`（疊在 W05 之上）。
