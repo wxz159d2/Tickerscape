@@ -1,5 +1,6 @@
 //! IPC commands exposed to the settings UI (docs/contracts/ipc.md).
 
+use crate::scenery::{market_of, Scenery};
 use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, State};
@@ -90,8 +91,14 @@ pub struct WatchProblem {
 #[tauri::command]
 pub async fn set_watchlist(
     core: State<'_, Core>,
+    scenery: State<'_, Scenery>,
     assets: Vec<String>,
 ) -> Result<Vec<WatchProblem>, String> {
+    Ok(watch(&core, &scenery, assets).await)
+}
+
+/// Points both the data hub and the signal engine at `assets`.
+pub async fn watch(core: &Core, scenery: &Scenery, assets: Vec<String>) -> Vec<WatchProblem> {
     let mut parsed = Vec::new();
     let mut problems = Vec::new();
     for a in assets {
@@ -104,7 +111,14 @@ pub async fn set_watchlist(
             }),
         }
     }
-    let errors = core.hub.lock().await.set_watchlist(&parsed).await;
+    let mut hub = core.hub.lock().await;
+    // Before subscribing, so the first quotes are not dropped.
+    let routed = parsed.iter().filter_map(|a| {
+        let market = market_of(a, hub.route(a)?.markets())?;
+        Some((a.clone(), market))
+    });
+    scenery.set_watchlist(routed.collect());
+    let errors = hub.set_watchlist(&parsed).await;
     problems.extend(errors.into_iter().map(|e| match e {
         WatchError::NoProvider(a) => WatchProblem {
             asset: Some(a.to_string()),
@@ -117,7 +131,7 @@ pub async fn set_watchlist(
             reason: error.to_string(),
         },
     }));
-    Ok(problems)
+    problems
 }
 
 /// Forwards every quote to the settings window only (never to wallpaper windows).
