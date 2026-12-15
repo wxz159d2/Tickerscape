@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | [a.webp](a.webp) | 極簡深夜高山湖畔、右下方木屋與小碼頭、單一暖琥珀窗光倒映深藍銀河 | 1920×1080 · 71.8 KB |
 | [b.webp](b.webp) | 不透明水彩質感北國湖畔、左岸三角木屋（A-frame）單一暖窗、普魯士藍紫銀河 | 1920×1080 · 239.2 KB |
+| [c.webp](c.webp) | 月夜高山松林湖畔、右下蘆葦岸邊繫泊木舟、遠岸微光小屋與銀河倒影 | 1920×1080 · 186 KB |
 
 ## 各候選完整 Prompt
 
@@ -44,4 +45,15 @@ faint Milky Way nebula glow occupying the upper two-thirds, leaving abundant cal
 for desktop icons. Restricted nocturnal palette (deep Prussian blue, slate violet, soft ivory
 stars, single warm amber window), 16:9 widescreen.
 Strictly NO people, NO campfires, NO boats, NO text, NO numbers, NO logos, NO watermarks.
+```
+
+### Candidate C (`c.webp`, 2026-12-16)
+
+```text
+Quiet moonlit alpine lake at night viewed from a gentle pine-lined shore with a small wooden rowboat
+moored quietly near the lower-right reeds, calm mirror-like dark indigo water reflecting a luminous
+starry night sky and soft Milky Way band, distant snow-dusted pine mountain silhouettes, warm distant
+tiny lantern glow on the far shore. Calm, uncluttered upper third of the sky (deep starry indigo) so
+desktop icons remain clearly readable. Rich painterly gouache / storybook anime background illustration,
+16:9 aspect ratio. Strictly NO people, NO text, NO logos, NO UI, NO watermarks.
 ```
