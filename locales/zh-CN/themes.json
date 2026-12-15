@@ -5,6 +5,8 @@
   "theme.cityNight.desc": "天际线灯火明灭、车流与云雾随市场热度流动。",
   "theme.aquarium.name": "水族箱",
   "theme.aquarium.desc": "鱼群游速、气泡与水色随市场波动悄然变化。",
+  "theme.inkFlow.name": "流光",
+  "theme.inkFlow.desc": "墨色光流在深水中舒卷，冷暖、快慢与疏密随行情变化。",
   "theme.layeredScene.name": "图层工坊场景",
   "theme.layeredScene.desc": "用你自己的多层透明图层组成会随行情律动的个人视差壁纸。",
   "theme.gallery.replay": "历史回放情景",
@@ -14,5 +16,12 @@
   "theme.gallery.apply": "应用到壁纸",
   "theme.gallery.applied": "壁纸使用中",
   "theme.gallery.applyUnavailable": "仅在桌面版可应用到壁纸",
-  "theme.gallery.applyError": "应用主题失败：{error}"
+  "theme.gallery.applyError": "应用主题失败：{error}",
+  "theme.gallery.wallpaperOn": "动态壁纸：已开启",
+  "theme.gallery.wallpaperOff": "动态壁纸：未开启",
+  "theme.gallery.enableWallpaper": "开启壁纸",
+  "theme.gallery.disableWallpaper": "关闭壁纸",
+  "theme.gallery.applySavedNote": "壁纸未开启；应用只会记住选择，开启壁纸后生效。",
+  "theme.gallery.selectedSaved": "已记住此主题",
+  "theme.gallery.unsupportedPlatform": "当前操作系统暂不支持动态壁纸（目前支持 Windows）。"
 }

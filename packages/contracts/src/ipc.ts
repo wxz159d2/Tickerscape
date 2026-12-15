@@ -52,15 +52,27 @@ export interface AssetInfo {
   market: Market;
 }
 
+export const WATCH_PROBLEM_REASONS = [
+  "invalid_id",
+  "unknown_asset",
+  "no_provider",
+  "rate_limited",
+  "network",
+  "rejected",
+] as const;
+export type WatchProblemReason = (typeof WATCH_PROBLEM_REASONS)[number];
+
 export interface WatchProblem {
-  asset?: string | null;
-  provider?: string | null;
-  reason: string;
+  asset: string | null;
+  provider: string | null;
+  reason: WatchProblemReason;
+  detail: string | null;
 }
 
 export type PauseReason = "fullscreen_app" | "battery_saver" | null;
 
 export interface WallpaperState {
+  enabled: boolean;
   themeId: string;
   params: Record<string, number>;
   pause: PauseReason;
@@ -97,9 +109,11 @@ export interface IpcCommands {
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
   test_provider: { args: { provider: string }; result: ProviderTestResult };
   search_assets: { args: { query: string }; result: AssetInfo[] };
+  get_watchlist: { args: Record<string, never>; result: string[] };
   set_watchlist: { args: { assets: string[] }; result: WatchProblem[] };
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };
+  set_wallpaper_enabled: { args: { enabled: boolean }; result: void };
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
   get_power_state: { args: Record<string, never>; result: PowerState };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };

@@ -5,6 +5,8 @@
   "theme.cityNight.desc": "Skyline lights, traffic streams, and night mist shift with market energy.",
   "theme.aquarium.name": "Aquarium",
   "theme.aquarium.desc": "Fish schools, bubbles, and water tint gently respond to market volatility.",
+  "theme.inkFlow.name": "Flowing Light",
+  "theme.inkFlow.desc": "Glowing ink drifts through dark water; its color, speed, and fullness follow the market.",
   "theme.layeredScene.name": "Layered Scene",
   "theme.layeredScene.desc": "Turn your own transparent PNG layers into a personal parallax wallpaper driven by market signals.",
   "theme.gallery.replay": "Replay Scenario",
@@ -14,5 +16,12 @@
   "theme.gallery.apply": "Apply to Wallpaper",
   "theme.gallery.applied": "Active Wallpaper",
   "theme.gallery.applyUnavailable": "Desktop app required to apply wallpaper",
-  "theme.gallery.applyError": "Failed to apply theme: {error}"
+  "theme.gallery.applyError": "Failed to apply theme: {error}",
+  "theme.gallery.wallpaperOn": "Live Wallpaper: On",
+  "theme.gallery.wallpaperOff": "Live Wallpaper: Off",
+  "theme.gallery.enableWallpaper": "Enable Wallpaper",
+  "theme.gallery.disableWallpaper": "Disable Wallpaper",
+  "theme.gallery.applySavedNote": "Wallpaper is off; applying only remembers your choice until enabled.",
+  "theme.gallery.selectedSaved": "Saved Selection",
+  "theme.gallery.unsupportedPlatform": "Live wallpaper is not yet supported on this platform (currently Windows only)."
 }

@@ -293,12 +293,13 @@ impl ProviderAdapter for Shioaji {
         let info = match self.json(self.call("GET", "/api/v1/info")?).await {
             Ok(v) => v,
             Err(AdapterError::Network(_)) => return Ok(ProviderTestResult::ServiceNotLoggedIn),
+            // Something else owns the port, so the service is not running there.
+            Err(AdapterError::Parse(_) | AdapterError::Rejected(_)) => Value::Null,
             Err(e) => return Err(e),
         };
         if info["name"] != SERVER_NAME {
-            return Err(AdapterError::Rejected(
-                "another program answers on this address".into(),
-            ));
+            tracing::warn!("another program answers on {}", self.base);
+            return Ok(ProviderTestResult::ServiceNotLoggedIn);
         }
         let health = match self.json(self.call("GET", "/api/v1/health")?).await {
             Ok(v) => v,
@@ -492,6 +493,28 @@ mod tests {
         assert!(!allowed("GET", "/api/v1/stream/subscribe"));
         let s = Shioaji::new(DEFAULT_BASE);
         assert!(s.call("POST", "/api/v1/order/place_order").is_err());
+    }
+
+    #[tokio::test]
+    async fn another_program_on_the_port_means_not_running() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for body in ["<html></html>", r#"{"name":"something else"}"#] {
+            let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base = format!("http://{}", server.local_addr().unwrap());
+            tokio::spawn(async move {
+                let (mut socket, _) = server.accept().await.unwrap();
+                let _ = socket.read(&mut [0; 2048]).await;
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = socket.write_all(reply.as_bytes()).await;
+            });
+            assert_eq!(
+                Shioaji::new(&base).test(None).await.unwrap(),
+                ProviderTestResult::ServiceNotLoggedIn
+            );
+        }
     }
 
     #[test]

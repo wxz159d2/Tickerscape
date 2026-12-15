@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import type { QuadBatch } from "./gl.ts";
+import type { QuadBatch } from "@tickerscape/theme-sdk/webgl";
 import { rainAmount, resolveCityParams } from "./index.ts";
 import { LIGHT_CAPACITY, MovingLights } from "./lights.ts";
 import { coverFit, toCanvas } from "./plate.ts";
@@ -70,5 +70,20 @@ describe("city-night theme", () => {
       (d) => !Number.isFinite(d.x + d.y + d.stretch) || !(d.r > 0 && d.r <= MAX_RADIUS),
     );
     expect(broken).toEqual([]);
+  });
+
+  it("lets a running drop absorb every smaller drop it touches", () => {
+    const water = new Water(16 / 9);
+    const [hit, far] = water.drops;
+    const runner = water.drops.at(-1)!;
+    for (const d of water.drops) Object.assign(d, { hold: 1e9, speed: 0 });
+    for (const x of [0.001, 0.0479, 0.96, 1.77]) {
+      Object.assign(runner, { x, y: 0.5, r: 0.02, speed: 0.1 });
+      Object.assign(hit!, { x: x + 0.01, y: 0.49, r: 0.004, age: 1 });
+      Object.assign(far!, { x: x + 0.3, y: 0.49, r: 0.004, age: 1 });
+      water.advance(0.001, 0);
+      expect(hit!.age).toBe(0);
+      expect(far!.age).toBe(1);
+    }
   });
 });

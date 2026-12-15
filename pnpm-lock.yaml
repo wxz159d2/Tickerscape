@@ -236,6 +236,9 @@ importers:
       '@tickerscape/theme-city-night':
         specifier: workspace:*
         version: link:../../themes/city-night
+      '@tickerscape/theme-ink-flow':
+        specifier: workspace:*
+        version: link:../../themes/ink-flow
       '@tickerscape/theme-layered-scene':
         specifier: workspace:*
         version: link:../../themes/layered-scene
@@ -297,6 +300,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/theme-sdk
 
+  themes/ink-flow:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
   themes/layered-scene:
     dependencies:
       '@tickerscape/contracts':
@@ -326,6 +338,9 @@ importers:
       '@tickerscape/theme-city-night':
         specifier: workspace:*
         version: link:../themes/city-night
+      '@tickerscape/theme-ink-flow':
+        specifier: workspace:*
+        version: link:../themes/ink-flow
       '@tickerscape/theme-leek-field':
         specifier: workspace:*
         version: link:../themes/leek-field

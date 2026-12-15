@@ -5,6 +5,8 @@
   "theme.cityNight.desc": "天際線燈火明滅、車流與雲霧隨市場熱度流動。",
   "theme.aquarium.name": "水族箱",
   "theme.aquarium.desc": "魚群游速、氣泡與水色隨市場波動悄然變化。",
+  "theme.inkFlow.name": "流光",
+  "theme.inkFlow.desc": "墨色光流在深水中舒卷，冷暖、快慢與疏密隨行情變化。",
   "theme.layeredScene.name": "圖層工坊場景",
   "theme.layeredScene.desc": "用你自己的多層透明圖層組成會隨行情律動的個人視差桌布。",
   "theme.gallery.replay": "歷史回放情境",
@@ -14,5 +16,12 @@
   "theme.gallery.apply": "套用到桌布",
   "theme.gallery.applied": "桌布使用中",
   "theme.gallery.applyUnavailable": "僅於桌面版可套用到桌布",
-  "theme.gallery.applyError": "套用主題失敗：{error}"
+  "theme.gallery.applyError": "套用主題失敗：{error}",
+  "theme.gallery.wallpaperOn": "動態桌布：已開啟",
+  "theme.gallery.wallpaperOff": "動態桌布：未開啟",
+  "theme.gallery.enableWallpaper": "開啟桌布",
+  "theme.gallery.disableWallpaper": "關閉桌布",
+  "theme.gallery.applySavedNote": "桌布未開啟；套用只會記住選擇，開啟桌布後生效。",
+  "theme.gallery.selectedSaved": "已記住此主題",
+  "theme.gallery.unsupportedPlatform": "此作業系統目前尚未支援動態桌布（目前支援 Windows）。"
 }

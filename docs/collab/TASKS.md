@@ -3,6 +3,8 @@
 規則：只做「負責」是自己或「—」（未認領）的任務。認領時把「負責」改成自己、「狀態」改為「進行中」、填分支。狀態值：待辦、進行中、待審、卡住、完成。
 編號 W 對應設計文件「開發內容」；S 為專案起步任務；C 為契約任務。
 
+**今晚（2026-12-15 深夜）的執行順序見 [夜間工作單](NIGHT-2026-12-15.md)。**
+
 ## 起步（先做）
 
 | 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
@@ -29,15 +31,16 @@
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 完成 | claude/W06-binding-engine |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 完成 | antigravity/W07-theme-runtime |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 完成 | antigravity/W08-launch-themes |
-| W08b | 桌布美術提升：方向提案與樣張（`docs/design-studies/wallpaper-art/`）。選定方向後再分派各主題 | claude | W08 | 待審 | claude/W08-art-direction |
-| W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；先交 G1 三張候選 | antigravity | W08b | 待辦 | antigravity/W08c-generated-art |
-| W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 進行中 | claude/W01-live-wallpaper（雨窗夜城待審；流光待做） |
-| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 待審 | antigravity/W09-core-wiring |
+| W08b | 桌布美術提升：方向提案與樣張（`docs/design-studies/wallpaper-art/`）。選定方向後再分派各主題 | claude | W08 | 完成 | claude/W08-art-direction |
+| W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；先交 G1 三張候選 | antigravity | W08b | 進行中 | antigravity/W08c-generated-art |
+| W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 完成 | claude/W08d-ink-flow |
+| W08e | 水族箱與韭菜田改為底圖加即時繪製（G3-C、G2-B） | antigravity | W08c、W08d | 進行中 | antigravity/W08e-aquarium-live、antigravity/W08e-leek-live |
+| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | 介面已合併；介面接線 antigravity/W09-core-wiring（PR #16，待修）；核心指令已合併（PR #18）；Key 保存與映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | antigravity/W09-settings-ui（介面待審，核心待 claude） |
-| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 完成 | antigravity/W11-i18n |
+| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W11-i18n（已合併）；補標的名稱 antigravity/W11b-symbols |
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
-| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 完成 | antigravity/W13-theme-sdk |
-| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 完成 | antigravity/W14-website |
+| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 進行中 | antigravity/W13-theme-sdk（已合併）；補範本與預覽頁 antigravity/W13b-sdk-preview |
+| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 進行中 | antigravity/W14-website（已合併）；補文件 antigravity/W14b-docs |
 | W18a | 圖層工坊（核心，決策 0006）：layers.json 型別、圖層匯入驗證（契約 layer-pack §4）、清除 EXIF、寫入主題包 | claude | S03 | 完成 | claude/S03-core-scaffold |
 | W18b | 圖層工坊（前端，決策 0006）：prompt 產生器（契約 layer-pack §5）、layered-scene 主題（視差、動作、網格變形、心情變體）、工坊編輯介面 | antigravity | W07、W13 | 完成 | antigravity/W18b-layer-studio |
 

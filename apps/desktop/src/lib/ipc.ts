@@ -38,6 +38,10 @@ export async function searchAssets(query: string): Promise<AssetInfo[]> {
   return invoke<AssetInfo[]>("search_assets", { query });
 }
 
+export async function getWatchlist(): Promise<string[]> {
+  return invoke<string[]>("get_watchlist");
+}
+
 export async function setWatchlist(assets: string[]): Promise<WatchProblem[]> {
   return invoke<WatchProblem[]>("set_watchlist", { assets });
 }
@@ -48,6 +52,10 @@ export async function listThemes(): Promise<string[]> {
 
 export async function applyTheme(themeId: string): Promise<void> {
   return invoke<void>("apply_theme", { themeId });
+}
+
+export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
+  return invoke<void>("set_wallpaper_enabled", { enabled });
 }
 
 export async function getWallpaperState(): Promise<WallpaperState> {

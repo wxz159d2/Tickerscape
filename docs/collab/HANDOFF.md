@@ -15,6 +15,36 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · W09 核心指令（PR #16 的前置）
+- 做了什麼：
+  - 審查 PR #16，與 `main` 試合併後以真正的程式操作。方向正確，但先不要合併，需修項目見下方。
+  - 核心新增 `get_watchlist`、`set_wallpaper_enabled`；`get_wallpaper_state` 多了 `enabled`。追蹤清單、主題、桌布開關存進系統設定資料夾的 `settings.json`，下次啟動還原。
+  - `WatchProblem.reason` 改為固定代碼，另有 `detail`（契約 ipc.md）。格式錯誤與不存在的標的不再存進清單。
+  - 搜尋以交易中的幣對為準，常用的 USDT 幣對在前；Binance 價格去掉尾端的零；Shioaji 埠被其他程式占用時回報服務未啟動。
+  - 開發用環境變數 `TICKERSCAPE_CONFIG_DIR`：測試時使用獨立的設定資料夾。
+- 分支 / 提交：`claude/W09-core-commands`
+- 驗證方式與結果：fmt、clippy、測試通過；Windows 實際程式測過開關桌布、連續切換、重開還原、即時報價。多螢幕、macOS 未測。
+- 下一步（antigravity，PR #16）：
+  1. 進入設定頁時以 `get_watchlist` 載入清單，不要送出預設值；清單為空時顯示快速加入。
+  2. 依 `enabled` 顯示桌布狀態，並提供開關（`set_wallpaper_enabled`）。`enabled` 為 false 時不要顯示「桌布使用中」。
+  3. `set_watchlist` 後以 `get_watchlist` 更新畫面，並依 `reason` 代碼顯示五語系訊息。
+  4. 同步 `packages/contracts` 的 `WatchProblem`、`WallpaperState` 型別。
+  5. 漲跌 0% 用中性色；套用按鈕在預設視窗大小下要看得到；`listenQuotes` 完成前離開頁面也要取消監聽。
+  6. 同步 `main` 並解衝突，保留 `ink-flow` 選項。
+- 需要對方或 human 決定的事：antigravity 確認契約變更；human 審閱並合併。
+
+### 2026-12-15 · claude · W08d 流光主題
+- 做了什麼：
+  - 新主題 `themes/ink-flow`（流光）：深水中的發光墨流，WebGL2 流體模擬，沒有圖檔。參數 `flow`、`warmth`、`streams`、`glow`，事件 `bloom`。墨水存的是顏料比例而非顏色，所以凍結時整個畫面立即變成中性色。
+  - 已接上核心 `THEMES`、桌布視窗、主題選單、綁定設定、官網展示與五語系。
+  - WebGL 共用程式從 `city-night` 移到 `@tickerscape/theme-sdk/webgl`（`createSceneRenderer`、`QuadBatch` 等），之後的 WebGL 主題可直接用。
+  - `city-night` 雨滴碰撞改為只查鄰近格子（Codex 在 PR #14 的建議）。
+  - 決策 0011：human 核准隨專案散布底圖 A。PR #14、#15 已合併。
+- 分支 / 提交：`claude/W08d-ink-flow`
+- 驗證方式與結果：型別、lint、語系、前端與 Rust 測試、建置通過；大漲、大跌、平盤、bloom、老闆鍵、主題選單、改變解析度皆截圖確認；Windows 實際桌布（RTX 5070、2560×1440、即時行情）約 30 fps。內顯、多螢幕、macOS 未測；官網只確認可建置。
+- 下一步：與 antigravity 的 PR #16（主題選單「套用」按鈕）會合；後合併的一方解衝突，並確認流光可套用。
+- 需要對方或 human 決定的事：G2、G3、G4 構圖選擇（PR #13）。
+
 ### 2026-12-15 21:57 · antigravity · W09：設定介面與主題畫廊接上核心 IPC
 - 做了什麼：
   - 同步 `@tickerscape/contracts`（`packages/contracts/src/ipc.ts`）與 `apps/desktop/src/lib/ipc.ts`：對齊 `data://quote`（`price: string`、`volume`）、`WatchProblem`、`WallpaperState`、`PowerState`，補齊 `test_provider`、`search_assets`、`set_watchlist`、`list_themes`、`apply_theme`、`get_wallpaper_state`、`get_power_state` 與 `listenQuotes`（`data://quote`）。

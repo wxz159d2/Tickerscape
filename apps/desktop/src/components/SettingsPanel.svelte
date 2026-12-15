@@ -9,13 +9,16 @@
     WatchProblem,
   } from "@tickerscape/contracts";
   import {
+    changeColorTone,
     defaultColorConvention,
     formatMessage,
     formatPercent,
     localizeSymbol,
+    trimDecimalZeros,
     type MarketColorConvention,
   } from "../lib/i18n.ts";
   import {
+    getWatchlist,
     isTauriRuntime,
     listenQuotes,
     listProviders,
@@ -105,38 +108,44 @@
     "INDEX:SPX",
   ] as const;
 
-  let watchlist = $state<string[]>(["TWSE:2330", "BINANCE:BTCUSDT", "SPOT:XAUUSD"]);
+  // In Tauri, starts empty and loads saved list via `get_watchlist` (never sends defaults).
+  let watchlist = $state<string[]>([]);
   let assetInput = $state("");
   let searchQuery = $state("");
   let searchResults = $state<AssetInfo[]>([]);
   let searching = $state(false);
   let watchSyncState = $state<"idle" | "syncing" | "synced">("idle");
   let watchProblems = $state<WatchProblem[]>([]);
+  let watchSaveError = $state("");
 
   async function syncWatchlistToCore(assets: string[]): Promise<void> {
     if (!isTauriRuntime()) return;
     watchSyncState = "syncing";
+    watchSaveError = "";
     try {
       watchProblems = await setWatchlist(assets);
+      watchlist = await getWatchlist();
       watchSyncState = "synced";
     } catch (err) {
-      watchProblems = [
-        {
-          asset: null,
-          provider: null,
-          reason: err instanceof Error ? err.message : String(err),
-        },
-      ];
+      watchSaveError = err instanceof Error ? err.message : String(err);
+      try {
+        watchlist = await getWatchlist();
+      } catch {
+        // Keep current UI list if reload fails
+      }
       watchSyncState = "idle";
     }
   }
 
   function addAsset(raw: string): void {
     const normalized = raw.trim().toUpperCase();
+    if (!normalized) return;
+    if (isTauriRuntime()) {
+      void syncWatchlistToCore([...watchlist, normalized]);
+      return;
+    }
     if (!normalized.includes(":") || watchlist.includes(normalized)) return;
-    const next = [...watchlist, normalized];
-    watchlist = next;
-    void syncWatchlistToCore(next);
+    watchlist = [...watchlist, normalized];
   }
 
   function submitAsset(): void {
@@ -163,11 +172,11 @@
   }
 
   function formatWatchProblem(p: WatchProblem): string {
-    if (p.reason === "no_provider" && p.asset) {
-      return t("settings.watchlist.problemNoProvider", { asset: p.asset });
-    }
-    const target = p.asset ?? p.provider ?? "—";
-    return t("settings.watchlist.problemGeneric", { target, reason: p.reason });
+    const key = `settings.watchlist.problem.${p.reason}`;
+    return t(key, {
+      asset: p.asset ?? "—",
+      provider: p.provider ?? "—",
+    });
   }
 
   // --- Tab 3: Binding Cipher Editor ---
@@ -188,9 +197,9 @@
     "BINANCE:BTCUSDT.change_pct",
   ] as const;
 
-  let bindingTheme = $state<"leek-field" | "city-night" | "aquarium" | "layered-scene">(
-    "city-night",
-  );
+  let bindingTheme = $state<
+    "leek-field" | "city-night" | "aquarium" | "ink-flow" | "layered-scene"
+  >("city-night");
   let bindingsByTheme = $state<Record<string, BindingRow[]>>({
     "leek-field": [
       { param: "growth", signal: "watchlist.change", invert: false },
@@ -210,6 +219,12 @@
       { param: "clarity", signal: "watchlist.breadth", invert: false },
       { param: "bubbles", signal: "portfolio_pnl", invert: false },
     ],
+    "ink-flow": [
+      { param: "flow", signal: "watchlist.volatility", invert: false },
+      { param: "warmth", signal: "watchlist.change", invert: false },
+      { param: "streams", signal: "watchlist.breadth", invert: false },
+      { param: "glow", signal: "portfolio_pnl", invert: false },
+    ],
     "layered-scene": [
       { param: "mood", signal: "watchlist.change", invert: false },
       { param: "energy", signal: "watchlist.volatility", invert: false },
@@ -228,38 +243,49 @@
   let colorOverride = $state<MarketColorConvention | "auto">("auto");
   let liveQuotes = $state<Record<string, DataQuoteEvent>>({});
   let unlistenQuotes: (() => void) | null = null;
+  let destroyed = false;
 
   const effectiveColors = $derived<MarketColorConvention>(
     colorOverride === "auto" ? defaultColorConvention(locale) : colorOverride,
   );
 
-  function changeTone(pct: number): "up" | "down" {
-    const isUp = pct >= 0;
-    if (effectiveColors === "red-up") {
-      return isUp ? "up" : "down";
-    }
-    return isUp ? "down" : "up";
+  function changeTone(pct: number): "up" | "down" | "flat" {
+    return changeColorTone(pct, effectiveColors);
   }
 
   onMount(() => {
     if (!isTauriRuntime()) return;
     void listProviders()
       .then((list) => {
-        registeredProviderIds = list.map((p) => p.id);
+        if (!destroyed) registeredProviderIds = list.map((p) => p.id);
       })
       .catch(() => {
-        registeredProviderIds = [];
+        if (!destroyed) registeredProviderIds = [];
       });
-    void syncWatchlistToCore(watchlist);
+    void getWatchlist()
+      .then((saved) => {
+        if (!destroyed) watchlist = saved;
+      })
+      .catch(() => {
+        // Leave empty if core watchlist unavailable
+      });
     void listenQuotes((quote) => {
-      liveQuotes = { ...liveQuotes, [quote.asset]: quote };
+      if (!destroyed) {
+        liveQuotes = { ...liveQuotes, [quote.asset]: quote };
+      }
     }).then((unlisten) => {
-      unlistenQuotes = unlisten;
+      if (destroyed) {
+        unlisten();
+      } else {
+        unlistenQuotes = unlisten;
+      }
     });
   });
 
   onDestroy(() => {
+    destroyed = true;
     unlistenQuotes?.();
+    unlistenQuotes = null;
   });
 </script>
 
@@ -480,6 +506,10 @@
         {/if}
       </div>
 
+      {#if watchSaveError}
+        <p class="status-err">{t("settings.watchlist.saveError", { error: watchSaveError })}</p>
+      {/if}
+
       {#if watchProblems.length > 0}
         <ul class="problem-list">
           {#each watchProblems as problem, idx (idx)}
@@ -488,19 +518,23 @@
         </ul>
       {/if}
 
-      <div class="watchlist-grid">
-        {#each watchlist as asset (asset)}
-          <div class="asset-item">
-            <div>
-              <strong>{localizeSymbol(locale, asset)}</strong>
-              <code>{asset}</code>
+      {#if watchlist.length === 0}
+        <p class="muted">{t("settings.watchlist.empty")}</p>
+      {:else}
+        <div class="watchlist-grid">
+          {#each watchlist as asset (asset)}
+            <div class="asset-item">
+              <div>
+                <strong>{localizeSymbol(locale, asset)}</strong>
+                <code>{asset}</code>
+              </div>
+              <button type="button" class="btn-ghost" onclick={() => removeAsset(asset)}>
+                {t("settings.watchlist.remove")}
+              </button>
             </div>
-            <button type="button" class="btn-ghost" onclick={() => removeAsset(asset)}>
-              {t("settings.watchlist.remove")}
-            </button>
-          </div>
-        {/each}
-      </div>
+          {/each}
+        </div>
+      {/if}
 
       <div class="quick-add">
         <span class="muted">{t("settings.watchlist.quickAdd")}</span>
@@ -528,6 +562,7 @@
             <option value="leek-field">{t("theme.leekField.name")}</option>
             <option value="city-night">{t("theme.cityNight.name")}</option>
             <option value="aquarium">{t("theme.aquarium.name")}</option>
+            <option value="ink-flow">{t("theme.inkFlow.name")}</option>
             <option value="layered-scene">{t("theme.layeredScene.name")}</option>
           </select>
         </label>
@@ -617,7 +652,7 @@
                 </div>
                 <div class="quote-right">
                   {#if quote}
-                    <span class="price-text">{quote.price}</span>
+                    <span class="price-text">{trimDecimalZeros(quote.price)}</span>
                     <span class={`pct ${changeTone(quote.changePct)}`}>
                       {formatPercent(locale, quote.changePct)}
                     </span>
@@ -1003,6 +1038,10 @@
 
   .pct.down {
     color: #3fb950;
+  }
+
+  .pct.flat {
+    color: var(--text-secondary);
   }
 
   .btn-primary {
