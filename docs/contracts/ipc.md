@@ -16,6 +16,8 @@
 | `list_themes` / `apply_theme` | `themeId`、`monitorId` | | |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
+| `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
+| `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
 
 ## Events（核心 → 介面）
 

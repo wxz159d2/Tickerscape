@@ -1,0 +1,193 @@
+//! Types shared by the data hub and every provider adapter.
+//!
+//! Source of truth: `docs/contracts/provider-adapter.md` (draft v0).
+//! Licensing values must match `docs/data-sources.md`.
+
+mod asset;
+mod secret;
+
+pub use asset::{AssetId, AssetIdError};
+pub use secret::Secret;
+
+use async_trait::async_trait;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+
+/// The seven launch markets (decision 0005).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Market {
+    Crypto,
+    UsStock,
+    PreciousMetal,
+    Fx,
+    CrudeOil,
+    GlobalIndex,
+    TwStock,
+}
+
+/// Licensing tier. "Unsupported" sources never get an adapter, so it has no variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LicenseTier {
+    /// A: terms explicitly allow use in third-party software.
+    #[serde(rename = "A")]
+    ExplicitlyAllowed,
+    /// B: public market data, no account or key.
+    #[serde(rename = "B")]
+    PublicData,
+    /// C: personal use only, not confirmed in writing.
+    #[serde(rename = "C")]
+    PersonalUse,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LicenseInfo {
+    pub tier: LicenseTier,
+    pub needs_brokerage_account: bool,
+    pub delayed: bool,
+    pub attribution: Option<&'static str>,
+    pub terms_url: &'static str,
+    pub verified_on: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RateLimit {
+    pub per_minute: Option<u32>,
+    pub per_day: Option<u32>,
+    /// Maximum concurrent streaming subscriptions, if the provider caps them.
+    pub max_subscriptions: Option<u32>,
+}
+
+/// What the settings UI shows for each provider (`list_providers`).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderInfo {
+    pub id: &'static str,
+    pub markets: Vec<Market>,
+    pub needs_key: bool,
+    pub license: LicenseInfo,
+    pub rate_limit: RateLimit,
+    /// Tutorial page id in the UI.
+    pub guide_id: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quote {
+    pub asset: AssetId,
+    pub price: Decimal,
+    /// Versus the previous session close, in percent.
+    pub change_pct: f64,
+    pub volume: Option<f64>,
+    /// Unix time in milliseconds.
+    pub ts: i64,
+    pub delayed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetInfo {
+    pub id: AssetId,
+    pub name: String,
+    pub market: Market,
+}
+
+/// Readable state reported by `ProviderAdapter::test`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+pub enum ProviderTestResult {
+    Ok {
+        realtime: bool,
+        asset_count: Option<u32>,
+        quota_left: Option<u32>,
+    },
+    InvalidKey,
+    /// Local-service providers (Shioaji): the official CLI is not installed.
+    ServiceNotInstalled,
+    /// Local-service providers: installed but not running or not logged in.
+    ServiceNotLoggedIn,
+    /// Broker onboarding incomplete (e.g. SinoPac API agreement or simulation test).
+    OnboardingIncomplete,
+    Unreachable,
+}
+
+/// Errors never contain key material; see `Secret`.
+#[derive(Debug, thiserror::Error)]
+pub enum AdapterError {
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("provider rejected the request: {0}")]
+    Rejected(String),
+    #[error("rate limit reached")]
+    RateLimited,
+    #[error("unsupported asset: {0}")]
+    UnsupportedAsset(AssetId),
+    #[error("unexpected response: {0}")]
+    Parse(String),
+}
+
+pub type QuoteSender = mpsc::Sender<Quote>;
+
+/// Dropping the handle ends the subscription.
+pub struct SubscriptionHandle {
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl SubscriptionHandle {
+    /// Returns a handle and the receiver an adapter task watches to stop.
+    pub fn new() -> (Self, tokio::sync::oneshot::Receiver<()>) {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        (Self { cancel: Some(tx) }, rx)
+    }
+}
+
+impl Drop for SubscriptionHandle {
+    fn drop(&mut self) {
+        if let Some(tx) = self.cancel.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
+#[async_trait]
+pub trait ProviderAdapter: Send + Sync {
+    fn id(&self) -> &'static str;
+    fn markets(&self) -> &[Market];
+    fn needs_key(&self) -> bool;
+    fn license(&self) -> LicenseInfo;
+    fn rate_limit(&self) -> RateLimit;
+    async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
+    async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError>;
+    async fn subscribe(
+        &self,
+        assets: &[AssetId],
+        tx: QuoteSender,
+    ) -> Result<SubscriptionHandle, AdapterError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn license_tier_serializes_as_letter() {
+        let json = serde_json::to_string(&LicenseTier::PersonalUse).unwrap();
+        assert_eq!(json, "\"C\"");
+    }
+
+    #[test]
+    fn test_result_is_tagged_for_the_ui() {
+        let json = serde_json::to_string(&ProviderTestResult::ServiceNotInstalled).unwrap();
+        assert_eq!(json, r#"{"state":"serviceNotInstalled"}"#);
+    }
+
+    #[tokio::test]
+    async fn dropping_handle_cancels() {
+        let (handle, rx) = SubscriptionHandle::new();
+        drop(handle);
+        assert!(rx.await.is_ok());
+    }
+}

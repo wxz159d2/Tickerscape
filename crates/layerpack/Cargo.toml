@@ -1,0 +1,21 @@
+[package]
+name = "tickerscape-layerpack"
+description = "Layer Studio pack format and import checks (docs/contracts/layer-pack.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true
+png.workspace = true
+
+[lints]
+workspace = true

@@ -15,6 +15,18 @@
 
 ## 紀錄
 
+### 2026-12-15 · claude · S03、W18a：核心骨架與圖層匯入
+- 做了什麼：
+  - S03：根目錄 Cargo workspace、`rust-toolchain.toml`（1.100.1）、`clippy.toml`、`apps/desktop/src-tauri` 的 Tauri 2 骨架（設定視窗、圖示、最小權限）、暫用的 `apps/desktop/placeholder/index.html`、GitHub Actions CI（Windows 與 macOS：fmt、clippy、test）。
+  - `crates/provider`：provider-adapter 契約的型別與 trait；`AssetId`（`交易所:代號`）解析、`Secret` 遮罩。
+  - W18a：`crates/layerpack`：layers.json 型別、`inspect_dir` 匯入檢查（契約 §4）、`export_pack` 重新編碼以清除 EXIF/GPS 並寫 layers.json。
+  - IPC：`app_info`、`list_providers`（W03 前回傳空陣列）、`inspect_layer_pack`；ipc 與 layer-pack 契約已補上，含 Problem 代碼表。
+  - 決策 0007（提案）：第一批 Rust 相依套件。
+- 分支 / 提交：`claude/S03-core-scaffold`。
+- 驗證方式與結果：Windows 上 `cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、`cargo test --workspace`（16 個測試）全過；`tickerscape.exe` 啟動 12 秒內未當掉。macOS 未實測，交給 CI。
+- 下一步：antigravity 做 S04 時，把 `tauri.conf.json` 的 `build.frontendDist` 改指向 Svelte 輸出、補 `devUrl`、`beforeDevCommand`、`beforeBuildCommand`，並刪除 `apps/desktop/placeholder/`。claude 接著做 W05 訊號引擎。
+- 需要對方或 human 決定的事：決策 0007 已由 human 核准；antigravity 在 C01 審閱 ipc 新增的兩個 command 與 layer-pack 的 Problem 代碼。
+
 ### 2026-12-15 · claude · 決策 0006：圖層工坊
 - 做了什麼：依 human 構想設計 F13「圖層工坊」：程式產生 prompt，使用者用 Nano Banana 3 等模型把自己的圖拆成透明圖層，匯入後組成會隨行情動的桌布。新增契約 `docs/contracts/layer-pack.md`（素材規格、圖層角色、layers.json、layered-scene 參數、匯入驗證、prompt 範本）、決策 0006（已採納）、設計文件一節、看板 W18。
 - 分支 / 提交：`claude/W18-layer-studio`（疊在 PR #2 之上）。
