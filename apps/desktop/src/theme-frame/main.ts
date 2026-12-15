@@ -13,7 +13,11 @@ import {
   renderCityNight,
 } from "@tickerscape/theme-city-night";
 import { DEFAULT_INK_PARAMS, renderInkFlow } from "@tickerscape/theme-ink-flow";
-import { DEFAULT_LEEK_PARAMS, renderLeekField } from "@tickerscape/theme-leek-field";
+import {
+  DEFAULT_LEEK_PARAMS,
+  preloadLeekField,
+  renderLeekField,
+} from "@tickerscape/theme-leek-field";
 import { connectTheme } from "@tickerscape/theme-sdk";
 import { canvasSize, QualityGovernor } from "./quality.ts";
 
@@ -36,6 +40,7 @@ interface BuiltinTheme {
 const THEMES: Record<string, BuiltinTheme> = {
   "leek-field": {
     eventSeconds: 1.4,
+    preload: preloadLeekField,
     draw: (ctx, { params, pulse, ...rest }) =>
       renderLeekField(ctx, {
         ...rest,

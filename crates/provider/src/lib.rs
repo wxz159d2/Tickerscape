@@ -68,6 +68,8 @@ pub struct ProviderInfo {
     pub id: &'static str,
     pub markets: Vec<Market>,
     pub needs_key: bool,
+    /// Whether a key is saved. The key itself never reaches the UI.
+    pub has_key: bool,
     pub license: LicenseInfo,
     pub rate_limit: RateLimit,
     /// Tutorial page id in the UI.

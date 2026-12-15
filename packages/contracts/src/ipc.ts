@@ -33,6 +33,8 @@ export interface ProviderInfo {
   id: string;
   markets: Market[];
   needsKey: boolean;
+  /** Whether a key is saved; the key itself never reaches the UI. */
+  hasKey: boolean;
   license: LicenseInfo;
   rateLimit?: RateLimit;
   guideId: string;
