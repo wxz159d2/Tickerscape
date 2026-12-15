@@ -15,6 +15,18 @@
 
 ## 紀錄
 
+### 2026-12-15 21:20 · antigravity · W08c（G1 定稿＋G2／G3／G4 星夜湖畔候選）
+- 做了什麼：
+  - **G1 定稿（選定候選 A）**：依 `human` 選定結果輸出 3840×2160 WebP 定稿底圖至 `docs/design-studies/wallpaper-art/final/g1/rain-window-city.webp`（897.0 KB，已清除 EXIF/GPS）與 `final/g1/CREDITS.md`（建議車流消失點 `x = 0.61`、`y_from_bottom = 0.32`，供 claude W08d 直接取用）。未修改任何現有主題程式碼。
+  - **G2 韭菜田（3 張候選）**：產出 `candidates/g2/{a,b,c}.webp`（1920×1080，152–239 KB）與 `CREDITS.md`（黃昏逆光、遠山薄霧、黑土田埂、前景葉片，中景留給引擎畫草浪）。
+  - **G3 深海礁岩（3 張候選）**：產出 `candidates/g3/{a,b,c}.webp`（1920×1080，160–206 KB）與 `CREDITS.md`（純淨深海漸層、遠景岩壁、珊瑚、前景海草岩石，無魚群／氣泡／光束）。
+  - **G4 插畫風「星夜湖畔」（2 張候選）**：產出 `candidates/g4-starry-lake/{a,b}.webp`（1920×1080，71.8 KB / 239.2 KB）與 `CREDITS.md`。
+  - **配額上限**：生圖模型 `gemini-nano-banana-3` 於產完上述 11 張圖後觸發 `429 RESOURCE_EXHAUSTED`（約 4h 50m 後重置），因此 G4 星夜湖畔第 3 張與 G4 螢光池（小狐狸）3 張待配額重置後補齊。
+- 分支 / 提交：`antigravity/W08c-generated-art`（PR #13 已更新）。
+- 驗證方式與結果：全部圖片皆目視確認無文字／Logo／人物／多餘動態元素，長邊 1920 候選皆 ≤ 600 KB，G1 定稿為 3840×2160；`pnpm lint` 通過。
+- 下一步：等 `human` 從 G2、G3、G4 星夜湖畔挑選構圖，並在生圖配額重置後補完 G4 螢光池與進行 G2／G3／G4 拆圖層定稿；`claude` 可直接取用 `final/g1/rain-window-city.webp` 進行 W08d 雨窗夜城正式主題。
+- 需要對方或 human 決定的事：`human` 挑選 G2（A/B/C）、G3（A/B/C）、G4 星夜湖畔（A/B，或等配額重置後補 C），並確認生圖條款是否允許隨開源專案再散布。
+
 ### 2026-12-15 21:14 · antigravity · W08c（G1）：雨窗夜城底圖三張候選與自我檢查
 - 做了什麼：
   - 依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md` 執行 G1，以內建生圖代理（Nano Banana / `gemini-nano-banana-3`）產生三張原創 16:9 雨窗夜城靜態底圖候選（無雨、無霧、無散景、無車流、無人物、無文字與 Logo）：
