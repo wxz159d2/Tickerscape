@@ -15,6 +15,19 @@
 
 ## 紀錄
 
+### 2026-12-15 21:14 · antigravity · W08c（G1）：雨窗夜城底圖三張候選與自我檢查
+- 做了什麼：
+  - 依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md` 執行 G1，以內建生圖代理（Nano Banana / `gemini-nano-banana-3`）產生三張原創 16:9 雨窗夜城靜態底圖候選（無雨、無霧、無散景、無車流、無人物、無文字與 Logo）：
+    - `docs/design-studies/wallpaper-art/candidates/g1/a.webp`（1920×1080，329.4 KB）：寬闊都會大道，中低層與高樓交錯，粉／青／紫垂直光條。
+    - `docs/design-studies/wallpaper-art/candidates/g1/b.webp`（1920×1080，254.9 KB）：階梯式深色水泥高樓峽谷，上方藍紫天空留白最寬敞。
+    - `docs/design-studies/wallpaper-art/candidates/g1/c.webp`（1920×1080，352.2 KB）：現代玻璃鋼骨金融大道，細緻格狀窗燈與紫青邊條。
+  - 補齊 `docs/design-studies/wallpaper-art/candidates/g1/CREDITS.md`（工具／模型版本、日期、完整 prompt、後製步驟、條款連結）。
+  - 未修改任何現有主題程式碼。
+- 分支 / 提交：`antigravity/W08c-generated-art`（從最新 `main` `a42037e` 開出）。
+- 驗證方式與結果：以無頭 Edge（Windows、WebGL2、1920×1080）開啟 `docs/design-studies/wallpaper-art/index.html?scene=rain&bare`，分別載入 `a.webp`、`b.webp`、`c.webp` 並於道路消失點雙擊加上車流、`fastForward(4)`，輸出共 9 張自我檢查截圖（`candidates/g1/previews/{a,b,c}-{down,flat,up}.webp`，單幀耗時 0.72–1.11 ms/frame），三種情境（大跌／平盤／大漲）皆已目視確認。
+- 下一步：停下等待 `human` 從 G1 三張候選（A / B / C）中挑選，並確認生圖工具條款是否允許隨開源專案再散布，之後再進行 G1 定稿與 G2／G3／G4。
+- 需要對方或 human 決定的事：`human` 挑選 G1 候選（A、B 或 C），並確認 Google Generative AI / Gemini API 條款對開源再散布的適用性。
+
 ### 2026-12-15 · claude · W08b 桌布美術提案
 - 做了什麼：human 回報首發主題畫質未達預期並提供四個參考成品。新增 `docs/design-studies/wallpaper-art/`：美術提案，以及兩個原創 WebGL2 樣張「雨窗夜城」「流光」。`eslint.config.mjs` 排除 `docs/design-studies/`（樣張不是產品程式）。
 - 分支 / 提交：`claude/W08-art-direction`
