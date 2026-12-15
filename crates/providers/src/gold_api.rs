@@ -201,6 +201,14 @@ impl ProviderAdapter for GoldApi {
             .collect())
     }
 
+    async fn unknown_assets(&self, assets: &[AssetId]) -> Result<Vec<AssetId>, AdapterError> {
+        Ok(assets
+            .iter()
+            .filter(|a| split_symbol(a.symbol()).is_none())
+            .cloned()
+            .collect())
+    }
+
     async fn subscribe(
         &self,
         assets: &[AssetId],

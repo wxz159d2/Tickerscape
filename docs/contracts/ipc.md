@@ -11,16 +11,31 @@
 | `save_api_key` | `provider: string, key: string` | `void` | 存進系統鑰匙圈或加密檔；之後介面再也拿不到原文 |
 | `test_provider` | `provider: string` | `ProviderTestResult` | 連線成功與否、即時或延遲、可用標的數、剩餘額度 |
 | `remove_api_key` | `provider: string` | `void` | |
-| `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱 |
-| `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目：`{ asset?, provider?, reason }`，`reason` 為 `no_provider`（沒有資料源負責該交易所）、代號格式錯誤訊息，或資料源拒絕的原因 |
+| `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱。各資料源的結果輪流排列，最相符的在前 |
+| `get_watchlist` | — | `string[]` | 已存檔的追蹤清單；第一次啟動時為空 |
+| `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 取代並存檔整份清單，重複的代號會去掉。標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目，見下方「追蹤清單的問題代碼」。存檔失敗時回傳錯誤，但新清單在本次執行仍然生效 |
 | `list_themes` | — | `string[]` | 目前可套用的主題代號 |
-| `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題；不認得的代號回傳錯誤。`monitorId`（各螢幕不同主題）待 W09 |
-| `get_wallpaper_state` | — | `{ themeId, params, pause }` | 桌布視窗載入時取得目前主題、最新視覺參數與暫停原因 |
+| `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題並存檔；不認得的代號回傳錯誤。桌布未開啟時只會記住選擇。`monitorId`（各螢幕不同主題）待 W09 |
+| `set_wallpaper_enabled` | `enabled: boolean` | `void` | 在所有螢幕開啟或關閉動態桌布並存檔，下次啟動會還原。目前只支援 Windows，其他平台回傳錯誤 `unsupported_platform` |
+| `get_wallpaper_state` | — | `{ enabled, themeId, params, pause }` | `enabled` 為桌布視窗是否開啟。桌布視窗載入時與設定介面都用它取得目前狀態 |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
+
+### 追蹤清單的問題代碼
+
+`WatchProblem` 為 `{ asset: string | null, provider: string | null, reason, detail: string | null }`。介面依 `reason` 顯示五語系訊息；`detail` 是英文技術細節，只供回報錯誤。
+
+| `reason` | 意思 | 是否仍存進清單 |
+| --- | --- | --- |
+| `invalid_id` | 不是 `交易所:代號` 格式 | 否 |
+| `unknown_asset` | 資料源沒有這個標的 | 否 |
+| `no_provider` | 還沒有資料源負責該交易所 | 是 |
+| `rate_limited`、`network`、`rejected` | 資料源拒絕或連不上（看 `provider`） | 是 |
+
+資料源無法確認標的是否存在時（例如離線，或 Shioaji），視為存在並照常訂閱。
 
 ## Events（核心 → 介面）
 

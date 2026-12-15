@@ -3,6 +3,8 @@
 //! Wallpaper windows only ever receive a theme id, 0..1 visual params and
 //! event names. Asset ids and prices stay in this module (AGENTS.md section 5).
 
+use crate::settings::Store;
+use crate::wallpaper;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -145,6 +147,8 @@ struct ThemePayload {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WallpaperState {
+    /// Whether wallpaper windows are open.
+    enabled: bool,
     theme_id: &'static str,
     params: BTreeMap<String, f64>,
     pause: Option<tickerscape_wallpaper::PauseReason>,
@@ -195,23 +199,26 @@ pub fn list_themes() -> Vec<&'static str> {
     THEMES.iter().map(|t| t.id).collect()
 }
 
-/// Switches the theme on every wallpaper window.
+/// Switches the theme on every wallpaper window and remembers it.
 #[tauri::command]
 pub fn apply_theme(
     app: AppHandle,
     scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
     theme_id: String,
 ) -> Result<(), String> {
     let theme_id = scenery.apply_theme(&theme_id)?;
     emit_to_wallpapers(&app, THEME_EVENT, ThemePayload { theme_id });
-    Ok(())
+    store.update(|s| s.theme_id = Some(theme_id.into()))
 }
 
-/// What a wallpaper window needs when it loads.
+/// What a wallpaper window needs when it loads, and what the settings UI shows.
 #[tauri::command]
-pub fn get_wallpaper_state(scenery: State<'_, Scenery>) -> WallpaperState {
+pub fn get_wallpaper_state(app: AppHandle, scenery: State<'_, Scenery>) -> WallpaperState {
+    let enabled = wallpaper::is_open(&app);
     let inner = scenery.lock();
     WallpaperState {
+        enabled,
         theme_id: inner.theme_id,
         params: inner.params.clone(),
         pause: tickerscape_wallpaper::power_state().pause_reason(),

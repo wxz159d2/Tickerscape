@@ -167,6 +167,11 @@ pub trait ProviderAdapter: Send + Sync {
     fn rate_limit(&self) -> RateLimit;
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError>;
+    /// Which of `assets` this provider does not offer. Adapters that cannot
+    /// tell return an empty list.
+    async fn unknown_assets(&self, _assets: &[AssetId]) -> Result<Vec<AssetId>, AdapterError> {
+        Ok(Vec::new())
+    }
     async fn subscribe(
         &self,
         assets: &[AssetId],

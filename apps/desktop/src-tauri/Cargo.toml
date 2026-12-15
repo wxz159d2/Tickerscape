@@ -27,5 +27,8 @@ tickerscape-bindings = { path = "../../../crates/bindings" }
 tokio.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true
