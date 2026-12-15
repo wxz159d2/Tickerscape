@@ -156,6 +156,8 @@ impl Drop for SubscriptionHandle {
 pub trait ProviderAdapter: Send + Sync {
     fn id(&self) -> &'static str;
     fn markets(&self) -> &[Market];
+    /// Exchange prefixes of the asset ids this adapter serves, e.g. `["BINANCE"]`.
+    fn exchanges(&self) -> &[&'static str];
     fn needs_key(&self) -> bool;
     fn license(&self) -> LicenseInfo;
     fn rate_limit(&self) -> RateLimit;

@@ -1,0 +1,12 @@
+event:heartbeat
+data:{"type":"heartbeat","timestamp":"2026-12-15T01:25:29.4+00:00","connection_id":"1"}
+
+event:tick_stk
+data:{"code":"2330","date":"2026-12-15","time":"09:30:01.250000","open":"2000","avg_price":"2001.5","close":"2010","high":"2015","low":"1995","amount":"2010000","total_amount":"30000000000","volume":1,"total_volume":15000,"tick_type":1,"chg_type":5,"price_chg":"-40","pct_chg":-1,"bid_side_total_vol":7000,"ask_side_total_vol":8000,"bid_side_total_cnt":900,"ask_side_total_cnt":1000,"closing_oddlot_shares":0,"closing_oddlot_close":null,"closing_oddlot_amount":"0","closing_oddlot_bid_price":null,"closing_oddlot_ask_price":null,"fixed_trade_vol":0,"fixed_trade_amount":"0","suspend":false,"simtrade":false,"intraday_odd":false}
+
+event:tick_stk
+data:{"code":"2330","date":"2026-12-15","time":"08:59:55.000000","open":"0","avg_price":"0","close":"2045","high":"0","low":"0","amount":"0","total_amount":"0","volume":0,"total_volume":0,"tick_type":0,"chg_type":2,"price_chg":"-5","pct_chg":0,"bid_side_total_vol":0,"ask_side_total_vol":0,"bid_side_total_cnt":0,"ask_side_total_cnt":0,"closing_oddlot_shares":0,"closing_oddlot_close":null,"closing_oddlot_amount":"0","closing_oddlot_bid_price":null,"closing_oddlot_ask_price":null,"fixed_trade_vol":0,"fixed_trade_amount":"0","suspend":false,"simtrade":true,"intraday_odd":false}
+
+event:quote_idx
+data:{"exchange":"TSE","code":"IX0001","Date":"2026-12-15","Time":"09:30:05","Reference":"37028.17","Open":"36560.97","High":"36694.53","Low":"35980.87","Close":"36102.06","AmountSum":"601983041610","Amount":"46514632150","Volume":394664,"VolSum":9382570,"Count":1,"CountSum":100}
+
