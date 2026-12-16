@@ -77,5 +77,20 @@
   "settings.stealth.unfreeze": "解除冻结",
   "settings.stealth.decodeTitle": "解码小卡（仅自己查看时展开）",
   "settings.stealth.decodeFrozen": "已进入老板键隐身状态，解码小卡与暗号已隐藏。",
-  "settings.stealth.colorOverride": "涨跌配色偏好"
+  "settings.stealth.colorOverride": "涨跌配色偏好",
+  "settings.wizard.keyLabel": "{provider} 的 API Key",
+  "settings.wizard.planned": "规划中",
+  "settings.wizard.keySavedBadge": "已保存",
+  "settings.wizard.savingKey": "验证并保存中…",
+  "settings.wizard.keySavedOk": "已通过连接验证并存入系统钥匙串。",
+  "settings.wizard.removeKey": "移除 Key",
+  "settings.wizard.confirmRemoveKey": "确认移除",
+  "settings.wizard.cancel": "取消",
+  "settings.wizard.keyRemovedOk": "已从系统钥匙串移除 Key。",
+  "settings.wizard.keyError.empty_key": "请先输入 API Key 再保存。",
+  "settings.wizard.keyError.key_not_needed": "此数据源不需要 API Key。",
+  "settings.wizard.keyError.keychain_unavailable": "系统钥匙串不可用或拒绝访问，Key 未保存。",
+  "settings.wizard.keyError.generic": "无法保存 API Key，请检查网络后重试。",
+  "settings.wizard.browserKeyNote": "将 API Key 存入系统钥匙串仅在桌面应用中提供。",
+  "settings.watchlist.goToKey": "前往设置密钥"
 }

@@ -77,5 +77,20 @@
   "settings.stealth.unfreeze": "凍結を解除",
   "settings.stealth.decodeTitle": "解読カード（自分だけで確認するサマリー）",
   "settings.stealth.decodeFrozen": "ボスキー有効中 — 解読カードとシグナル表示を隠しています。",
-  "settings.stealth.colorOverride": "騰落カラー設定"
+  "settings.stealth.colorOverride": "騰落カラー設定",
+  "settings.wizard.keyLabel": "{provider} の API キー",
+  "settings.wizard.planned": "計画中",
+  "settings.wizard.keySavedBadge": "保存済み",
+  "settings.wizard.savingKey": "検証して保存中…",
+  "settings.wizard.keySavedOk": "接続を確認し、OS キーチェーンに保存しました。",
+  "settings.wizard.removeKey": "キーを削除",
+  "settings.wizard.confirmRemoveKey": "削除を確定",
+  "settings.wizard.cancel": "キャンセル",
+  "settings.wizard.keyRemovedOk": "OS キーチェーンからキーを削除しました。",
+  "settings.wizard.keyError.empty_key": "保存する前に API キーを入力してください。",
+  "settings.wizard.keyError.key_not_needed": "このデータソースには API キーは不要です。",
+  "settings.wizard.keyError.keychain_unavailable": "システムキーチェーンを利用できないかアクセスが拒否されました。キーは保存されていません。",
+  "settings.wizard.keyError.generic": "API キーを保存できませんでした。接続を確認して再試行してください。",
+  "settings.wizard.browserKeyNote": "OS キーチェーンへの API キー保存はデスクトップアプリで利用できます。",
+  "settings.watchlist.goToKey": "API キー設定へ"
 }
