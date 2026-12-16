@@ -78,6 +78,7 @@
   "settings.stealth.decodeTitle": "解码小卡（仅自己查看时展开）",
   "settings.stealth.decodeFrozen": "已进入老板键隐身状态，解码小卡与暗号已隐藏。",
   "settings.stealth.colorOverride": "涨跌配色偏好",
+  "settings.wizard.keyLabel": "{provider} 的 API Key",
   "settings.wizard.planned": "规划中",
   "settings.wizard.keySavedBadge": "已保存",
   "settings.wizard.savingKey": "验证并保存中…",

@@ -78,6 +78,7 @@
   "settings.stealth.decodeTitle": "해독 카드 (혼자 볼 때만 펼치는 요약)",
   "settings.stealth.decodeFrozen": "보스 키 활성화됨 — 해독 카드와 신호가 숨겨졌습니다.",
   "settings.stealth.colorOverride": "등락 색상 기준",
+  "settings.wizard.keyLabel": "{provider} API 키",
   "settings.wizard.planned": "계획 중",
   "settings.wizard.keySavedBadge": "저장됨",
   "settings.wizard.savingKey": "확인 및 저장 중…",

@@ -119,6 +119,9 @@
         [id]: { ok: true, text: t("settings.wizard.keyRemovedOk") },
       };
       await refreshProviders();
+      // Ask the core again, so that assets that now lack a key are reported.
+      const saved = await getWatchlist();
+      if (saved.length > 0) await syncWatchlistToCore(saved);
     } catch (err) {
       keyFeedback = { ...keyFeedback, [id]: { ok: false, text: formatApiKeyError(err) } };
     } finally {
@@ -494,6 +497,7 @@
                   spellcheck="false"
                   bind:value={keyDrafts[provider.id]}
                   disabled={savingKey[provider.id]}
+                  aria-label={t("settings.wizard.keyLabel", { provider: provider.name })}
                   placeholder={t("settings.wizard.keyPlaceholder")}
                 />
                 <button

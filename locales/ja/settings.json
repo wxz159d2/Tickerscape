@@ -78,6 +78,7 @@
   "settings.stealth.decodeTitle": "解読カード（自分だけで確認するサマリー）",
   "settings.stealth.decodeFrozen": "ボスキー有効中 — 解読カードとシグナル表示を隠しています。",
   "settings.stealth.colorOverride": "騰落カラー設定",
+  "settings.wizard.keyLabel": "{provider} の API キー",
   "settings.wizard.planned": "計画中",
   "settings.wizard.keySavedBadge": "保存済み",
   "settings.wizard.savingKey": "検証して保存中…",

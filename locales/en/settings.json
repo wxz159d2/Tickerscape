@@ -78,6 +78,7 @@
   "settings.stealth.decodeTitle": "Decode Card (Private Market Summary)",
   "settings.stealth.decodeFrozen": "Boss Key active — Decode Card and cues are hidden.",
   "settings.stealth.colorOverride": "Market Color Convention",
+  "settings.wizard.keyLabel": "{provider} API key",
   "settings.wizard.planned": "Planned",
   "settings.wizard.keySavedBadge": "Key Saved",
   "settings.wizard.savingKey": "Verifying & Saving…",
