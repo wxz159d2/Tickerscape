@@ -43,7 +43,22 @@
     formatMessage(locale, key, values);
 
   type SettingsTab = "wizard" | "watchlist" | "bindings" | "stealth";
+  const SETTINGS_TABS: readonly SettingsTab[] = ["wizard", "watchlist", "bindings", "stealth"];
   let activeTab = $state<SettingsTab>("wizard");
+
+  function onTabKeydown(e: KeyboardEvent, idx: number): void {
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % SETTINGS_TABS.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = SETTINGS_TABS.length - 1;
+    if (nextIdx === null) return;
+    e.preventDefault();
+    const nextTab = SETTINGS_TABS[nextIdx]!;
+    activeTab = nextTab;
+    document.getElementById(`settings-tab-${nextTab}`)?.focus();
+  }
 
   // --- Tab 1: Providers & Setup Wizard ---
   let selectedMarkets = $state<Market[]>(["crypto", "us_stock", "tw_stock"]);
@@ -402,52 +417,37 @@
 
 <section class="settings-panel">
   <div class="tabs" role="tablist" aria-label={t("nav.settings")}>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={activeTab === "wizard"}
-      class:active={activeTab === "wizard"}
-      onclick={() => (activeTab = "wizard")}
-    >
-      {t("settings.tab.wizard")}
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={activeTab === "watchlist"}
-      class:active={activeTab === "watchlist"}
-      onclick={() => (activeTab = "watchlist")}
-    >
-      {t("settings.tab.watchlist")}
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={activeTab === "bindings"}
-      class:active={activeTab === "bindings"}
-      onclick={() => (activeTab = "bindings")}
-    >
-      {t("settings.tab.bindings")}
-    </button>
-    <button
-      type="button"
-      role="tab"
-      aria-selected={activeTab === "stealth"}
-      class:active={activeTab === "stealth"}
-      onclick={() => (activeTab = "stealth")}
-    >
-      {t("settings.tab.stealth")}
-    </button>
+    {#each SETTINGS_TABS as tab, idx (tab)}
+      <button
+        id={`settings-tab-${tab}`}
+        type="button"
+        role="tab"
+        aria-selected={activeTab === tab}
+        aria-controls={`settings-tabpanel-${tab}`}
+        tabindex={activeTab === tab ? 0 : -1}
+        class:active={activeTab === tab}
+        onclick={() => (activeTab = tab)}
+        onkeydown={(e) => onTabKeydown(e, idx)}
+      >
+        {t(`settings.tab.${tab}`)}
+      </button>
+    {/each}
   </div>
 
   {#if activeTab === "wizard"}
-    <div class="panel">
+    <div
+      class="panel"
+      id="settings-tabpanel-wizard"
+      role="tabpanel"
+      aria-labelledby="settings-tab-wizard"
+    >
       <h4>{t("settings.wizard.marketsHeading")}</h4>
       <div class="market-chips">
         {#each ALL_MARKETS as market (market)}
           <button
             type="button"
             class="chip"
+            aria-pressed={selectedMarkets.includes(market)}
             class:selected={selectedMarkets.includes(market)}
             onclick={() => toggleMarket(market)}
           >
@@ -591,7 +591,13 @@
               {/if}
 
               {#if keyMsg}
-                <p class="key-feedback" class:status-ok={keyMsg.ok} class:status-err={!keyMsg.ok}>
+                <p
+                  class="key-feedback"
+                  role="status"
+                  aria-live="polite"
+                  class:status-ok={keyMsg.ok}
+                  class:status-err={!keyMsg.ok}
+                >
                   {keyMsg.text}
                 </p>
               {/if}
@@ -612,7 +618,12 @@
                     : t("settings.wizard.testBtn")}
                 </button>
                 {#if testRes}
-                  <span class:status-ok={testRes.ok} class:status-err={!testRes.ok}>
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    class:status-ok={testRes.ok}
+                    class:status-err={!testRes.ok}
+                  >
                     {testRes.text}
                   </span>
                 {/if}
@@ -666,7 +677,12 @@
       </details>
     </div>
   {:else if activeTab === "watchlist"}
-    <div class="panel">
+    <div
+      class="panel"
+      id="settings-tabpanel-watchlist"
+      role="tabpanel"
+      aria-labelledby="settings-tab-watchlist"
+    >
       <h4>{t("settings.watchlist.heading")}</h4>
       <p class="muted">{t("settings.watchlist.hint")}</p>
 
@@ -674,6 +690,7 @@
         <input
           type="text"
           bind:value={assetInput}
+          aria-label={t("settings.watchlist.inputPlaceholder")}
           placeholder={t("settings.watchlist.inputPlaceholder")}
           onkeydown={(e) => {
             if (e.key === "Enter") submitAsset();
@@ -689,6 +706,7 @@
           <input
             type="text"
             bind:value={searchQuery}
+            aria-label={t("settings.watchlist.searchPlaceholder")}
             placeholder={t("settings.watchlist.searchPlaceholder")}
             onkeydown={(e) => {
               if (e.key === "Enter") void runAssetSearch();
@@ -720,7 +738,7 @@
         {/if}
       {/if}
 
-      <div class="sync-status">
+      <div class="sync-status" role="status" aria-live="polite">
         <span class="muted">{t("settings.watchlist.count", { count: watchlist.length })}</span>
         {#if watchSyncState === "syncing"}
           <span class="muted">{t("settings.watchlist.syncing")}</span>
@@ -730,11 +748,13 @@
       </div>
 
       {#if watchSaveError}
-        <p class="status-err">{t("settings.watchlist.saveError", { error: watchSaveError })}</p>
+        <p class="status-err" role="alert">
+          {t("settings.watchlist.saveError", { error: watchSaveError })}
+        </p>
       {/if}
 
       {#if watchProblems.length > 0}
-        <ul class="problem-list">
+        <ul class="problem-list" role="alert">
           {#each watchProblems as problem, idx (idx)}
             <li>
               <span>{formatWatchProblem(problem)}</span>
@@ -795,7 +815,12 @@
       </div>
     </div>
   {:else if activeTab === "bindings"}
-    <div class="panel">
+    <div
+      class="panel"
+      id="settings-tabpanel-bindings"
+      role="tabpanel"
+      aria-labelledby="settings-tab-bindings"
+    >
       <div class="section-head">
         <h4>{t("settings.bindings.heading")}</h4>
         <label class="inline-field">
@@ -850,7 +875,12 @@
       </div>
     </div>
   {:else}
-    <div class="panel">
+    <div
+      class="panel"
+      id="settings-tabpanel-stealth"
+      role="tabpanel"
+      aria-labelledby="settings-tab-stealth"
+    >
       <h4>{t("settings.stealth.bossKeyHeading")}</h4>
       <div class="stealth-controls">
         <label class="inline-field">
