@@ -20,25 +20,25 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
 | 代號 | 參與者 | 角色 |
 | --- | --- | --- |
 | `human` | 專案負責人 | 定需求、做決策、**唯一可合併進 main 的人** |
-| `claude` | Claude Code | 依任務看板認領工作 |
-| `antigravity` | Google Antigravity | 依任務看板認領工作 |
+| `claude` | Claude Code | 審查 PR；human 指定時才開發 |
+| `antigravity` | Google Antigravity | 所有開發與 PR，依[持續工作單](docs/collab/WORK-antigravity.md) |
 
 目錄負責人（主要負責者先改，另一方要改須在任務看板登記）：
 
 | 目錄 | 內容 | 主要負責 |
 | --- | --- | --- |
-| `apps/desktop/src-tauri/`、`crates/` | Rust 核心：桌布嵌入、資料中樞、轉接器、訊號、綁定、金鑰 | `claude` |
+| `apps/desktop/src-tauri/`、`crates/` | Rust 核心：桌布嵌入、資料中樞、轉接器、訊號、綁定、金鑰 | `antigravity` |
 | `apps/desktop/src/` | Svelte 設定介面、精靈、系統匣選單 | `antigravity` |
 | `packages/theme-runtime/` | 主題沙盒與訊息管道（前端側） | `antigravity` |
 | `packages/theme-sdk/` | 主題 SDK、範本、本機預覽 | `antigravity` |
 | `themes/` | 首發三款主題 | `antigravity` |
 | `locales/` | 五語系字串 | `antigravity` |
 | `website/` | 官網與文件站 | `antigravity` |
-| 打包、簽章、CI（`.github/`） | 安裝版、免安裝版、公證、自動更新 | `claude` |
+| 打包、簽章、CI（`.github/`） | 安裝版、免安裝版、公證、自動更新 | `antigravity`（`.github/workflows/` 須先經 human 同意） |
 | `docs/contracts/` | 核心與介面、主題之間的介面契約 | **雙方共管** |
 | `docs/decisions/` | 決策紀錄 | 任何人可提案，`human` 核准 |
 
-> 分工已由 `human` 於 2026-12-14 確認，之後的調整也由 `human` 在此表修改。
+> 分工已由 `human` 於 2026-12-16 調整：開發由 `antigravity` 負責，`claude` 約每半小時審查一次。之後的調整也由 `human` 在此表修改。
 
 ## 3. 開工前必做（每次接手都要）
 
@@ -62,7 +62,7 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
   Task: W02
   ```
 - **合併**：開 PR（或在本機無遠端時由 `human` 審閱分支）→ 另一個代理做程式碼審查 → `human` 合併。
-- **交接**：每次結束一段工作，在 `HANDOFF.md` **最上方**新增一筆紀錄（格式見該檔），並更新任務看板狀態。
+- **交接**：每個 PR 的說明就是該項工作的交接紀錄。`HANDOFF.md`（新的在**最上方**，格式見該檔）與任務看板每天用一個收尾 PR 更新。
 
 ## 5. 介面契約優先
 
@@ -92,7 +92,7 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
 - 有對應測試且通過；UI 任務附截圖到 PR 或交接紀錄。
 - 新字串已加進五個語系。
 - 更新了相關文件與契約。
-- 在 `HANDOFF.md` 留下交接紀錄。
+- 在 PR 說明寫清楚做了什麼、測了什麼、沒測什麼。
 
 ## 9. 卡住時
 
