@@ -1,0 +1,22 @@
+{
+  "preview.title": "Tickerscape 테마 미리보기",
+  "preview.fps": "FPS",
+  "preview.frame": "프레임",
+  "preview.target": "목표",
+  "preview.replayScenario": "리플레이 시나리오",
+  "preview.replay.manual": "수동",
+  "preview.replay.rally-day": "급등장",
+  "preview.replay.crash-day": "급락장",
+  "preview.replay.sideways-day": "횡보장",
+  "preview.marketSession": "장 운영 상태",
+  "preview.session.pre": "장전",
+  "preview.session.open": "정규장",
+  "preview.session.post": "장후",
+  "preview.session.closed": "휴장",
+  "preview.controls": "제어",
+  "preview.bossKeyFreeze": "보스 키 동결",
+  "preview.fps30": "30 fps",
+  "preview.fps10": "10 fps",
+  "preview.parameters": "파라미터 (0..1)",
+  "preview.events": "이벤트"
+}

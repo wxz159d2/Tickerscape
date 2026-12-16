@@ -60,7 +60,7 @@
   "site.docs.step3Desc": "内置韭菜生长图、城市夜景、水族箱与流光水墨主题，也能用图层工坊把自己的图片变成专属动态壁纸。",
   "site.docs.gettingStarted.bossKeyTitle": "老板键与隐私保护",
   "site.docs.gettingStarted.bossKeyDesc": "随时按下老板键即可在 100ms 内把壁纸冻结为平静、无任何行情暗号的中性画面。主题永远不会接触价格、标的代码或 API Key。",
-  "site.docs.providers.intro": "以下数据源清单完全以 docs/data-sources.md 为依据。目前核心适配器仅完成 Binance、gold-api.com 与永丰 Shioaji，其余均为规划中。",
+  "site.docs.providers.intro": "以下数据源清单完全以 docs/data-sources.md 为依据。目前核心适配器已完成 Binance、gold-api.com、Finnhub 与永丰 Shioaji，其余均为规划中。",
   "site.docs.providers.statusImplemented": "已实现",
   "site.docs.providers.statusPlanned": "规划中",
   "site.docs.providers.colProvider": "数据源",

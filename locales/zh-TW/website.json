@@ -60,7 +60,7 @@
   "site.docs.step3Desc": "內建韭菜生長圖、城市夜景、水族箱與流光水墨主題，也能用圖層工坊把自己的圖片變成專屬動態桌布。",
   "site.docs.gettingStarted.bossKeyTitle": "老闆鍵與隱私保護",
   "site.docs.gettingStarted.bossKeyDesc": "隨時按下老闆鍵即可在 100ms 內把桌布凍結為平靜、無任何行情暗號的中性畫面。主題永遠不會拿到價格、標的代號或 API Key。",
-  "site.docs.providers.intro": "以下資料源清單完全以 docs/data-sources.md 為依據。目前核心轉接器僅完成 Binance、gold-api.com 與永豐 Shioaji，其餘皆為規畫中。",
+  "site.docs.providers.intro": "以下資料源清單完全以 docs/data-sources.md 為依據。目前核心轉接器已完成 Binance、gold-api.com、Finnhub 與永豐 Shioaji，其餘皆為規畫中。",
   "site.docs.providers.statusImplemented": "已實作",
   "site.docs.providers.statusPlanned": "規畫中",
   "site.docs.providers.colProvider": "資料源",

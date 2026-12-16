@@ -7,7 +7,7 @@ import {
   generateLayerSplitPrompt,
   generateVariantPrompt,
 } from "./layer-prompts.ts";
-import { REPLAY_SCENARIOS, sampleReplay } from "./replay.ts";
+import { REPLAY_SCENARIOS, replayEventsBetween, sampleReplay } from "./replay.ts";
 
 describe("ParamSmoother", () => {
   it("smoothly approaches target values and clamps to 0..1", () => {
@@ -24,6 +24,17 @@ describe("ParamSmoother", () => {
 });
 
 describe("historical replay scenarios", () => {
+  it("reports each keyframe event once per pass", () => {
+    const rally = REPLAY_SCENARIOS["rally-day"];
+    const names = (from: number, to: number) =>
+      replayEventsBetween(rally, from, to).map((e) => e.name);
+    expect(names(0.6, 0.64)).toEqual([]);
+    expect(names(0.64, 0.65)).toEqual(["fireworks"]);
+    expect(names(0.65, 0.7)).toEqual([]);
+    expect(names(0.98, 0.01)).toEqual([]); // Started over.
+    expect(names(0.5, 0.1)).toEqual(["fireworks"]);
+  });
+
   it("provides rally, crash, and sideways scenarios with smooth interpolation", () => {
     const rallyMid = sampleReplay(REPLAY_SCENARIOS["rally-day"], 0.65);
     expect(rallyMid.params.mood).toBeGreaterThan(0.9);

@@ -157,5 +157,11 @@
   "INDEX:KS11": "韓国総合株価指数 (KOSPI)",
   "INDEX:DAX": "ドイツ DAX 指数",
   "INDEX:FTSE": "FTSE 100 指数",
-  "INDEX:VIX": "VIX 指数"
+  "INDEX:VIX": "VIX 指数",
+  "ARCA:SPY": "SPDR S&P 500 ETF",
+  "ARCA:VOO": "バンガード S&P 500 ETF",
+  "ARCA:VTI": "バンガード 米国トータル株式 ETF",
+  "ARCA:DIA": "SPDR ダウ工業株平均 ETF",
+  "ARCA:IWM": "iシェアーズ ラッセル 2000 ETF",
+  "ARCA:GLD": "SPDR ゴールド・シェア"
 }
