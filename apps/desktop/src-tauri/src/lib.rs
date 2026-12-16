@@ -4,6 +4,7 @@ mod commands;
 mod keys;
 mod scenery;
 mod settings;
+mod tray;
 mod wallpaper;
 
 use commands::Core;
@@ -59,6 +60,7 @@ pub fn run() {
             });
             start_watchlist(app.handle().clone(), saved.watchlist);
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
+            tray::setup(app.handle(), wallpaper::is_open(app.handle()))?;
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -70,14 +72,28 @@ pub fn run() {
         }
     };
     app.run(|handle, event| match event {
-        // Until there is a tray icon, closing settings quits the app; otherwise
-        // wallpaper windows would keep it running with no way to stop it.
+        // Closing settings hides it to the system tray so the wallpaper keeps running.
         RunEvent::WindowEvent {
             label,
-            event: WindowEvent::Destroyed,
+            event: WindowEvent::CloseRequested { api, .. },
             ..
-        } if label == "settings" => handle.exit(0),
-        RunEvent::Exit => wallpaper::teardown(),
+        } if label == "settings" && !tray::is_quitting() => {
+            api.prevent_close();
+            if let Some(win) = handle.get_webview_window("settings") {
+                let _ = win.hide();
+            }
+        }
+        // Keep the app alive in the tray when all windows are hidden until Quit is chosen.
+        RunEvent::ExitRequested { api, .. } if !tray::is_quitting() => {
+            api.prevent_exit();
+        }
+        RunEvent::Exit => {
+            if let Some(shioaji) = handle.try_state::<Arc<Service>>() {
+                shioaji.stop();
+            }
+            wallpaper::close_all_sync(handle);
+            wallpaper::teardown();
+        }
         _ => {}
     });
 }
