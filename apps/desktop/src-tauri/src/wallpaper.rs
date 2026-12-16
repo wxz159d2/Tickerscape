@@ -35,15 +35,36 @@ pub async fn set_wallpaper_enabled(
     store: State<'_, Store>,
     enabled: bool,
 ) -> Result<(), String> {
+    apply_enabled(&app, &switch, &store, enabled).await
+}
+
+/// Shared implementation used by both the IPC command and the system tray toggle.
+pub async fn apply_enabled(
+    app: &AppHandle,
+    switch: &Switch,
+    store: &Store,
+    enabled: bool,
+) -> Result<(), String> {
     let _one_at_a_time = switch.0.lock().await;
-    if enabled != is_open(&app) {
+    if enabled != is_open(app) {
         if enabled {
-            open(&app)?;
+            open(app)?;
         } else {
-            close(&app).await;
+            close(app).await;
         }
     }
-    store.update(|s| s.wallpaper_enabled = enabled)
+    let res = store.update(|s| s.wallpaper_enabled = enabled);
+    crate::tray::sync_wallpaper_checked(app, is_open(app));
+    res
+}
+
+/// Destroys all wallpaper windows synchronously during app exit so none linger.
+pub fn close_all_sync(app: &AppHandle) {
+    for window in windows(app) {
+        if let Err(err) = window.destroy() {
+            tracing::warn!("cannot close {}: {err}", window.label());
+        }
+    }
 }
 
 fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
