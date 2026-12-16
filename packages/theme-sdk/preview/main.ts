@@ -4,7 +4,7 @@ import {
   createSandboxedIframe,
   ThemeChannel,
 } from "@tickerscape/theme-runtime";
-import { REPLAY_SCENARIOS, sampleReplay } from "../src/replay.ts";
+import { REPLAY_SCENARIOS, replayEventsBetween, sampleReplay } from "../src/replay.ts";
 
 type Catalog = Record<string, string>;
 
@@ -198,11 +198,14 @@ async function boot(): Promise<void> {
 
   // Push replay parameters and fire keyframe events once per crossing
   window.setInterval(() => {
-    if (replayMode === "manual" || frozen) return;
+    if (replayMode === "manual") return;
     const scenario = REPLAY_SCENARIOS[replayMode];
     const progress =
       ((performance.now() - replayStartMs) % scenario.durationMs) / scenario.durationMs;
-    const wrapped = progress < lastProgress;
+    // The replay clock runs on while frozen, so events passed meanwhile are dropped.
+    const events = replayEventsBetween(scenario, lastProgress, progress);
+    lastProgress = progress;
+    if (frozen) return;
     const sample = sampleReplay(scenario, progress);
     const mood = sample.params.mood ?? 0.5;
     const energy = sample.params.energy ?? 0.4;
@@ -247,22 +250,11 @@ async function boot(): Promise<void> {
     channel.sendParams(mapped);
     channel.setSession(sample.session);
 
-    // Fire any keyframe event crossed since last tick, once per pass
-    for (const kf of scenario.keyframes) {
-      if (!kf.event) continue;
-      const crossed = wrapped
-        ? kf.at > lastProgress || kf.at <= progress
-        : kf.at > lastProgress && kf.at <= progress;
-      if (crossed) {
-        const targetEvent = declaredEventNames.has(kf.event.name)
-          ? kf.event.name
-          : manifest.events[0]?.name;
-        if (targetEvent) {
-          channel.sendEvent(targetEvent, kf.event.intensity);
-        }
-      }
+    // An event the theme does not declare is left out: substituting another one
+    // would show, say, fireworks on a crash day.
+    for (const event of events) {
+      if (declaredEventNames.has(event.name)) channel.sendEvent(event.name, event.intensity);
     }
-    lastProgress = progress;
   }, 500);
 }
 
