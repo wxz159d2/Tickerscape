@@ -157,5 +157,11 @@
   "INDEX:KS11": "KOSPI",
   "INDEX:DAX": "DAX",
   "INDEX:FTSE": "FTSE 100",
-  "INDEX:VIX": "CBOE Volatility Index (VIX)"
+  "INDEX:VIX": "CBOE Volatility Index (VIX)",
+  "ARCA:SPY": "SPDR S&P 500 ETF",
+  "ARCA:VOO": "Vanguard S&P 500 ETF",
+  "ARCA:VTI": "Vanguard Total Stock Market ETF",
+  "ARCA:DIA": "SPDR Dow Jones Industrial Average ETF",
+  "ARCA:IWM": "iShares Russell 2000 ETF",
+  "ARCA:GLD": "SPDR Gold Shares"
 }

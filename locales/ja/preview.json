@@ -1,0 +1,22 @@
+{
+  "preview.title": "Tickerscape テーマプレビュー",
+  "preview.fps": "FPS",
+  "preview.frame": "フレーム",
+  "preview.target": "目標",
+  "preview.replayScenario": "リプレイシナリオ",
+  "preview.replay.manual": "手動",
+  "preview.replay.rally-day": "上昇日",
+  "preview.replay.crash-day": "急落日",
+  "preview.replay.sideways-day": "レンジ日",
+  "preview.marketSession": "市場セッション",
+  "preview.session.pre": "プレ",
+  "preview.session.open": "取引中",
+  "preview.session.post": "アフター",
+  "preview.session.closed": "休場",
+  "preview.controls": "操作",
+  "preview.bossKeyFreeze": "ボスキー凍結",
+  "preview.fps30": "30 fps",
+  "preview.fps10": "10 fps",
+  "preview.parameters": "パラメータ（0..1）",
+  "preview.events": "イベント"
+}

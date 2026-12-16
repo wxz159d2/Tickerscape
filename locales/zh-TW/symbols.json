@@ -157,5 +157,11 @@
   "INDEX:KS11": "韓國綜合股價指數 (KOSPI)",
   "INDEX:DAX": "德國 DAX 指數",
   "INDEX:FTSE": "英國富時 100 指數",
-  "INDEX:VIX": "VIX 恐慌指數"
+  "INDEX:VIX": "VIX 恐慌指數",
+  "ARCA:SPY": "SPDR 標普 500 ETF",
+  "ARCA:VOO": "Vanguard 標普 500 ETF",
+  "ARCA:VTI": "Vanguard 整體股市 ETF",
+  "ARCA:DIA": "SPDR 道瓊工業指數 ETF",
+  "ARCA:IWM": "iShares 羅素 2000 ETF",
+  "ARCA:GLD": "SPDR 黃金 ETF"
 }
