@@ -17,16 +17,22 @@ Tickerscape is free and open source, made for personal use. There is no paid tie
 | **City Night** (Rainy Window) | `city-night` | WebGL2 + backdrop plate | Warm amber glow & brisk traffic vs. cool indigo haze & heavier rain |
 | **Meadow Harvest** (Leek Field) | `leek-field` | WebGL2 + instanced blades | Lush sunlit swaying meadow & sunset bloom vs. overcast storm & wind-bent grass |
 | **Deep Reef Aquarium** | `aquarium` | WebGL2 + 2.5D Boids school | Bright turquoise water, god rays & high schooling fish vs. deep dark blue & low reef rest |
-| **Flowing Light** (Ink Flow) | `ink-flow` | WebGL2 fluid simulation | Warm golden-vermilion currents vs. cool slate-indigo ripples |
+| **Flowing Light** (Ink Flow) | `ink-flow` | WebGL2 fluid simulation | Warm, lively currents vs. cool, quiet ripples |
 | **Layered Scene** (Layer Studio) | `layered-scene` | Multi-layer parallax canvas | User-imported transparent PNG layers with motion & mood cross-fading |
 
 > Preview any theme locally in the real sandbox with `pnpm theme:preview themes/<id>`.
 
-### Art & preview snapshots
+### Screenshots
 
-| City Night (Rain Window) | Meadow Harvest (G2-B Plate) | Deep Reef Aquarium (G3-C Plate) |
+| City Night | Meadow Harvest | Deep Reef Aquarium |
 | :---: | :---: | :---: |
-| ![City Night](docs/design-studies/wallpaper-art/candidates/g1/previews/a-up.webp) | ![Meadow Harvest](docs/design-studies/wallpaper-art/candidates/g2/b.webp) | ![Aquarium](docs/design-studies/wallpaper-art/candidates/g3/c.webp) |
+| ![City Night](docs/screenshots/city-night.webp) | ![Meadow Harvest](docs/screenshots/leek-field.webp) | ![Deep Reef Aquarium](docs/screenshots/aquarium.webp) |
+
+| Flowing Light | Layered Scene (built-in demo layers) |
+| :---: | :---: |
+| ![Flowing Light](docs/screenshots/ink-flow.webp) | ![Layered Scene](docs/screenshots/layered-scene.webp) |
+
+Captured from the running themes. The backdrops of the first three are AI-generated; see `CREDITS.md` in each theme folder.
 
 ## Supported markets and data licensing
 
@@ -83,8 +89,9 @@ cargo test --workspace
 # Run a single theme in the local sandboxed previewer
 pnpm theme:preview themes/city-night
 
-# Launch the Tauri desktop app in development mode
-pnpm --filter @tickerscape/desktop tauri dev
+# Build and launch the desktop app
+pnpm build
+cargo run -p tickerscape --release --features tauri/custom-protocol
 ```
 
 ## Repository layout

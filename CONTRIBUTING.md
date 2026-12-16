@@ -36,7 +36,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-When launching the desktop app for manual testing, set `TICKERSCAPE_CONFIG_DIR` to a temporary directory so your test watchlist and keyring entries stay isolated from your personal configuration.
+When launching the desktop app for manual testing (see [README.md](README.md#building-from-source)), set `TICKERSCAPE_CONFIG_DIR` to a temporary directory so your test watchlist and keyring entries stay isolated from your personal configuration.
 
 ## 3. Commit & Pull Request Conventions
 
