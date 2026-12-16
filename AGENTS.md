@@ -19,8 +19,8 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
 
 | 代號 | 參與者 | 角色 |
 | --- | --- | --- |
-| `human` | 專案負責人 | 定需求、做決策、**唯一可合併進 main 的人** |
-| `claude` | Claude Code | 審查 PR；human 指定時才開發 |
+| `human` | 專案負責人 | 定需求、做決策，並授權 `claude` 合併通過審查的 PR |
+| `claude` | Claude Code | 審查 PR，通過後合併；human 指定時才開發 |
 | `antigravity` | Google Antigravity | 所有開發與 PR，依[持續工作單](docs/collab/WORK-antigravity.md) |
 
 目錄負責人（主要負責者先改，另一方要改須在任務看板登記）：
@@ -38,7 +38,7 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
 | `docs/contracts/` | 核心與介面、主題之間的介面契約 | **雙方共管** |
 | `docs/decisions/` | 決策紀錄 | 任何人可提案，`human` 核准 |
 
-> 分工已由 `human` 於 2026-12-16 調整：開發由 `antigravity` 負責，`claude` 約每半小時審查一次。之後的調整也由 `human` 在此表修改。
+> 分工已由 `human` 於 2026-12-16 調整：開發由 `antigravity` 負責，`claude` 約每 15 分鐘查看並審查一次，通過後直接合併，不必逐一確認。之後的調整也由 `human` 在此表修改。
 
 ## 3. 開工前必做（每次接手都要）
 
@@ -61,7 +61,7 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
   Agent: claude
   Task: W02
   ```
-- **合併**：開 PR（或在本機無遠端時由 `human` 審閱分支）→ 另一個代理做程式碼審查 → `human` 合併。
+- **合併**：開 PR（或在本機無遠端時由 `human` 審閱分支）→ `claude` 審查 → 結果為 `PASS` 且三項檢查都通過時，由 `claude` 合併。`antigravity` 不自行合併。下列事項仍須 `human` 決定，決定前不合併：新圖片的散布核准、授權與資料源條款、新的決策紀錄、`.github/workflows/`、付費項目。
 - **交接**：每個 PR 的說明就是該項工作的交接紀錄。`HANDOFF.md`（新的在**最上方**，格式見該檔）與任務看板每天用一個收尾 PR 更新。
 
 ## 5. 介面契約優先
