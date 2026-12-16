@@ -41,7 +41,7 @@ describe("aquarium theme", () => {
       expect(Number.isFinite(f.x) && Number.isFinite(f.y)).toBe(true);
       expect(f.yaw).toBeGreaterThanOrEqual(-1);
       expect(f.yaw).toBeLessThanOrEqual(1);
-      expect(f.variant === 0 || f.variant === 1).toBe(true);
+      expect(f.variant === 0 || f.variant === 1 || f.variant === 2).toBe(true);
     }
   });
 

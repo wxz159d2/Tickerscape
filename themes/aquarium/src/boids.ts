@@ -7,7 +7,7 @@ export interface Fish {
   depth: number;
   size: number;
   phase: number;
-  /** Sprite atlas species slot (0 = Caesio teres, 1 = Pseudanthias squamipinnis) */
+  /** Sprite atlas species slot (0 = Caesio teres, 1 = Chromis viridis, 2 = Pseudanthias squamipinnis) */
   variant: number;
   /** Smooth 3D-like horizontal facing in [-1, 1] (+1 right, -1 left) */
   yaw: number;
@@ -62,7 +62,8 @@ export class ReefSimulation {
       const depth = 0.2 + seeded(i * 3 + 1) * 0.8;
       const dir = i % 4 === 0 ? -1 : 1;
       const speed = (0.04 + seeded(i * 3 + 2) * 0.03) * (0.55 + depth * 0.6);
-      const variant = seeded(i * 5 + 9) < 0.62 ? 0 : 1;
+      const rVar = seeded(i * 5 + 9);
+      const variant = rVar < 0.44 ? 0 : rVar < 0.74 ? 1 : 2;
       this.fish.push({
         x: -WRAP_MARGIN + seeded(i * 5 + 1) * WRAP_SPAN,
         y: 0.30 + seeded(i * 5 + 2) * 0.44,
