@@ -25,7 +25,7 @@
 | --- | --- | --- | --- | --- | --- |
 | W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停。Windows 與即時行情畫面待審；macOS 待 S05 | claude | S03 | 進行中 | claude/W01-live-wallpaper |
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 進行中 | claude/W02-hub-binance |
-| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance（已合併）、claude/W03-finnhub（已合併）；下一步：代管 Shioaji 服務（決策 0013） |
+| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance（已合併）、claude/W03-finnhub（已合併）；claude/W03-shioaji-service（代管 Shioaji 服務，待審） |
 | W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
 | W05 | 訊號引擎 | claude | W02 | 完成 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 完成 | claude/W06-binding-engine |

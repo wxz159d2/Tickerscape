@@ -39,6 +39,7 @@
   "settings.watchlist.problem.unknown_asset": "数据源找不到「{asset}」，未存入列表。",
   "settings.watchlist.problem.no_provider": "「{asset}」当前没有对应的已启用数据源。",
   "settings.watchlist.problem.key_missing": "数据源（{provider}）需要 API Key，保存后会自动开始更新。",
+  "settings.watchlist.problem.service_not_installed": "数据源（{provider}）需要先安装本机服务，安装后会自动开始更新。",
   "settings.watchlist.problem.rate_limited": "数据源（{provider}）达到速率限制，稍后将自动重试。",
   "settings.watchlist.problem.network": "数据源（{provider}）网络连接失败，请检查网络。",
   "settings.watchlist.problem.rejected": "数据源（{provider}）拒绝此订阅请求。",

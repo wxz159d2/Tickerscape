@@ -49,7 +49,7 @@ Tickerscape does not provide market data. You sign up with a data provider yours
 | **Binance** | Crypto | **Implemented** | No account needed | Real-time (WS) | B |
 | **gold-api.com** | Precious metals | **Implemented** | No account needed | ~30s cache (REST) | A |
 | **Finnhub** | US stocks & ETFs | **Implemented** | Free API key | Real-time (WS) | C |
-| **SinoPac Shioaji** | Taiwan stocks & indices | **Implemented** | SinoPac brokerage account + local Shioaji service (market-data-only key recommended) | Real-time (SSE) | C |
+| **SinoPac Shioaji** | Taiwan stocks & indices | **Implemented** | SinoPac brokerage account and a market-data-only key. Tickerscape can download and run SinoPac's local Shioaji service (settings screen in progress), or use one you run yourself | Real-time (SSE) | C |
 | Coinbase | Crypto (backup) | Planned | No account needed | Real-time (WS) | B |
 | CoinMarketCap | Crypto sentiment | Planned | Free API key | ~15s (REST) | A |
 | Alpaca | US stocks (backup) | Planned | Free account | Real-time (WS) | C |

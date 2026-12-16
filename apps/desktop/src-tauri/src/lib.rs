@@ -11,8 +11,10 @@ use keys::Keys;
 use scenery::Scenery;
 use settings::Store;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tickerscape_hub::DataHub;
+use tickerscape_providers::shioaji_service::Service;
 
 /// Builds and runs the Tauri application.
 pub fn run() {
@@ -25,6 +27,9 @@ pub fn run() {
             commands::test_provider,
             commands::save_api_key,
             commands::remove_api_key,
+            commands::get_shioaji_service,
+            commands::install_shioaji_service,
+            commands::remove_shioaji_service,
             commands::search_assets,
             commands::get_watchlist,
             commands::set_watchlist,
@@ -40,7 +45,9 @@ pub fn run() {
             app.manage(wallpaper::Switch::default());
             app.manage(Keys::new(keychain_service()));
             let mut hub = DataHub::new();
-            for adapter in tickerscape_providers::all() {
+            let shioaji = Arc::new(Service::new(programs_dir(app.handle())?.join("shioaji")));
+            app.manage(shioaji.clone());
+            for adapter in tickerscape_providers::all(shioaji) {
                 hub.register(adapter);
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
@@ -80,6 +87,14 @@ fn settings_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
         Some(dir) => Ok(dir.into()),
         None => app.path().app_config_dir(),
+    }
+}
+
+/// Where programs downloaded for the user live; never synced between computers.
+fn programs_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
+    match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
+        Some(dir) => Ok(PathBuf::from(dir).join("programs")),
+        None => Ok(app.path().app_local_data_dir()?.join("programs")),
     }
 }
 
