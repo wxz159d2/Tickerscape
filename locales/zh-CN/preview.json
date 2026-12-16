@@ -1,0 +1,22 @@
+{
+  "preview.title": "Tickerscape 主题预览",
+  "preview.fps": "FPS",
+  "preview.frame": "每帧耗时",
+  "preview.target": "目标",
+  "preview.replayScenario": "历史回放情景",
+  "preview.replay.manual": "手动",
+  "preview.replay.rally-day": "大涨日",
+  "preview.replay.crash-day": "大跌日",
+  "preview.replay.sideways-day": "横盘日",
+  "preview.marketSession": "市场时段",
+  "preview.session.pre": "盘前",
+  "preview.session.open": "盘中",
+  "preview.session.post": "盘后",
+  "preview.session.closed": "休市",
+  "preview.controls": "控制",
+  "preview.bossKeyFreeze": "老板键冻结",
+  "preview.fps30": "30 fps",
+  "preview.fps10": "10 fps",
+  "preview.parameters": "视觉参数（0..1）",
+  "preview.events": "事件"
+}

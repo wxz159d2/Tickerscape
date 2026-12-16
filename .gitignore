@@ -25,6 +25,9 @@ apps/desktop/src-tauri/gen/
 .claude/worktrees/
 .claude/settings.local.json
 
+# Generated 4K PNG art masters (commit 2560x1440 WebP only)
+art-masters/
+
 # OS / editors
 .DS_Store
 Thumbs.db

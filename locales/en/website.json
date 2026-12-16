@@ -60,7 +60,7 @@
   "site.docs.step3Desc": "Pick from Meadow Harvest, City Night, Deep Reef Aquarium, or Ink Flow — or assemble a custom parallax wallpaper in Layer Studio.",
   "site.docs.gettingStarted.bossKeyTitle": "Boss Key & Privacy",
   "site.docs.gettingStarted.bossKeyDesc": "Press the Boss Key at any time to freeze the desktop wallpaper into a calm, neutral scene with zero market hints within 100ms. Themes never receive prices, tickers, or API keys.",
-  "site.docs.providers.intro": "All provider metadata below is sourced strictly from docs/data-sources.md. Adapters marked Implemented are ready in the core engine today; all others are Planned.",
+  "site.docs.providers.intro": "All provider metadata below is sourced strictly from docs/data-sources.md. Adapters marked Implemented (Binance, gold-api.com, Finnhub, SinoPac Shioaji) are ready in the core engine today; all others are Planned.",
   "site.docs.providers.statusImplemented": "Implemented",
   "site.docs.providers.statusPlanned": "Planned",
   "site.docs.providers.colProvider": "Provider",

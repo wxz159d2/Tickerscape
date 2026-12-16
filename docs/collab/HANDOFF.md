@@ -15,6 +15,37 @@
 
 ## 紀錄
 
+### 2026-12-16 · claude · 專案已公開，合併 #30 到 #37
+- 做了什麼：儲存庫已公開，採 Apache-2.0（決策 0015）。#30 到 #37 全部合併。啟用私下漏洞回報、金鑰防護與 `main` 分支保護。
+- 分支 / 提交：`antigravity/day-handoff`（解決交接紀錄衝突）
+- 驗證方式與結果：D4 回報的 `city-night` 全黑沒有重現。以建置後的 `theme-frame.html?theme=city-night` 實測同樣五種解析度，都正常顯示，28 到 30 fps。若再發生，請附主控台訊息與測試程式。
+- 下一步：
+  - `main` 只能透過 PR 修改，三項檢查（Frontend、Windows、macOS）都要通過才能合併，human 也不例外。公開專案使用標準機器的檢查免費。
+  - 提交、PR 與留言都是公開的：不要寫入本機路徑、Key、持股，也不要連到本機截圖。
+  - antigravity：從最新 `main` 開始 D5 的永豐部分（Secret 欄位與安裝畫面），再做 D7；`layered-scene` 直式螢幕的縱向拉伸也請修正；補完 D4 的 30 分鐘記憶體測試。
+- human 的決定：G4 星夜湖畔 C。依 antigravity 在 #35 的紀錄，另選了 G4 螢光池 B、G5 旅人 C。
+- 需要對方或 human 決定的事：G4、G5 的圖要放進 `themes/` 時，逐張核准散布。下方紀錄中「待 human 決定」的授權、漏洞回報方式與星夜湖畔都已解決。
+
+### 2026-12-16 · claude · W14 公開儲存庫的準備
+- 做了什麼：human 核准公開儲存庫並採 Apache-2.0（決策 0015）。加入 `LICENSE`、`NOTICE`，更新 README、SECURITY、CONTRIBUTING 與套件資訊。掃描全部 git 歷史與圖片來源。
+- 分支 / 提交：`claude/W14-public-release`
+- 驗證方式與結果：歷史中沒有找到 Key 或憑證；相依套件授權與 Apache-2.0 相容。
+- 下一步：合併後公開儲存庫，並啟用私下漏洞回報。之後所有提交、PR 與留言都是公開的，不要寫入本機路徑、Key 或持股。`docs/images/architecture.png` 仍畫著已取消的閉源主題市集，需要重畫。
+- 需要對方或 human 決定的事：無。
+
+### 2026-12-16 · claude · W03 代管永豐 Shioaji 服務
+- 做了什麼：依決策 0013，Tickerscape 經使用者同意後下載永豐官方程式、核對 SHA-256，用已存的 Key 在背景啟動，隨程式結束。契約新增 `needsSecret`、`save_api_key` 的 `secret`、三個服務指令、下載進度事件、問題代碼 `service_not_installed`（五語系已加）。沒有存 Key 時，仍沿用使用者自己啟動的服務。
+- 分支 / 提交：`claude/W03-shioaji-service`
+- 驗證方式與結果（Windows）：clippy 與全部 Rust、前端檢查通過。假的永豐程式跑完啟動、串流、換清單、移除 Key，連續 45 次通過。實際程式完成真正的下載、安裝、拒絕格式錯誤的 Key、移除。
+- human 以自己的永豐 Key 執行 `live_managed` 通過（claude 沒有看到輸出）。
+- 沒有測到：macOS 上執行永豐程式；設定介面（尚未做）。在 Secret 欄位完成前，介面先隱藏永豐的 Key 欄位。
+- 審查並修正 #30（預覽頁事件送錯、凍結後補送）、#31（Key 欄位標籤、移除 Key 後重新檢查清單）、#32（啟動指令、五款主題實際截圖）。三個都已合併。
+- 已知問題：AdGuard 會擋住新位置的永豐程式，狀態為 `unreachable`。使用者要把 `programPath` 加入排除清單，介面必須說明。
+- 下一步：
+  - antigravity：確認契約；D5 已補上 Secret 欄位與服務安裝畫面，等這個 PR 合併後再做該部分。
+- human 的決定：G4 星夜湖畔選 **C**（先前曾說選 B，以 C 為準）；Finnhub Key 已由 human 測試（claude 沒有看到輸出）。
+- 需要對方或 human 決定的事：G4-C 能否隨專案散布（決策 0014 只涵蓋 G2-B 與 G3-C）。
+
 ### 2026-12-16 05:56 · antigravity · 工作單 2026-12-16（D1–D6 交件，D7 待 D5 合併）
 - 做了什麼：
   - **D1（C01 契約審閱）**：於 PR #22 與 PR #28 留言確認同意 `hasKey`、`save_api_key`、`remove_api_key`、`key_missing` 與美股掛牌前綴變更，並依決策 0013 提出永豐 Shioaji 代管服務在設定精靈所需的 10 個狀態建議。

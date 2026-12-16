@@ -28,4 +28,4 @@
 ## 影響
 
 - 兩個主題的 `CREDITS.md` 標明 AI 生成、模型、日期、prompt 與條款連結。
-- 儲存庫目前是私有的。轉為公開之前，`docs/design-studies/wallpaper-art/candidates/` 內沒有核准的候選圖要移除或另外核准，並一併處理 git 歷史。
+- （候選圖的要求已由決策 0015 取代）儲存庫目前是私有的。轉為公開之前，`docs/design-studies/wallpaper-art/candidates/` 內沒有核准的候選圖要移除或另外核准，並一併處理 git 歷史。

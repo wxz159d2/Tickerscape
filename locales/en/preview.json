@@ -1,0 +1,22 @@
+{
+  "preview.title": "Tickerscape Theme Preview",
+  "preview.fps": "FPS",
+  "preview.frame": "Frame",
+  "preview.target": "Target",
+  "preview.replayScenario": "Replay Scenario",
+  "preview.replay.manual": "Manual",
+  "preview.replay.rally-day": "Rally Day",
+  "preview.replay.crash-day": "Crash Day",
+  "preview.replay.sideways-day": "Sideways",
+  "preview.marketSession": "Market Session",
+  "preview.session.pre": "Pre-market",
+  "preview.session.open": "Open",
+  "preview.session.post": "After-hours",
+  "preview.session.closed": "Closed",
+  "preview.controls": "Controls",
+  "preview.bossKeyFreeze": "Boss Key Freeze",
+  "preview.fps30": "30 fps",
+  "preview.fps10": "10 fps",
+  "preview.parameters": "Parameters (0..1)",
+  "preview.events": "Events"
+}

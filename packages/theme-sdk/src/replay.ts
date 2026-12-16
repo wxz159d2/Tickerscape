@@ -143,3 +143,18 @@ export function sampleReplay(scenario: ReplayScenario, progress: number): Replay
   }
   return { session: last.session, params: { ...last.params } };
 }
+
+/**
+ * Events of the keyframes passed after `from`, up to and including `to`.
+ * `to < from` means that the replay started over in between.
+ */
+export function replayEventsBetween(
+  scenario: ReplayScenario,
+  from: number,
+  to: number,
+): { name: string; intensity: number }[] {
+  return scenario.keyframes.flatMap(({ at, event }) => {
+    const passed = to < from ? at > from || at <= to : at > from && at <= to;
+    return event && passed ? [event] : [];
+  });
+}

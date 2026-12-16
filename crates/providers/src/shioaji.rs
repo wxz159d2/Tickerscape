@@ -1,10 +1,11 @@
 //! SinoPac Shioaji through the official CLI's local HTTP service (tier C).
 //!
-//! The user runs `shioaji server start` with their own market-data key; this
-//! adapter only talks to that local service, never to SinoPac directly, and
-//! holds no key. The service also exposes order and account endpoints, so
-//! every request goes through [`Shioaji::call`], which allows market-data
-//! paths only.
+//! With a saved key, Tickerscape runs the service itself (see
+//! [`crate::shioaji_service`]). Without one, the adapter uses a service the
+//! user started with `shioaji server start`, if there is one on the default
+//! port. It never talks to SinoPac directly. The service also exposes order
+//! and account endpoints, so every request goes through [`Endpoint::call`],
+//! which allows market-data paths only.
 //!
 //! Asset ids: `TWSE:<code>` (TSE listed), `TPEX:<code>` (OTC); codes starting
 //! with `IX` are indices, e.g. `TWSE:IX0001` (TAIEX), `TPEX:IX0043`.
@@ -17,10 +18,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tickerscape_hub::Backoff;
 use tickerscape_provider::*;
 
+use crate::shioaji_service::{Lease, Service, StartError};
 use crate::sse::SseParser;
 use crate::time::local_to_ms;
 
@@ -31,6 +34,9 @@ const SERVER_NAME: &str = "Shioaji API Server";
 /// Per connection (docs/data-sources.md).
 const MAX_SUBSCRIPTIONS: u32 = 200;
 const TAIPEI_UTC_OFFSET: i64 = 8;
+const REPLY_TIMEOUT: Duration = Duration::from_secs(15);
+/// The stream sends a heartbeat every 30 seconds.
+const MAX_SILENCE: Duration = Duration::from_secs(75);
 
 /// Market-data endpoints this adapter may call. Anything else is refused.
 const ALLOWED: [(&str, &str); 7] = [
@@ -50,23 +56,61 @@ fn allowed(method: &str, path: &str) -> bool {
         && !path.contains("..")
 }
 
-pub struct Shioaji {
-    base: String,
-    http: reqwest::Client,
+/// Never sends the key anywhere but this computer.
+pub(crate) fn local_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(3))
+        // The service is local: never route it through a system proxy.
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap_or_default()
 }
 
-impl Shioaji {
-    pub fn new(base: &str) -> Self {
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(3))
-            // The service is local: never route it through a system proxy.
-            .no_proxy()
-            .build()
-            .unwrap_or_default();
+/// One reachable Shioaji service.
+pub(crate) struct Endpoint {
+    base: String,
+    http: reqwest::Client,
+    key: Option<Secret>,
+    /// Keeps a service that Tickerscape manages running.
+    _lease: Option<Lease>,
+}
+
+impl Endpoint {
+    pub(crate) fn new(base: &str, http: reqwest::Client) -> Self {
         Self {
             base: base.trim_end_matches('/').to_string(),
             http,
+            key: None,
+            _lease: None,
         }
+    }
+
+    pub(crate) fn managed(mut self, key: Secret, lease: Lease) -> Self {
+        self._lease = Some(lease);
+        self.key = Some(key);
+        self
+    }
+
+    /// The same address, with the key sent along.
+    pub(crate) fn with_key(&self, key: Secret) -> Self {
+        let mut other = Self::new(&self.base, self.http.clone());
+        other.key = Some(key);
+        other
+    }
+
+    /// Whether anything speaks HTTP here. Sends no key.
+    pub(crate) async fn answers(&self) -> bool {
+        let Ok(request) = self.call("GET", "/api/v1/info") else {
+            return false;
+        };
+        let reply = request.timeout(Duration::from_secs(3)).send().await;
+        reply.is_ok()
+    }
+
+    /// Whether this is a Shioaji service that has logged in.
+    pub(crate) async fn is_ready(&self) -> bool {
+        matches!(self.check().await, Ok(ProviderTestResult::Ok { .. }))
     }
 
     fn call(&self, method: &str, path: &str) -> Result<reqwest::RequestBuilder, AdapterError> {
@@ -76,18 +120,30 @@ impl Shioaji {
             )));
         }
         let url = format!("{}{path}", self.base);
-        Ok(match method {
+        let request = match method {
             "POST" => self.http.post(url),
             _ => self.http.get(url),
+        };
+        Ok(match &self.key {
+            Some(key) => request.bearer_auth(key.expose()),
+            None => request,
         })
     }
 
     async fn json(&self, req: reqwest::RequestBuilder) -> Result<Value, AdapterError> {
-        let resp = req
-            .timeout(Duration::from_secs(15))
-            .send()
-            .await
-            .map_err(|e| AdapterError::Network(e.to_string()))?;
+        let mut req = req.timeout(REPLY_TIMEOUT);
+        // Some security software resets a few local connections at random, and
+        // every allowed request is safe to repeat.
+        let mut tries_left = 2;
+        let resp = loop {
+            let again = req.try_clone().filter(|_| tries_left > 0);
+            match (req.send().await, again) {
+                (Ok(resp), _) => break resp,
+                (Err(_), Some(again)) => req = again,
+                (Err(e), None) => return Err(AdapterError::Network(e.to_string())),
+            }
+            tries_left -= 1;
+        };
         let status = resp.status();
         let body: Value = resp
             .json()
@@ -110,6 +166,101 @@ impl Shioaji {
             .json(&json!({ "contracts": contracts }));
         let body = self.json(req).await?;
         Ok(parse_snapshots(&body.to_string()))
+    }
+
+    /// Who answers, and is it logged in?
+    async fn check(&self) -> Result<ProviderTestResult, AdapterError> {
+        let info = match self.json(self.call("GET", "/api/v1/info")?).await {
+            Ok(v) => v,
+            Err(AdapterError::Network(_)) => return Ok(ProviderTestResult::ServiceNotLoggedIn),
+            // Something else owns the port, so the service is not running there.
+            Err(AdapterError::Parse(_) | AdapterError::Rejected(_)) => Value::Null,
+            Err(e) => return Err(e),
+        };
+        if info["name"] != SERVER_NAME {
+            tracing::warn!("another program answers on {}", self.base);
+            return Ok(ProviderTestResult::ServiceNotLoggedIn);
+        }
+        let health = match self.json(self.call("GET", "/api/v1/health")?).await {
+            Ok(v) => v,
+            Err(AdapterError::Rejected(_)) => return Ok(ProviderTestResult::ServiceNotLoggedIn),
+            Err(e) => return Err(e),
+        };
+        if health["status"] != "healthy" || health["token_stale"] == true {
+            return Ok(ProviderTestResult::ServiceNotLoggedIn);
+        }
+        Ok(ProviderTestResult::Ok {
+            realtime: info["simulation"] == false,
+            asset_count: health["contract_count"].as_u64().map(|n| n as u32),
+            quota_left: None,
+        })
+    }
+}
+
+/// Where the next request goes.
+#[derive(Clone)]
+struct Source {
+    base: String,
+    http: reqwest::Client,
+    service: Arc<Service>,
+    key: Option<Secret>,
+}
+
+impl Source {
+    /// The service the user runs themselves.
+    fn own_service(&self) -> Endpoint {
+        Endpoint::new(&self.base, self.http.clone())
+    }
+
+    async fn endpoint(&self) -> Result<Endpoint, StartError> {
+        match &self.key {
+            Some(key) => self.service.endpoint(key).await,
+            None => Ok(self.own_service()),
+        }
+    }
+}
+
+fn start_result(error: StartError) -> ProviderTestResult {
+    match error {
+        StartError::NotInstalled => ProviderTestResult::ServiceNotInstalled,
+        StartError::InvalidKey => ProviderTestResult::InvalidKey,
+        StartError::OnboardingIncomplete => ProviderTestResult::OnboardingIncomplete,
+        StartError::Unreachable | StartError::TooManyStarts | StartError::Failed => {
+            ProviderTestResult::Unreachable
+        }
+    }
+}
+
+pub struct Shioaji {
+    /// Without the key, which changes.
+    source: Source,
+    key: Mutex<Option<Secret>>,
+    /// Held by the running stream until it has unsubscribed, so it cannot
+    /// cancel what the next one has just subscribed to.
+    turn: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Shioaji {
+    /// `base` is where a service the user runs themselves listens.
+    pub fn new(base: &str, service: Arc<Service>) -> Self {
+        Self {
+            source: Source {
+                base: base.into(),
+                http: local_client(),
+                service,
+                key: None,
+            },
+            key: Mutex::default(),
+            turn: Arc::default(),
+        }
+    }
+
+    fn source(&self) -> Source {
+        let key = self.key.lock().unwrap_or_else(PoisonError::into_inner);
+        Source {
+            key: key.clone(),
+            ..self.source.clone()
+        }
     }
 }
 
@@ -265,9 +416,21 @@ impl ProviderAdapter for Shioaji {
         &["TWSE", "TPEX"]
     }
 
-    /// The key lives in the user's local Shioaji service, not in Tickerscape.
+    /// Not needed with a service the user runs themselves; see `test`.
     fn needs_key(&self) -> bool {
-        false
+        true
+    }
+
+    fn needs_secret(&self) -> bool {
+        true
+    }
+
+    fn set_key(&self, key: Option<Secret>) {
+        let removed = key.is_none();
+        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = key;
+        if removed {
+            self.source.service.stop();
+        }
     }
 
     fn license(&self) -> LicenseInfo {
@@ -289,31 +452,20 @@ impl ProviderAdapter for Shioaji {
         }
     }
 
-    async fn test(&self, _key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError> {
-        let info = match self.json(self.call("GET", "/api/v1/info")?).await {
-            Ok(v) => v,
-            Err(AdapterError::Network(_)) => return Ok(ProviderTestResult::ServiceNotLoggedIn),
-            // Something else owns the port, so the service is not running there.
-            Err(AdapterError::Parse(_) | AdapterError::Rejected(_)) => Value::Null,
-            Err(e) => return Err(e),
+    async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError> {
+        let endpoint = match key {
+            Some(key) => match self.source.service.endpoint(key).await {
+                Ok(endpoint) => endpoint,
+                Err(e) => return Ok(start_result(e)),
+            },
+            None => self.source.own_service(),
         };
-        if info["name"] != SERVER_NAME {
-            tracing::warn!("another program answers on {}", self.base);
-            return Ok(ProviderTestResult::ServiceNotLoggedIn);
+        let result = endpoint.check().await?;
+        let nothing_there = key.is_none() && result == ProviderTestResult::ServiceNotLoggedIn;
+        if nothing_there && !self.source.service.is_installed() {
+            return Ok(ProviderTestResult::ServiceNotInstalled);
         }
-        let health = match self.json(self.call("GET", "/api/v1/health")?).await {
-            Ok(v) => v,
-            Err(AdapterError::Rejected(_)) => return Ok(ProviderTestResult::ServiceNotLoggedIn),
-            Err(e) => return Err(e),
-        };
-        if health["status"] != "healthy" || health["token_stale"] == true {
-            return Ok(ProviderTestResult::ServiceNotLoggedIn);
-        }
-        Ok(ProviderTestResult::Ok {
-            realtime: info["simulation"] == false,
-            asset_count: health["contract_count"].as_u64().map(|n| n as u32),
-            quota_left: None,
-        })
+        Ok(result)
     }
 
     /// Looks up an exact code (no name search in the service; name search
@@ -323,8 +475,16 @@ impl ProviderAdapter for Shioaji {
         if code.is_empty() || !code.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Ok(Vec::new());
         }
+        let source = self.source();
+        // Taiwanese stock codes start with a digit. Do not start the service
+        // for other searches, such as "BTC".
+        let local_code = code.starts_with("IX") || code.as_bytes()[0].is_ascii_digit();
+        if source.key.is_some() && !local_code {
+            return Ok(Vec::new());
+        }
+        let endpoint = source.endpoint().await?;
         let path = format!("/api/v1/data/contracts/{code}/info");
-        let info = match self.json(self.call("GET", &path)?).await {
+        let info = match endpoint.json(endpoint.call("GET", &path)?).await {
             Ok(v) => v,
             Err(AdapterError::Rejected(_)) => return Ok(Vec::new()),
             Err(e) => return Err(e),
@@ -359,27 +519,47 @@ impl ProviderAdapter for Shioaji {
         if assets.is_empty() {
             return Ok(handle);
         }
-        let me = Shioaji {
-            base: self.base.clone(),
-            http: self.http.clone(),
-        };
+        let source = self.source();
+        if source.key.is_some() && !source.service.is_installed() {
+            return Err(AdapterError::ServiceNotInstalled);
+        }
+        let turn = self.turn.clone();
         let assets = assets.to_vec();
         tokio::spawn(async move {
-            let mut backoff = Backoff::default();
+            let _turn = tokio::select! {
+                _ = &mut cancel => return,
+                turn = turn.lock_owned() => turn,
+            };
+            // Each retry of a managed service may log in again.
+            let mut backoff = match source.key {
+                Some(_) => Backoff::new(Duration::from_secs(5), Duration::from_secs(600)),
+                None => Backoff::default(),
+            };
             loop {
-                let session = me.run_session(&assets, &tx, &mut backoff);
-                let keep_going = tokio::select! {
-                    _ = &mut cancel => { me.unsubscribe_all(&assets).await; return }
-                    k = session => k,
+                let started = tokio::select! {
+                    _ = &mut cancel => return,
+                    started = source.endpoint() => started,
                 };
-                if !keep_going {
-                    me.unsubscribe_all(&assets).await;
-                    return;
+                match started {
+                    Ok(endpoint) => {
+                        let keep_going = tokio::select! {
+                            _ = &mut cancel => false,
+                            k = endpoint.run_session(&assets, &tx, &mut backoff) => k,
+                        };
+                        if !keep_going {
+                            endpoint.unsubscribe_all(&assets).await;
+                            return;
+                        }
+                    }
+                    // Trying again cannot help until the user does something,
+                    // and that starts a new stream.
+                    Err(StartError::InvalidKey | StartError::NotInstalled) => return,
+                    Err(_) => {}
                 }
                 let delay = backoff.next_delay();
                 tracing::info!("shioaji stream reconnecting in {delay:?}");
                 tokio::select! {
-                    _ = &mut cancel => { me.unsubscribe_all(&assets).await; return }
+                    _ = &mut cancel => return,
                     _ = tokio::time::sleep(delay) => {}
                 }
             }
@@ -388,7 +568,7 @@ impl ProviderAdapter for Shioaji {
     }
 }
 
-impl Shioaji {
+impl Endpoint {
     /// Snapshot, subscribe, then read the SSE stream until it ends.
     /// Returns false when the quote receiver is gone.
     async fn run_session(
@@ -427,8 +607,12 @@ impl Shioaji {
             }
         }
         let resp = match self.call("GET", "/api/v1/stream/data") {
-            Ok(r) => r.send().await,
+            Ok(r) => tokio::time::timeout(REPLY_TIMEOUT, r.send()).await,
             Err(_) => return true,
+        };
+        let Ok(resp) = resp else {
+            tracing::warn!("shioaji stream did not answer");
+            return true;
         };
         let mut stream = match resp {
             Ok(r) if r.status().is_success() => r.bytes_stream(),
@@ -442,8 +626,7 @@ impl Shioaji {
             }
         };
         let mut parser = SseParser::default();
-        while let Some(chunk) = stream.next().await {
-            let Ok(chunk) = chunk else { return true };
+        while let Ok(Some(Ok(chunk))) = tokio::time::timeout(MAX_SILENCE, stream.next()).await {
             for ev in parser.push(&chunk) {
                 if ev.event == "heartbeat" {
                     backoff.reset();
@@ -466,7 +649,9 @@ impl Shioaji {
                 continue;
             };
             if let Ok(req) = self.call("POST", "/api/v1/stream/unsubscribe") {
-                let _ = self.json(req.json(&body)).await;
+                if let Err(AdapterError::Network(_)) = self.json(req.json(&body)).await {
+                    return; // The service is gone, and its subscriptions with it.
+                }
             }
         }
     }
@@ -481,6 +666,30 @@ mod tests {
         s.parse().unwrap()
     }
 
+    /// Nothing is installed.
+    fn adapter(base: &str) -> Shioaji {
+        let dir = std::env::temp_dir().join("tickerscape-not-installed");
+        Shioaji::new(base, Arc::new(Service::new(dir)))
+    }
+
+    #[tokio::test]
+    async fn a_saved_key_needs_the_managed_service() {
+        let s = adapter("http://127.0.0.1:9");
+        let key = Secret::new("AbCdEf123456:ZyXwVu987654");
+        let result = s.test(Some(&key)).await.unwrap();
+        assert_eq!(result, ProviderTestResult::ServiceNotInstalled);
+        let half = s.test(Some(&Secret::new("AbCdEf123456"))).await.unwrap();
+        assert_eq!(half, ProviderTestResult::InvalidKey);
+
+        s.set_key(Some(key));
+        let (tx, _rx) = tokio::sync::mpsc::channel(1);
+        let refused = s.subscribe(&[id("TWSE:2330")], tx).await.err();
+        assert!(matches!(refused, Some(AdapterError::ServiceNotInstalled)));
+        // Other searches never start the service.
+        assert!(s.search("BTC").await.unwrap().is_empty());
+        assert!(s.search("2330").await.is_err());
+    }
+
     #[test]
     fn only_market_data_paths_are_allowed() {
         assert!(allowed("GET", "/api/v1/info"));
@@ -491,7 +700,7 @@ mod tests {
         assert!(!allowed("GET", "/api/v1/auth/accounts"));
         assert!(!allowed("GET", "/api/v1/data/contracts/../../order/trades"));
         assert!(!allowed("GET", "/api/v1/stream/subscribe"));
-        let s = Shioaji::new(DEFAULT_BASE);
+        let s = Endpoint::new(DEFAULT_BASE, local_client());
         assert!(s.call("POST", "/api/v1/order/place_order").is_err());
     }
 
@@ -511,8 +720,8 @@ mod tests {
                 let _ = socket.write_all(reply.as_bytes()).await;
             });
             assert_eq!(
-                Shioaji::new(&base).test(None).await.unwrap(),
-                ProviderTestResult::ServiceNotLoggedIn
+                adapter(&base).test(None).await.unwrap(),
+                ProviderTestResult::ServiceNotInstalled
             );
         }
     }
@@ -564,12 +773,62 @@ mod tests {
         assert!((quotes[1].change_pct - (36102.06 / 37028.17 - 1.0) * 100.0).abs() < 1e-9);
     }
 
+    /// Run by hand with your own key, after putting `SJ_API_KEY=...` and
+    /// `SJ_SEC_KEY=...` in `.env.local`:
+    /// `cargo test -p tickerscape-providers -- --ignored --nocapture live_managed`.
+    /// Installs SinoPac's program where the app would, so that an exception in
+    /// security software works for both.
+    #[tokio::test]
+    #[ignore = "needs your own SinoPac key"]
+    async fn live_managed_service() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.env.local");
+        let text = std::fs::read_to_string(file).expect("no .env.local in the repository root");
+        let value = |name: &str| {
+            let line = text.lines().find_map(|l| l.trim().strip_prefix(name));
+            let value = line.and_then(|l| l.strip_prefix('='));
+            let value = value.unwrap_or_else(|| panic!("no {name} line"));
+            value.trim().trim_matches('"').to_string()
+        };
+        let key = Secret::new(format!("{}:{}", value("SJ_API_KEY"), value("SJ_SEC_KEY")));
+        let data = if cfg!(target_os = "windows") {
+            std::env::var("LOCALAPPDATA").unwrap()
+        } else {
+            format!(
+                "{}/Library/Application Support",
+                std::env::var("HOME").unwrap()
+            )
+        };
+        let dir =
+            std::path::Path::new(&data).join("io.github.tickerscape.desktop/programs/shioaji");
+        let service = Arc::new(Service::new(dir));
+        service.install(|_| {}).await.unwrap();
+        println!("program: {:?}", service.state().program_path);
+        let s = Shioaji::new("http://127.0.0.1:9", service.clone());
+        let tested = s.test(Some(&key)).await.unwrap();
+        println!("test: {tested:?}, problem: {:?}", service.state().problem);
+        assert!(matches!(tested, ProviderTestResult::Ok { .. }));
+        s.set_key(Some(key));
+        assert_eq!(s.search("2330").await.unwrap()[0].name, "台積電");
+        let (tx, mut rx) = tokio::sync::mpsc::channel(100);
+        let wanted = [id("TWSE:2330"), id("TWSE:IX0001")];
+        let _stream = s.subscribe(&wanted, tx).await.unwrap();
+        let mut seen: HashMap<String, u32> = HashMap::new();
+        let until = tokio::time::Instant::now() + Duration::from_secs(20);
+        while let Ok(Some(q)) = tokio::time::timeout_at(until, rx.recv()).await {
+            *seen.entry(q.asset.to_string()).or_default() += 1;
+        }
+        // More than one quote each means live trades arrived (09:00-13:30 Taipei).
+        println!("quotes per asset: {seen:?}");
+        assert_eq!(seen.len(), wanted.len());
+        service.stop();
+    }
+
     /// Needs a running, logged-in local Shioaji service:
     /// `cargo test -p tickerscape-providers shioaji -- --ignored`.
     #[tokio::test]
     #[ignore]
     async fn live_local_service() {
-        let s = Shioaji::new(DEFAULT_BASE);
+        let s = adapter(DEFAULT_BASE);
         assert!(matches!(
             s.test(None).await,
             Ok(ProviderTestResult::Ok { .. })

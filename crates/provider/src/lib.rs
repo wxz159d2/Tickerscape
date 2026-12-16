@@ -68,6 +68,8 @@ pub struct ProviderInfo {
     pub id: &'static str,
     pub markets: Vec<Market>,
     pub needs_key: bool,
+    /// Whether the key comes with a secret, entered in a second field.
+    pub needs_secret: bool,
     /// Whether a key is saved. The key itself never reaches the UI.
     pub has_key: bool,
     pub license: LicenseInfo,
@@ -131,6 +133,8 @@ pub enum AdapterError {
     KeyMissing,
     #[error("the provider does not accept the API key")]
     InvalidKey,
+    #[error("the provider's local service is not installed")]
+    ServiceNotInstalled,
     #[error("rate limit reached")]
     RateLimited,
     #[error("unsupported asset: {0}")]
@@ -169,6 +173,11 @@ pub trait ProviderAdapter: Send + Sync {
     /// Exchange prefixes of the asset ids this adapter serves, e.g. `["BINANCE"]`.
     fn exchanges(&self) -> &[&'static str];
     fn needs_key(&self) -> bool;
+    /// The provider issues a key and a secret. They are handled as one [`Secret`],
+    /// `<key>:<secret>`.
+    fn needs_secret(&self) -> bool {
+        false
+    }
     /// Hands over the user's saved key, or `None` after it is removed. Applies to
     /// later calls; running subscriptions keep the key they started with.
     fn set_key(&self, _key: Option<Secret>) {}

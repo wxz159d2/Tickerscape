@@ -157,5 +157,11 @@
   "INDEX:KS11": "코스피 (KOSPI)",
   "INDEX:DAX": "독일 DAX 지수",
   "INDEX:FTSE": "영국 FTSE 100 지수",
-  "INDEX:VIX": "VIX 변동성 지수"
+  "INDEX:VIX": "VIX 변동성 지수",
+  "ARCA:SPY": "SPDR S&P 500 ETF",
+  "ARCA:VOO": "Vanguard S&P 500 ETF",
+  "ARCA:VTI": "Vanguard 미국 전체 주식 ETF",
+  "ARCA:DIA": "SPDR 다우존스 지수 ETF",
+  "ARCA:IWM": "iShares 러셀 2000 ETF",
+  "ARCA:GLD": "SPDR 골드 ETF"
 }

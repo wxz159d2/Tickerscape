@@ -3917,6 +3917,7 @@ dependencies = [
  "tickerscape-layerpack",
  "tickerscape-provider",
  "tickerscape-providers",
+ "tickerscape-service",
  "tickerscape-signals",
  "tickerscape-wallpaper",
  "tokio",
@@ -3976,11 +3977,28 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tickerscape-hub",
  "tickerscape-provider",
+ "tickerscape-service",
  "tokio",
  "tokio-tungstenite",
  "tracing",
+]
+
+[[package]]
+name = "tickerscape-service"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "reqwest",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows",
 ]
 
 [[package]]
@@ -4052,6 +4070,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

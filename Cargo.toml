@@ -9,6 +9,7 @@ members = [
     "crates/bindings",
     "crates/hub",
     "crates/providers",
+    "crates/service",
 ]
 
 [workspace.package]
@@ -16,7 +17,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.100"
 publish = false
-# License is pending (Apache-2.0 / MPL-2.0 / GPL-3.0); see docs/design.md.
+license = "Apache-2.0"
 
 [workspace.dependencies]
 async-trait = "0.1"
