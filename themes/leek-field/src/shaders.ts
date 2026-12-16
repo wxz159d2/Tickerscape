@@ -93,13 +93,13 @@ void main() {
   vec2 anchor = (aBase.xy - 0.5) / uFit + 0.5;
 
   // Growth controls clump height and smooth emergence along the furrows
-  float densityMask = smoothstep(0.0, 0.22, (0.68 + uGrowth * 0.48) - aStyle.w);
+  float densityMask = smoothstep(0.0, 0.22, (0.58 + uGrowth * 0.56) - aStyle.w);
   float cutFront = (1.0 - uCut) * 1.2 - 0.1;
   float cutMask = uCut > 0.01 ? (1.0 - smoothstep(0.0, 0.16, abs(anchor.x - cutFront))) : 0.0;
   vCutFade = cutMask * uCut;
 
   // Scale height with backdrop vertical coverFit so clumps stay locked to terrace proportions
-  float h = (aBase.w / max(0.2, uFit.y)) * (0.34 + uGrowth * 0.88) * densityMask * (1.0 - vCutFade * 0.52);
+  float h = (aBase.w / max(0.2, uFit.y)) * (0.42 + uGrowth * 0.80) * densityMask * (1.0 - vCutFade * 0.52);
   float halfW = (h * 0.58) / max(0.45, uAspect);
 
   // Base anchored to soil furrow (t=0); tips bend smoothly with out-of-sync travelling wind waves
@@ -141,42 +141,44 @@ out vec4 fragColor;
 
 void main() {
   vec4 tex = texture(uAtlas, vUv);
-  if (tex.a < 0.03) discard;
+  if (tex.a < 0.02) discard;
 
-  vec3 col = tex.rgb;
+  // Un-premultiply after premultiplied-alpha mipmap sampling to eliminate dark edge fringes
+  vec3 col = tex.rgb / max(tex.a, 0.001);
 
-  // Strongly backlit golden-hour shading: shadowed viewer-facing foliage sits deep in the soil light
+  // Strongly backlit golden-hour shading on sunny days; legible cool overcast green on stormy days
   float warmAmt = uSunlight * (1.0 - uRain * 0.68);
-  vec3 coolTint = vec3(0.30, 0.38, 0.48);
-  vec3 warmTint = vec3(0.56, 0.50, 0.35);
+  vec3 coolTint = vec3(0.56, 0.72, 0.76);
+  vec3 warmTint = vec3(0.58, 0.52, 0.36);
   col *= mix(coolTint, warmTint, warmAmt);
 
-  // Subtle lushness shift from dry olive (low growth) to deep jade (high growth)
-  col *= mix(vec3(0.84, 0.80, 0.68), vec3(0.92, 1.06, 0.86), uGrowth);
-  col *= 0.82 + vSeed * 0.30;
+  // Subtle lushness shift from olive (low growth) to deep jade (high growth)
+  col *= mix(vec3(0.88, 0.90, 0.78), vec3(0.92, 1.06, 0.86), uGrowth);
+  col *= 0.84 + vSeed * 0.28;
 
-  // Deep soil-contact occlusion at the base so clumps emerge naturally from dark earth furrows
-  float baseShadow = mix(0.14, 1.0, smoothstep(0.0, 0.36, vT));
+  // Soil-contact occlusion at the base so clumps emerge naturally from dark earth furrows
+  float baseShadow = mix(0.28, 1.0, smoothstep(0.0, 0.32, vT));
   col *= baseShadow;
 
-  // Warm backlit golden translucency on upper tips, stronger nearer the sunset glow
+  // Warm backlit golden translucency on upper tips under sunset, or soft wet sheen under rain
   float tipMask = smoothstep(0.46, 0.96, vT);
   float rim = tipMask * warmAmt * (0.18 + vSunProx * 0.24);
   col += vec3(0.88, 0.58, 0.20) * rim;
+  col += vec3(0.32, 0.44, 0.48) * tipMask * uRain * (0.18 + vDepth * 0.14);
 
-  // Cool damp desaturation under rain
+  // Mild cool damp desaturation under rain while preserving green readability
   float luma = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(col, vec3(luma * 0.66, luma * 0.76, luma * 0.86), uRain * 0.55);
+  col = mix(col, vec3(luma * 0.76, luma * 0.92, luma * 0.94), uRain * 0.32);
 
-  // Atmospheric distance fade: farther terrace rows blend softly into the dark sunset hillside
-  vec3 valleyHaze = mix(vec3(0.10, 0.13, 0.18), vec3(0.24, 0.17, 0.11), warmAmt);
-  float distFade = (1.0 - vDepth) * (0.44 + uRain * 0.24);
-  col = mix(col, valleyHaze, clamp(distFade, 0.0, 0.72));
+  // Atmospheric distance fade: farther terrace rows blend softly into the hillside
+  vec3 valleyHaze = mix(vec3(0.14, 0.18, 0.23), vec3(0.24, 0.17, 0.11), warmAmt);
+  float distFade = (1.0 - vDepth) * (0.40 + uRain * 0.18);
+  col = mix(col, valleyHaze, clamp(distFade, 0.0, 0.66));
 
-  col *= uDim;
+  col *= mix(0.86, 1.0, uDim);
   // Soft root alpha feathering hides the flat sprite bottom edge inside the dark furrow
-  float rootFeather = smoothstep(0.0, 0.11, vT);
-  float alpha = tex.a * rootFeather * mix(0.72, 1.0, vDepth);
+  float rootFeather = smoothstep(0.0, 0.10, vT);
+  float alpha = tex.a * rootFeather * mix(0.76, 1.0, vDepth);
   fragColor = vec4(clamp(col, 0.0, 1.0), alpha);
 }`;
 

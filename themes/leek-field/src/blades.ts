@@ -97,10 +97,14 @@ export function generateFieldClumps(): LeekClump[] {
     for (let i = 0; i < row.count; i += 1) {
       idx += 1;
       const u = (i + 0.15 + seeded(idx * 7 + 1) * 0.7) / row.count;
+      // Gently thin out the left/right edges of each row so field boundaries feel organic
+      const edgeProx = Math.min(u, 1 - u);
+      if (edgeProx < 0.09 && seeded(idx * 7 + 8) > edgeProx / 0.09) continue;
+      const edgeTaper = edgeProx < 0.12 ? 0.72 + (edgeProx / 0.12) * 0.28 : 1;
       const x = row.xStart + (row.xEnd - row.xStart) * u;
       const y = row.curveY(u) + (seeded(idx * 7 + 2) - 0.5) * 0.016;
       const persp = 0.15 + Math.pow(row.depth, 1.15) * 0.88;
-      const height = 0.098 * persp * (0.76 + seeded(idx * 7 + 3) * 0.44);
+      const height = 0.098 * persp * edgeTaper * (0.76 + seeded(idx * 7 + 3) * 0.44);
 
       clumps.push({
         x,
