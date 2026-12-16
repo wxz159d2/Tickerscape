@@ -31,6 +31,7 @@
     testProvider,
   } from "../lib/ipc.ts";
   import { ALL_MARKETS, PROVIDER_CATALOG, recommendProvidersForMarkets } from "../lib/providers.ts";
+  import ShioajiServiceBox from "./ShioajiServiceBox.svelte";
 
   interface Props {
     locale: Locale;
@@ -50,6 +51,7 @@
   let testingProvider = $state<Record<string, boolean>>({});
   let testResults = $state<Record<string, { ok: boolean; text: string }>>({});
   let keyDrafts = $state<Record<string, string>>({});
+  let secretDrafts = $state<Record<string, string>>({});
   let savingKey = $state<Record<string, boolean>>({});
   let removingKey = $state<Record<string, boolean>>({});
   let confirmingRemove = $state<Record<string, boolean>>({});
@@ -82,15 +84,19 @@
     return t("settings.wizard.keyError.generic");
   }
 
-  async function submitApiKey(id: string): Promise<void> {
+  async function submitApiKey(id: string, needsSecret: boolean): Promise<void> {
     if (!isTauriRuntime()) return;
     const rawKey = keyDrafts[id] ?? "";
-    // Immediately clear input field before awaiting IPC; never persist drafts
+    const rawSecret = needsSecret ? (secretDrafts[id] ?? "") : undefined;
+    // Immediately clear both input fields before awaiting IPC; never persist drafts
     keyDrafts = { ...keyDrafts, [id]: "" };
+    if (needsSecret) {
+      secretDrafts = { ...secretDrafts, [id]: "" };
+    }
     savingKey = { ...savingKey, [id]: true };
     confirmingRemove = { ...confirmingRemove, [id]: false };
     try {
-      const res = await saveApiKey(id, rawKey);
+      const res = await saveApiKey(id, rawKey, rawSecret);
       if (isApiKeySaved(res)) {
         keyFeedback = { ...keyFeedback, [id]: { ok: true, text: t("settings.wizard.keySavedOk") } };
         testResults = { ...testResults, [id]: formatTestResult(res) };
@@ -140,6 +146,17 @@
     const card = document.getElementById(`provider-card-${providerId}`);
     card?.scrollIntoView({ behavior: "smooth", block: "center" });
     input?.focus();
+  }
+
+  async function goToShioajiService(): Promise<void> {
+    if (!selectedMarkets.includes("tw_stock")) {
+      selectedMarkets = [...selectedMarkets, "tw_stock"];
+    }
+    activeTab = "wizard";
+    await tick();
+    const box = document.getElementById("shioaji-service-box");
+    box?.scrollIntoView({ behavior: "smooth", block: "center" });
+    box?.focus();
   }
 
   function toggleMarket(market: Market): void {
@@ -441,8 +458,8 @@
           {@const inTauri = isTauriRuntime()}
           {@const isRegistered = Boolean(coreInfo)}
           {@const isPlanned = inTauri ? providersLoaded && !isRegistered : false}
-          <!-- TODO(W09): a second field for the secret; a key alone cannot be saved. -->
-          {@const canEditKey = inTauri && Boolean(coreInfo?.needsKey && !coreInfo.needsSecret)}
+          {@const needsSecret = Boolean(coreInfo?.needsSecret)}
+          {@const canEditKey = inTauri && Boolean(coreInfo?.needsKey)}
           {@const hasSavedKey = Boolean(coreInfo?.hasKey)}
           {@const canTest = inTauri && isRegistered}
           {@const testRes = testResults[provider.id]}
@@ -487,7 +504,7 @@
                 onsubmit={(e) => {
                   e.preventDefault();
                   const formEl = e.currentTarget;
-                  void submitApiKey(provider.id);
+                  void submitApiKey(provider.id, needsSecret);
                   formEl.reset();
                 }}
               >
@@ -501,16 +518,36 @@
                   aria-label={t("settings.wizard.keyLabel", { provider: provider.name })}
                   placeholder={t("settings.wizard.keyPlaceholder")}
                 />
+                {#if needsSecret}
+                  <input
+                    id={`api-secret-${provider.id}`}
+                    type="password"
+                    autocomplete="off"
+                    spellcheck="false"
+                    bind:value={secretDrafts[provider.id]}
+                    disabled={savingKey[provider.id]}
+                    aria-label={t("settings.wizard.secretLabel", { provider: provider.name })}
+                    placeholder={t("settings.wizard.secretPlaceholder")}
+                  />
+                {/if}
                 <button
                   type="submit"
                   class="btn-primary"
                   disabled={savingKey[provider.id]}
                 >
-                  {savingKey[provider.id]
-                    ? t("settings.wizard.savingKey")
-                    : t("settings.wizard.saveKey")}
+                  {#if savingKey[provider.id]}
+                    {provider.id === "shioaji"
+                      ? t("settings.wizard.savingShioaji")
+                      : t("settings.wizard.savingKey")}
+                  {:else}
+                    {t("settings.wizard.saveKey")}
+                  {/if}
                 </button>
               </form>
+
+              {#if provider.id === "shioaji"}
+                <p class="pending-msg">{t("settings.shioaji.quoteOnlyNote")}</p>
+              {/if}
 
               {#if hasSavedKey}
                 <div class="key-actions">
@@ -578,7 +615,19 @@
             {/if}
 
             {#if provider.id === "shioaji"}
-              <details class="shioaji-guide" open>
+              <ShioajiServiceBox
+                {locale}
+                onInstalled={() => {
+                  watchProblems = watchProblems.filter(
+                    (p) => p.reason !== "service_not_installed",
+                  );
+                  void refreshProviders();
+                }}
+                onRemoved={() => {
+                  void refreshProviders();
+                }}
+              />
+              <details class="shioaji-guide">
                 <summary>{t("settings.wizard.shioajiTitle")}</summary>
                 <ol>
                   <li>{t("settings.wizard.shioajiStep1")}</li>
@@ -686,6 +735,14 @@
                   onclick={() => void goToProviderKey(problem.provider!)}
                 >
                   {t("settings.watchlist.goToKey")}
+                </button>
+              {:else if problem.reason === "service_not_installed"}
+                <button
+                  type="button"
+                  class="link-btn"
+                  onclick={() => void goToShioajiService()}
+                >
+                  {t("settings.watchlist.goToService")}
                 </button>
               {/if}
             </li>

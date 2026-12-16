@@ -8,6 +8,8 @@ import type {
   PowerState,
   ProviderInfo,
   ProviderTestResult,
+  ShioajiDownloadProgress,
+  ShioajiServiceState,
   WallpaperState,
   WatchProblem,
 } from "@tickerscape/contracts";
@@ -30,8 +32,27 @@ export async function listProviders(): Promise<ProviderInfo[]> {
   return invoke<ProviderInfo[]>("list_providers");
 }
 
-export async function saveApiKey(provider: string, key: string): Promise<ProviderTestResult> {
-  return invoke<ProviderTestResult>("save_api_key", { provider, key });
+export async function saveApiKey(
+  provider: string,
+  key: string,
+  secret?: string,
+): Promise<ProviderTestResult> {
+  return invoke<ProviderTestResult>(
+    "save_api_key",
+    secret !== undefined ? { provider, key, secret } : { provider, key },
+  );
+}
+
+export async function getShioajiService(): Promise<ShioajiServiceState> {
+  return invoke<ShioajiServiceState>("get_shioaji_service");
+}
+
+export async function installShioajiService(): Promise<ShioajiServiceState> {
+  return invoke<ShioajiServiceState>("install_shioaji_service");
+}
+
+export async function removeShioajiService(): Promise<ShioajiServiceState> {
+  return invoke<ShioajiServiceState>("remove_shioaji_service");
 }
 
 export async function removeApiKey(provider: string): Promise<void> {
@@ -80,6 +101,14 @@ export async function inspectLayerPack(dir: string): Promise<ImportReport> {
 
 export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Promise<UnlistenFn> {
   return listen<DataQuoteEvent>("data://quote", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenShioajiDownload(
+  handler: (progress: ShioajiDownloadProgress) => void,
+): Promise<UnlistenFn> {
+  return listen<ShioajiDownloadProgress>("service://shioaji-download", (event) => {
     handler(event.payload);
   });
 }
