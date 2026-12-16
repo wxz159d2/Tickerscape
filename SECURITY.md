@@ -4,7 +4,7 @@
 
 If you discover a security vulnerability in Tickerscape (for example: sandbox escape from a theme iframe, API key leakage, OS keyring misuse, or unintended brokerage endpoint access), **please report it privately** rather than opening a public GitHub issue.
 
-- **Private Contact:** <!-- TODO(human): add security contact email or link to GitHub Private Vulnerability Reporting -->
+- **Private Contact:** [Report a vulnerability](https://github.com/wxz159d2/Tickerscape/security/advisories/new) (visible only to you and the maintainers)
 - Please include:
   - A clear description of the vulnerability and its potential impact.
   - Minimal steps to reproduce (using dummy/redacted values only).
