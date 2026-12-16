@@ -4,9 +4,13 @@
 //! Licensing values must match `docs/data-sources.md`.
 
 mod asset;
+mod calendar;
 mod secret;
 
 pub use asset::{AssetId, AssetIdError};
+pub use calendar::{
+    is_market_closed, market_session, MarketSession, SessionInfo, HOLIDAY_YEARS_COVERED,
+};
 pub use secret::Secret;
 
 use async_trait::async_trait;
