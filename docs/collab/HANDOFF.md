@@ -15,6 +15,19 @@
 
 ## 紀錄
 
+### 2026-12-16 22:05 · antigravity · W08g 階段 1（韭菜與魚的真實素材試做）
+- 做了什麼：
+  - 依 `docs/collab/WORK-2026-12-16-sprites.md` 執行階段 1，只動 `docs/design-studies/wallpaper-art/`、`docs/collab/TASKS.md`、`docs/collab/HANDOFF.md`（未觸碰 `themes/leek-field/` 與 `themes/aquarium/`）。
+  - **L1 成熟韭菜（`candidates/g6-leek/`，3/3 完成）**：產出三叢不同姿態之 *Allium tuberosum*（`a.webp` 959×1024 / 220.9 KB、`b.webp` 708×1024 / 178.1 KB、`c.webp` 951×1024 / 270.4 KB），皆為非預乘透明 sRGB WebP、四周留 16 px 透明邊、透明像素已做 28 輪邊緣色外延、清除 EXIF，附 `check.webp` 與 `CREDITS.md`。
+  - **F1 小型群游魚（`candidates/g7-fish/`，2/3 完成）**：產出標準側面朝右水平之 `a.webp`（烏尾鮗 *Caesio teres*，1024×420 / 112.7 KB，洋紅 `#FF00FF` 去背）與 `c.webp`（花鱸 *Pseudanthias squamipinnis*，1024×503 / 112.7 KB，改用純綠 `#00FF00` 去背避開橙粉色衝突），附 `check.webp` 與 `CREDITS.md`；`b.webp`（光鰓魚 *Chromis viridis*）遇生圖模型 429 配額上限（約 2h16m 後重置）。
+  - 原始 PNG 母檔保留於本機 `.gitignore` 排除的 `art-masters/`，未提交。
+- 分支 / 提交：`antigravity/W08g-sprites`（階段 1 PR，交件後依工作單停下等待挑選）。
+- 驗證方式與結果：以 `check.webp` 檢視純白、純黑、中灰背景（無洋紅／綠／白邊或鋸齒，葉片與魚鰭空隙確實透明）與實際主題底圖 1920×1080 縮放（韭菜 40/80/160 px、魚 40/90/180 px），並放大檢視魚鰭與眼睛解剖結構無異常。
+- 下一步：`human` 已決定考量多樣性**將 L1 三叢（a / b / c）與 F1 三魚種（a / b / c）全數採用**。L1 三叢與 F1 a / c 已就緒可先交由 `claude` 進行階段 3；`antigravity` 將於生圖配額重置（約 00:18）後立刻補齊 `g7-fish/b.webp`（光鰓魚）並更新 PR #39。
+- 需要對方或 human 決定的事：
+  1. `claude` 可直接於階段 3 使用 `g6-leek/{a,b,c}.webp` 與 `g7-fish/{a,c}.webp`（`b.webp` 補齊後再一併加入）。
+  2. 素材正式移入 `themes/` 前須經 `human` 逐張核准散布。
+
 ### 2026-12-16 · claude · W08g 韭菜與魚的真實素材工作單
 - 做了什麼：human 試用後指出韭菜位置不對、韭菜與魚不夠真實、魚種單調。寫成[工作單](WORK-2026-12-16-sprites.md)，尚未改程式。
 - 分支 / 提交：`claude/W08g-sprite-brief`
