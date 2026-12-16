@@ -19,10 +19,11 @@
 - 做了什麼：依決策 0013，Tickerscape 經使用者同意後下載永豐官方程式、核對 SHA-256，用已存的 Key 在背景啟動，隨程式結束。契約新增 `needsSecret`、`save_api_key` 的 `secret`、三個服務指令、下載進度事件、問題代碼 `service_not_installed`（五語系已加）。沒有存 Key 時，仍沿用使用者自己啟動的服務。
 - 分支 / 提交：`claude/W03-shioaji-service`
 - 驗證方式與結果（Windows）：clippy 與全部 Rust、前端檢查通過。假的永豐程式跑完啟動、串流、換清單、移除 Key，連續 45 次通過。實際程式完成真正的下載、安裝、拒絕格式錯誤的 Key、移除。
-- 沒有測到：真正的 Key 登入與行情串流、行情專用 Key 能否登入；macOS 上執行永豐程式；設定介面（尚未做）。
+- human 以自己的永豐 Key 執行 `live_managed` 通過（claude 沒有看到輸出）。
+- 沒有測到：macOS 上執行永豐程式；設定介面（尚未做）。在 Secret 欄位完成前，介面先隱藏永豐的 Key 欄位。
+- 審查並修正 #30（預覽頁事件送錯、凍結後補送）、#31（Key 欄位標籤、移除 Key 後重新檢查清單）、#32（啟動指令、五款主題實際截圖）。本分支已含這三個分支，請在它們之後合併。
 - 已知問題：AdGuard 會擋住新位置的永豐程式，狀態為 `unreachable`。使用者要把 `programPath` 加入排除清單，介面必須說明。
 - 下一步：
-  - human：見 PR 說明，用自己的 Key 執行 `live_managed`。
   - antigravity：確認契約；D5 已補上 Secret 欄位與服務安裝畫面，等這個 PR 合併後再做該部分。
 - human 的決定：G4 星夜湖畔選 **B**；Finnhub Key 已由 human 測試（claude 沒有看到輸出）。
 - 需要對方或 human 決定的事：G4-B 能否隨專案散布（決策 0014 只涵蓋 G2-B 與 G3-C）。

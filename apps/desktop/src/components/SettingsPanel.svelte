@@ -441,7 +441,8 @@
           {@const inTauri = isTauriRuntime()}
           {@const isRegistered = Boolean(coreInfo)}
           {@const isPlanned = inTauri ? providersLoaded && !isRegistered : false}
-          {@const canEditKey = inTauri && Boolean(coreInfo?.needsKey)}
+          <!-- TODO(W09): a second field for the secret; a key alone cannot be saved. -->
+          {@const canEditKey = inTauri && Boolean(coreInfo?.needsKey && !coreInfo.needsSecret)}
           {@const hasSavedKey = Boolean(coreInfo?.hasKey)}
           {@const canTest = inTauri && isRegistered}
           {@const testRes = testResults[provider.id]}

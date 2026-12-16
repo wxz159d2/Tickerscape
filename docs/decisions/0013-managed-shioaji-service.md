@@ -56,4 +56,4 @@
 - 新增 `crates/service`（下載、核對、監護）與 `crates/providers/src/shioaji_service.rs`。
 - 直接引用 `sha2`（MIT 或 Apache-2.0）與 `windows`（決策 0008）。兩者原本就在相依清單中，沒有新增第三方套件。解壓縮使用系統內建的 `tar`。
 - 原提案另有「記下程序編號，下次啟動時清理」。實測強制結束 Tickerscape 後，服務確實跟著結束，所以省略，避免誤關其他程式。
-- 尚未以真正的 Key 實測：行情串流、行情專用 Key 能否登入。尚未在 macOS 執行永豐的程式。
+- `human` 於 2026-12-16 以自己的 Key 實測通過（`live_managed`：登入、搜尋、行情）。所用 Key 是否只有行情權限未記錄。尚未在 macOS 執行永豐的程式。
