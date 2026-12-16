@@ -78,5 +78,20 @@
   "settings.stealth.unfreeze": "정지 해제",
   "settings.stealth.decodeTitle": "해독 카드 (혼자 볼 때만 펼치는 요약)",
   "settings.stealth.decodeFrozen": "보스 키 활성화됨 — 해독 카드와 신호가 숨겨졌습니다.",
-  "settings.stealth.colorOverride": "등락 색상 기준"
+  "settings.stealth.colorOverride": "등락 색상 기준",
+  "settings.wizard.keyLabel": "{provider} API 키",
+  "settings.wizard.planned": "계획 중",
+  "settings.wizard.keySavedBadge": "저장됨",
+  "settings.wizard.savingKey": "확인 및 저장 중…",
+  "settings.wizard.keySavedOk": "연결을 확인하고 OS 키체인에 저장했습니다.",
+  "settings.wizard.removeKey": "키 제거",
+  "settings.wizard.confirmRemoveKey": "제거 확인",
+  "settings.wizard.cancel": "취소",
+  "settings.wizard.keyRemovedOk": "OS 키체인에서 키를 제거했습니다.",
+  "settings.wizard.keyError.empty_key": "저장하기 전에 API 키를 입력해 주세요.",
+  "settings.wizard.keyError.key_not_needed": "이 데이터 소스는 API 키가 필요하지 않습니다.",
+  "settings.wizard.keyError.keychain_unavailable": "시스템 키체인을 사용할 수 없거나 접근이 거부되었습니다. 키는 저장되지 않았습니다.",
+  "settings.wizard.keyError.generic": "API 키를 저장하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.",
+  "settings.wizard.browserKeyNote": "OS 키체인에 API 키를 저장하는 기능은 데스크톱 앱에서 제공됩니다.",
+  "settings.watchlist.goToKey": "API 키 설정으로 이동"
 }

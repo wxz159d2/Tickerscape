@@ -30,6 +30,14 @@ export async function listProviders(): Promise<ProviderInfo[]> {
   return invoke<ProviderInfo[]>("list_providers");
 }
 
+export async function saveApiKey(provider: string, key: string): Promise<ProviderTestResult> {
+  return invoke<ProviderTestResult>("save_api_key", { provider, key });
+}
+
+export async function removeApiKey(provider: string): Promise<void> {
+  return invoke<void>("remove_api_key", { provider });
+}
+
 export async function testProvider(provider: string): Promise<ProviderTestResult> {
   return invoke<ProviderTestResult>("test_provider", { provider });
 }
