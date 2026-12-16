@@ -107,9 +107,39 @@ function drawLayerWithVariants(
   ctx.globalAlpha = baseAlpha;
 }
 
+export interface CoverRect {
+  drawW: number;
+  drawH: number;
+  originX: number;
+  originY: number;
+}
+
+/**
+ * Computes an aspect-ratio-preserving "cover" rectangle with overscan so
+ * landscape layer packs never stretch vertically on portrait monitors or
+ * expose edges during 5% parallax shifts.
+ */
+export function computeCoverRect(
+  packCanvas: { width: number; height: number },
+  viewport: { width: number; height: number },
+  overscan = 1.08,
+): CoverRect {
+  const srcW = Math.max(1, packCanvas.width);
+  const srcH = Math.max(1, packCanvas.height);
+  const scale = Math.max(viewport.width / srcW, viewport.height / srcH) * overscan;
+  const drawW = srcW * scale;
+  const drawH = srcH * scale;
+  return {
+    drawW,
+    drawH,
+    originX: (viewport.width - drawW) / 2,
+    originY: (viewport.height - drawH) / 2,
+  };
+}
+
 /**
  * Renders one frame of a layered-scene pack onto a 2D canvas context.
- * Overscans by 8% so 5% parallax shifts never expose canvas edges.
+ * Uses aspect-preserving cover fit + 8% overscan so parallax never exposes edges.
  */
 export function renderLayeredScene(
   ctx: CanvasRenderingContext2D,
@@ -127,12 +157,12 @@ export function renderLayeredScene(
   const brightness = frozen ? 1 : 0.72 + params.light * 0.42;
   ctx.filter = `brightness(${brightness.toFixed(3)})`;
 
-  // 8% overscan so parallax never exposes edges (contract safe-zone: 90% central)
-  const overscan = 1.08;
-  const drawW = width * overscan;
-  const drawH = height * overscan;
-  const originX = (width - drawW) / 2;
-  const originY = (height - drawH) / 2;
+  // Aspect-preserving cover fit + 8% overscan (contract safe-zone: 90% central)
+  const { drawW, drawH, originX, originY } = computeCoverRect(
+    renderable.pack.canvas,
+    { width, height },
+    1.08,
+  );
 
   for (const layer of renderable.pack.layers) {
     const assets = renderable.assets[layer.id];
