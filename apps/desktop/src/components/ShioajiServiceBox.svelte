@@ -323,13 +323,13 @@
   }
   .badge.installed,
   .badge.phase-running {
-    border-color: var(--ok);
-    color: var(--ok);
+    border-color: var(--status-ok);
+    color: var(--status-ok);
   }
   .badge.phase-failed,
   .badge.warn {
-    border-color: #d97706;
-    color: #d97706;
+    border-color: var(--status-warn);
+    color: var(--status-warn);
   }
   .consent-box {
     display: flex;
@@ -422,8 +422,8 @@
   .problem-box {
     padding: 8px 10px;
     border-radius: var(--radius-sm);
-    border: 1px solid #d97706;
-    background: color-mix(in srgb, #d97706 10%, transparent);
+    border: 1px solid var(--status-warn);
+    background: color-mix(in srgb, var(--status-warn) 10%, transparent);
     font-size: 12px;
     display: flex;
     flex-direction: column;
@@ -444,9 +444,9 @@
     color: var(--text-muted);
   }
   .feedback.ok {
-    color: var(--ok);
+    color: var(--status-ok);
   }
   .feedback.err {
-    color: #ef4444;
+    color: var(--status-err);
   }
 </style>
