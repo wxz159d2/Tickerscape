@@ -31,6 +31,7 @@
     testProvider,
   } from "../lib/ipc.ts";
   import { ALL_MARKETS, PROVIDER_CATALOG, recommendProvidersForMarkets } from "../lib/providers.ts";
+  import { resyncWatchlistAfterServiceRemoval } from "../lib/shioaji.ts";
   import ShioajiServiceBox from "./ShioajiServiceBox.svelte";
 
   interface Props {
@@ -56,6 +57,7 @@
   let removingKey = $state<Record<string, boolean>>({});
   let confirmingRemove = $state<Record<string, boolean>>({});
   let keyFeedback = $state<Record<string, { ok: boolean; text: string }>>({});
+  let shioajiRefreshTick = $state(0);
 
   const recommended = $derived(recommendProvidersForMarkets(selectedMarkets));
 
@@ -111,6 +113,7 @@
       keyFeedback = { ...keyFeedback, [id]: { ok: false, text: formatApiKeyError(err) } };
     } finally {
       savingKey = { ...savingKey, [id]: false };
+      if (id === "shioaji") shioajiRefreshTick += 1;
     }
   }
 
@@ -132,6 +135,7 @@
       keyFeedback = { ...keyFeedback, [id]: { ok: false, text: formatApiKeyError(err) } };
     } finally {
       removingKey = { ...removingKey, [id]: false };
+      if (id === "shioaji") shioajiRefreshTick += 1;
     }
   }
 
@@ -203,6 +207,7 @@
       };
     } finally {
       testingProvider = { ...testingProvider, [id]: false };
+      if (id === "shioaji") shioajiRefreshTick += 1;
     }
   }
 
@@ -484,10 +489,10 @@
                   {provider.delayed ? t("settings.wizard.delayed") : t("settings.wizard.realtime")}
                 </span>
                 <span class="tag">
-                  {#if provider.localService}
-                    {t("settings.wizard.localCliAuth")}
-                  {:else if (coreInfo?.needsKey ?? provider.needsKey)}
+                  {#if (coreInfo?.needsKey ?? provider.needsKey)}
                     {t("settings.wizard.needsKey")}
+                  {:else if provider.localService}
+                    {t("settings.wizard.localCliAuth")}
                   {:else}
                     {t("settings.wizard.noKey")}
                   {/if}
@@ -617,6 +622,7 @@
             {#if provider.id === "shioaji"}
               <ShioajiServiceBox
                 {locale}
+                refreshTick={shioajiRefreshTick}
                 onInstalled={() => {
                   watchProblems = watchProblems.filter(
                     (p) => p.reason !== "service_not_installed",
@@ -625,6 +631,10 @@
                 }}
                 onRemoved={() => {
                   void refreshProviders();
+                  void resyncWatchlistAfterServiceRemoval(getWatchlist, async (saved) => {
+                    await syncWatchlistToCore(saved);
+                    return watchProblems;
+                  });
                 }}
               />
               <details class="shioaji-guide">

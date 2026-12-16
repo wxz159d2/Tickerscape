@@ -1,4 +1,8 @@
-import type { ShioajiDownloadProgress } from "@tickerscape/contracts";
+import type {
+  ShioajiDownloadProgress,
+  ShioajiServiceState,
+  WatchProblem,
+} from "@tickerscape/contracts";
 
 export const SHIOAJI_ERROR_CODES = [
   "unsupported_platform",
@@ -41,4 +45,76 @@ export function downloadProgressPct(progress: ShioajiDownloadProgress | null): n
   if (!progress || progress.totalBytes <= 0) return 0;
   const pct = (progress.receivedBytes / progress.totalBytes) * 100;
   return Math.max(0, Math.min(100, Math.round(pct)));
+}
+
+/**
+ * Returns true while the managed service is still booting and should be polled.
+ */
+export function shouldPollShioajiPhase(state: ShioajiServiceState | null): boolean {
+  return state?.phase === "starting";
+}
+
+export interface ShioajiRefreshController {
+  refresh(): Promise<ShioajiServiceState | null>;
+  dispose(): void;
+}
+
+/**
+ * Fetches `get_shioaji_service` and automatically continues polling while
+ * `phase === "starting"` until a terminal state (`running`, `stopped`, `failed`) arrives.
+ */
+export function createShioajiRefreshController(
+  fetchState: () => Promise<ShioajiServiceState>,
+  onUpdate: (state: ShioajiServiceState | null) => void,
+  pollIntervalMs = 1500,
+): ShioajiRefreshController {
+  let disposed = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  async function refresh(): Promise<ShioajiServiceState | null> {
+    if (disposed) return null;
+    clearTimer();
+    try {
+      const next = await fetchState();
+      if (disposed) return null;
+      onUpdate(next);
+      if (shouldPollShioajiPhase(next)) {
+        timer = setTimeout(() => {
+          void refresh();
+        }, pollIntervalMs);
+      }
+      return next;
+    } catch {
+      if (!disposed) onUpdate(null);
+      return null;
+    }
+  }
+
+  return {
+    refresh,
+    dispose() {
+      disposed = true;
+      clearTimer();
+    },
+  };
+}
+
+/**
+ * After removing the managed Shioaji service, re-submits any saved watchlist
+ * so the core reports `service_not_installed` problems immediately.
+ */
+export async function resyncWatchlistAfterServiceRemoval(
+  loadWatchlist: () => Promise<string[]>,
+  syncWatchlist: (assets: string[]) => Promise<WatchProblem[]>,
+): Promise<WatchProblem[]> {
+  const saved = await loadWatchlist();
+  if (saved.length === 0) return [];
+  return syncWatchlist(saved);
 }

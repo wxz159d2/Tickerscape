@@ -14,18 +14,21 @@
     removeShioajiService,
   } from "../lib/ipc.ts";
   import {
+    createShioajiRefreshController,
     downloadProgressPct,
     formatDownloadSize,
     parseShioajiErrorCode,
+    type ShioajiRefreshController,
   } from "../lib/shioaji.ts";
 
   interface Props {
     locale: Locale;
+    refreshTick?: number;
     onInstalled?: () => void;
     onRemoved?: () => void;
   }
 
-  let { locale, onInstalled, onRemoved }: Props = $props();
+  let { locale, refreshTick = 0, onInstalled, onRemoved }: Props = $props();
   const t = (key: string, values?: Record<string, string | number>) =>
     formatMessage(locale, key, values);
 
@@ -38,22 +41,27 @@
   let progress = $state<ShioajiDownloadProgress | null>(null);
   let feedback = $state<{ ok: boolean; text: string } | null>(null);
   let unlistenDownload: (() => void) | null = null;
+  let controller: ShioajiRefreshController | null = null;
   let destroyed = false;
 
   const pct = $derived(downloadProgressPct(progress));
 
   export async function refresh(): Promise<void> {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime() || !controller) return;
     loading = true;
     try {
-      const next = await getShioajiService();
-      if (!destroyed) service = next;
-    } catch {
-      if (!destroyed) service = null;
+      await controller.refresh();
     } finally {
       if (!destroyed) loading = false;
     }
   }
+
+  $effect(() => {
+    // Re-fetch service status whenever parent completes key save/test/remove
+    if (refreshTick > 0) {
+      void refresh();
+    }
+  });
 
   function formatServiceError(err: unknown): string {
     const code = parseShioajiErrorCode(err);
@@ -109,6 +117,13 @@
 
   onMount(() => {
     if (!isTauriRuntime()) return;
+    controller = createShioajiRefreshController(
+      getShioajiService,
+      (next) => {
+        if (!destroyed) service = next;
+      },
+      1500,
+    );
     void refresh();
     void listenShioajiDownload((p) => {
       if (!destroyed) progress = p;
@@ -120,6 +135,8 @@
 
   onDestroy(() => {
     destroyed = true;
+    controller?.dispose();
+    controller = null;
     unlistenDownload?.();
     unlistenDownload = null;
   });
@@ -160,7 +177,7 @@
   {:else if service}
     {#if !service.installed}
       {#if installing}
-        <div class="progress-wrap" role="status" aria-live="polite">
+        <div class="progress-wrap">
           <progress max="100" value={pct}></progress>
           <span class="hint">
             {t("settings.shioaji.downloading", {
@@ -263,7 +280,7 @@
     {/if}
 
     {#if feedback}
-      <p class="feedback" class:ok={feedback.ok} class:err={!feedback.ok}>
+      <p class="feedback" role="status" aria-live="polite" class:ok={feedback.ok} class:err={!feedback.ok}>
         {feedback.text}
       </p>
     {/if}
