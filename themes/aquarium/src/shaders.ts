@@ -93,85 +93,111 @@ precision highp float;
 
 // Per-instance attributes:
 // aPosSize: (x, y, size, depth)
-// aMotion:  (angleRad, tailPhase, flipped, unused)
+// aMotion:  (pitchRad, tailPhase, yaw in [-1, 1], variantSlot)
 layout(location = 0) in vec4 aPosSize;
 layout(location = 1) in vec4 aMotion;
 
 uniform float uAspect;
+uniform float uActivity;
+uniform float uSlotCount;
 
-out vec2 vLocal;
+out vec2 vUv;
 out float vDepth;
-out float vTailPhase;
+out float vSideY;
+out float vTurn;
+out float vSpine;
+
+const int SEGMENTS = 8;
 
 void main() {
-  vec2 corner = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0, (gl_VertexID & 2) == 0 ? -1.0 : 1.0);
-  vLocal = corner;
+  int seg = gl_VertexID >> 1;
+  // side: -1 = ventral (belly), +1 = dorsal (top fin)
+  float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
+  // s: 0 = forked tail tip, 1 = nose
+  float s = float(seg) / float(SEGMENTS);
+
   vDepth = aPosSize.w;
-  vTailPhase = aMotion.y;
+  vSideY = side;
+  vSpine = s;
+
+  float yaw = clamp(aMotion.z, -1.0, 1.0);
+  float signYaw = yaw < 0.0 ? -1.0 : 1.0;
+  float absYaw = abs(yaw);
+  vTurn = 1.0 - absYaw;
 
   float portraitScale = min(1.0, uAspect);
-  float halfW = aPosSize.z * 1.65 * portraitScale;
-  float halfH = aPosSize.z * 0.62 * portraitScale;
-  float facing = aMotion.z < 0.0 ? -1.0 : 1.0;
-  vec2 local = vec2(corner.x * halfW * facing, corner.y * halfH);
+  // Sprite slots have 2:1 aspect ratio; foreshorten smoothly during 3D-like turns
+  float foreshorten = mix(0.28, 1.0, absYaw);
+  float halfW = aPosSize.z * 1.15 * portraitScale * foreshorten;
+  float halfH = aPosSize.z * 0.575 * portraitScale;
+
+  // Head-to-tail travelling sinusoidal spine wave + subtle turn flex
+  float amp = (0.045 + 0.165 * pow(1.0 - s, 1.55)) * (0.65 + uActivity * 0.55);
+  float wag = sin(aMotion.y - s * 5.8) * amp * halfH * 2.2;
+  float turnCurve = vTurn * 0.14 * pow(1.0 - s, 1.4) * halfH * signYaw;
+
+  vec2 local = vec2(
+    (s * 2.0 - 1.0) * halfW * signYaw,
+    side * halfH + wag + turnCurve
+  );
 
   float c = cos(aMotion.x);
-  float s = sin(aMotion.x);
-  vec2 rot = vec2(local.x * c - local.y * s, local.x * s + local.y * c);
+  float sn = sin(aMotion.x);
+  vec2 rot = vec2(local.x * c - local.y * sn, local.x * sn + local.y * c);
   rot.x /= max(0.4, uAspect);
 
   vec2 pos = aPosSize.xy + rot;
+
+  // Vertical atlas slots: each slot holds a right-facing fish (u=0 tail, u=1 nose)
+  float slot = floor(aMotion.w + 0.5);
+  float localV = 0.5 - side * 0.5;
+  vUv = vec2(s, (slot + localV) / max(1.0, uSlotCount));
+
   gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
 export const FISH_FS = `#version 300 es
 precision highp float;
 
-in vec2 vLocal;
+in vec2 vUv;
 in float vDepth;
-in float vTailPhase;
+in float vSideY;
+in float vTurn;
+in float vSpine;
 
+uniform sampler2D uFishAtlas;
 uniform float uBuoyancy;
 uniform float uClarity;
 
 out vec4 fragColor;
 
 void main() {
-  // Natural fusiform silhouette with gentle swimming tail undulation
-  float x = vLocal.x;
-  float wag = sin(vTailPhase) * 0.24 * smoothstep(0.1, -1.0, x);
-  float y = vLocal.y - wag;
+  vec4 tex = texture(uFishAtlas, vUv);
+  if (tex.a < 0.02) discard;
 
-  // Body spans x in [-0.42, 0.88]
-  float bx = (x - 0.23) / 0.65;
-  float bodyHalfH = 0.42 * sqrt(max(0.0, 1.0 - bx * bx)) * (0.7 + 0.3 * smoothstep(-0.6, 0.5, x));
-  float bodyMask = 1.0 - smoothstep(bodyHalfH - 0.07, bodyHalfH + 0.05, abs(y));
-  bodyMask *= step(-0.48, x) * step(x, 0.9);
+  // Un-premultiply after premultiplied-alpha mipmap sampling to eliminate dark edge fringes
+  vec3 col = tex.rgb / max(tex.a, 0.001);
 
-  // Forked tail fin spans x in [-0.96, -0.35]
-  float tailT = clamp((-0.35 - x) / 0.61, 0.0, 1.0);
-  float tailOuter = mix(0.11, 0.54, tailT);
-  float tailInner = mix(0.0, 0.2, smoothstep(0.45, 1.0, tailT));
-  float ay = abs(y);
-  float tailMask =
-    (1.0 - smoothstep(tailOuter - 0.06, tailOuter + 0.05, ay)) *
-    smoothstep(tailInner - 0.05, tailInner + 0.06, ay) *
-    step(-0.96, x) * step(x, -0.34);
+  // Underwater ambient color balance matching G3-C turquoise-to-indigo water
+  vec3 deepWaterTint = vec3(0.42, 0.68, 0.86);
+  vec3 sunlitTint = vec3(0.76, 0.94, 0.96);
+  col *= mix(deepWaterTint, sunlitTint, uBuoyancy * 0.65 + vDepth * 0.35);
 
-  float alpha = max(bodyMask, tailMask * 0.85);
-  if (alpha < 0.02) discard;
+  // Subtle 3D cylindrical body shading during yaw turns so turning never looks paper-flat
+  float turnShade = mix(1.0, 0.72 + 0.28 * vSpine, vTurn);
+  col *= turnShade;
 
-  // Distant fish are darker, dimmer, and bluer (underwater atmospheric perspective)
-  vec3 farCol = mix(vec3(0.06, 0.18, 0.28), vec3(0.08, 0.27, 0.36), uBuoyancy);
-  vec3 nearCol = mix(vec3(0.14, 0.30, 0.40), vec3(0.24, 0.48, 0.55), uBuoyancy);
-  vec3 col = mix(farCol, nearCol, vDepth);
+  // Soft overhead sunlit dorsal rim highlight
+  float dorsalRim = smoothstep(0.12, 0.88, vSideY) * (0.14 + uClarity * 0.22) * vDepth;
+  col += vec3(0.46, 0.86, 0.94) * dorsalRim;
 
-  // Subtle top-edge specular rim catching overhead light
-  float rim = smoothstep(0.08, 0.38, y) * (0.28 + uClarity * 0.35) * vDepth;
-  col += vec3(0.62, 0.88, 0.95) * rim;
+  // Underwater atmospheric perspective: distant fish blend softly into deep reef water
+  vec3 waterFog = mix(vec3(0.04, 0.14, 0.22), vec3(0.08, 0.28, 0.35), uBuoyancy);
+  float fogAmt = (1.0 - vDepth) * (0.56 + (1.0 - uClarity) * 0.24);
+  col = mix(col, waterFog, clamp(fogAmt, 0.0, 0.82));
 
-  float depthAlpha = mix(0.32 + uClarity * 0.28, 0.86, vDepth);
-  fragColor = vec4(col, alpha * depthAlpha);
+  float depthAlpha = mix(0.55 + uClarity * 0.20, 0.96, vDepth);
+  fragColor = vec4(clamp(col, 0.0, 1.0), tex.a * depthAlpha);
 }`;
 
 export const PARTICLE_VS = `#version 300 es

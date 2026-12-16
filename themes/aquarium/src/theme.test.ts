@@ -39,6 +39,27 @@ describe("aquarium theme", () => {
     expect(meanHigh).toBeGreaterThan(meanLow + 0.15);
     for (const f of high.fish) {
       expect(Number.isFinite(f.x) && Number.isFinite(f.y)).toBe(true);
+      expect(f.yaw).toBeGreaterThanOrEqual(-1);
+      expect(f.yaw).toBeLessThanOrEqual(1);
+      expect(f.variant === 0 || f.variant === 1).toBe(true);
     }
+  });
+
+  it("interpolates yaw smoothly instead of snapping when fish reverse direction", () => {
+    const sim = new ReefSimulation(1, 0, 0);
+    const fish = sim.fish[0]!;
+    fish.vx = 0.08;
+    fish.yaw = 1;
+    fish.basinRoamer = true;
+    fish.x = 0.92;
+    let sawIntermediateYaw = false;
+    for (let i = 0; i < 90; i += 1) {
+      sim.step(1 / 30, 0.5, 0.5, 0.3, 0);
+      if (Math.abs(fish.yaw) < 0.7) {
+        sawIntermediateYaw = true;
+        break;
+      }
+    }
+    expect(sawIntermediateYaw).toBe(true);
   });
 });
