@@ -8,12 +8,12 @@ import {
   type Scene,
   type Texture,
 } from "@tickerscape/theme-sdk/webgl";
-import { generateFieldBlades, type BladeInstance } from "./blades.ts";
+import { generateFieldClumps, type LeekClump } from "./blades.ts";
 import { coverFit, type LeekPlate } from "./plate.ts";
 import {
   BACKDROP_FS,
-  BLADE_FS,
-  BLADE_VS,
+  CLUMP_FS,
+  CLUMP_VS,
   WEATHER_FS,
   WEATHER_VS,
 } from "./shaders.ts";
@@ -28,9 +28,9 @@ export interface LeekFrame {
   cut: number;
 }
 
-const DEFAULT_BLADE_COUNT = 2000;
-const BLADE_VERTICES = 16; // 7-segment triangle strip (2 * 8 vertices)
+const CLUMP_VERTICES = 16; // 7-segment vertical bending strip (2 * 8 vertices)
 const MAX_WEATHER = 220;
+const SLOT_SIZE = 512;
 
 interface RainDrop {
   x: number;
@@ -54,32 +54,67 @@ function seeded(i: number): number {
 }
 
 /**
- * Instanced curved-blade mesh: uploads static blade geometry once and draws a
- * variable prefix (`count`) in a single instanced WebGL2 draw call.
+ * Packs the 3 realistic leek clump sprites side-by-side into a single mipmapped
+ * WebGL2 texture atlas so all terraced rows render in one instanced draw call.
  */
-class BladeFieldMesh {
+function buildLeekAtlas(
+  gl: WebGL2RenderingContext,
+  leeks: readonly [HTMLImageElement, HTMLImageElement, HTMLImageElement],
+): Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = SLOT_SIZE * 3;
+  canvas.height = SLOT_SIZE;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < 3; i += 1) {
+      const img = leeks[i]!;
+      const scale = Math.min((SLOT_SIZE - 8) / img.naturalWidth, (SLOT_SIZE - 8) / img.naturalHeight);
+      const dw = img.naturalWidth * scale;
+      const dh = img.naturalHeight * scale;
+      const dx = i * SLOT_SIZE + (SLOT_SIZE - dw) * 0.5;
+      const dy = SLOT_SIZE - dh; // bottom-align clump base to v=1
+      ctx.drawImage(img, dx, dy, dw, dh);
+    }
+  }
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return { tex };
+}
+
+class ClumpFieldMesh {
   private readonly gl: WebGL2RenderingContext;
   private readonly vao: WebGLVertexArrayObject;
   private readonly buffer: WebGLBuffer;
   readonly total: number;
 
-  constructor(gl: WebGL2RenderingContext, blades: readonly BladeInstance[]) {
+  constructor(gl: WebGL2RenderingContext, clumps: readonly LeekClump[]) {
     this.gl = gl;
-    this.total = blades.length;
+    this.total = clumps.length;
     const stride = 8;
-    const data = new Float32Array(blades.length * stride);
-    for (let i = 0; i < blades.length; i += 1) {
-      const b = blades[i];
-      if (!b) continue;
+    const data = new Float32Array(clumps.length * stride);
+    for (let i = 0; i < clumps.length; i += 1) {
+      const c = clumps[i]!;
       const o = i * stride;
-      data[o] = b.x;
-      data[o + 1] = b.y;
-      data[o + 2] = b.depth;
-      data[o + 3] = b.height;
-      data[o + 4] = b.width;
-      data[o + 5] = b.lean;
-      data[o + 6] = b.seed;
-      data[o + 7] = 0;
+      data[o] = c.x;
+      data[o + 1] = c.y;
+      data[o + 2] = c.depth;
+      data[o + 3] = c.height;
+      data[o + 4] = c.variant;
+      data[o + 5] = c.flip;
+      data[o + 6] = c.phase;
+      data[o + 7] = c.seed;
     }
 
     this.buffer = gl.createBuffer();
@@ -99,14 +134,12 @@ class BladeFieldMesh {
     gl.bindVertexArray(null);
   }
 
-  draw(instanceCount: number): void {
-    const count = Math.max(0, Math.min(this.total, instanceCount));
-    if (count === 0) return;
+  draw(): void {
     const { gl } = this;
     gl.bindVertexArray(this.vao);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, BLADE_VERTICES, count);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, CLUMP_VERTICES, this.total);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
   }
@@ -115,25 +148,27 @@ class BladeFieldMesh {
 export class LeekFieldScene implements Scene<LeekFrame> {
   private readonly gl: WebGL2RenderingContext;
   private readonly backdrop: Program;
-  private readonly bladeProg: Program;
+  private readonly clumpProg: Program;
   private readonly weatherProg: Program;
   private readonly fieldTex: Texture;
+  private readonly atlasTex: Texture;
   private readonly fieldAspect: number;
-  private readonly blades: BladeFieldMesh;
+  private readonly clumps: ClumpFieldMesh;
   private readonly weatherBatch: QuadBatch;
   private readonly rainDrops: RainDrop[] = [];
   private readonly motes: PollenMote[] = [];
 
   private timeSec = 0;
 
-  constructor(gl: WebGL2RenderingContext, plate: LeekPlate, bladeCount = DEFAULT_BLADE_COUNT) {
+  constructor(gl: WebGL2RenderingContext, plate: LeekPlate) {
     this.gl = gl;
     this.backdrop = createProgram(gl, BACKDROP_FS);
-    this.bladeProg = createProgram(gl, BLADE_FS, BLADE_VS);
+    this.clumpProg = createProgram(gl, CLUMP_FS, CLUMP_VS);
     this.weatherProg = createProgram(gl, WEATHER_FS, WEATHER_VS);
     this.fieldTex = createImageTexture(gl, plate.field, true);
+    this.atlasTex = buildLeekAtlas(gl, plate.leeks);
     this.fieldAspect = plate.field.naturalWidth / Math.max(1, plate.field.naturalHeight);
-    this.blades = new BladeFieldMesh(gl, generateFieldBlades(bladeCount));
+    this.clumps = new ClumpFieldMesh(gl, generateFieldClumps());
     this.weatherBatch = new QuadBatch(gl, MAX_WEATHER, [4, 4]);
 
     for (let i = 0; i < 160; i += 1) {
@@ -174,7 +209,6 @@ export class LeekFieldScene implements Scene<LeekFrame> {
     use(gl, this.backdrop, null, {
       uField: this.fieldTex,
       uFit: fit,
-      uTime: this.timeSec,
       uSunlight: frame.sunlight,
       uRain: frame.rain,
       uDim: frame.dim,
@@ -182,8 +216,10 @@ export class LeekFieldScene implements Scene<LeekFrame> {
     });
     fill(gl);
 
-    // 2. Instanced swaying meadow / leek blades with backlit edges
-    use(gl, this.bladeProg, null, {
+    // 2. Instanced realistic leek clumps planted along background terraced furrows
+    use(gl, this.clumpProg, null, {
+      uAtlas: this.atlasTex,
+      uFit: fit,
       uAspect: aspect,
       uTime: this.timeSec,
       uGrowth: frame.growth,
@@ -193,7 +229,7 @@ export class LeekFieldScene implements Scene<LeekFrame> {
       uDim: frame.dim,
       uCut: frame.cut,
     });
-    this.blades.draw(this.blades.total);
+    this.clumps.draw();
 
     // 3. Rain streaks & warm golden pollen motes
     this.weatherBatch.reset();

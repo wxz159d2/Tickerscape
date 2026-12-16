@@ -1,7 +1,11 @@
 import fieldUrl from "../assets/field.webp?url";
+import leekAUrl from "../assets/leek-a.webp?url";
+import leekBUrl from "../assets/leek-b.webp?url";
+import leekCUrl from "../assets/leek-c.webp?url";
 
 export interface LeekPlate {
   field: HTMLImageElement;
+  leeks: readonly [HTMLImageElement, HTMLImageElement, HTMLImageElement];
 }
 
 let cached: LeekPlate | null = null;
@@ -24,8 +28,13 @@ export function getLoadedPlate(): LeekPlate | null {
 export function preloadLeekField(): Promise<void> {
   if (cached) return Promise.resolve();
   if (!loading) {
-    loading = loadImage(fieldUrl).then((field) => {
-      cached = { field };
+    loading = Promise.all([
+      loadImage(fieldUrl),
+      loadImage(leekAUrl),
+      loadImage(leekBUrl),
+      loadImage(leekCUrl),
+    ]).then(([field, a, b, c]) => {
+      cached = { field, leeks: [a, b, c] };
       return cached;
     });
   }

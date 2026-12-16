@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import { activeBladeCount, generateFieldBlades, hillsideHorizonY } from "./blades.ts";
+import { generateFieldClumps } from "./blades.ts";
 import { resolveLeekParams } from "./index.ts";
 
 describe("leek-field theme", () => {
@@ -22,13 +22,19 @@ describe("leek-field theme", () => {
     );
   });
 
-  it("generates depth-sorted blades under the hillside contour and scales density with growth", () => {
-    const blades = generateFieldBlades(600);
-    expect(blades.length).toBe(600);
-    for (let i = 1; i < blades.length; i += 1) {
-      expect(blades[i]!.depth).toBeGreaterThanOrEqual(blades[i - 1]!.depth);
-      expect(blades[i]!.y).toBeLessThanOrEqual(hillsideHorizonY(blades[i]!.x) + 0.02);
+  it("plants depth-sorted leek clumps along terraced furrows keeping upper third clear", () => {
+    const clumps = generateFieldClumps();
+    expect(clumps.length).toBeGreaterThan(200);
+    const variants = new Set<number>();
+    for (let i = 0; i < clumps.length; i += 1) {
+      const c = clumps[i]!;
+      variants.add(c.variant);
+      expect(c.y).toBeGreaterThan(0.1);
+      expect(c.y).toBeLessThan(0.52);
+      if (i > 0) {
+        expect(c.depth).toBeGreaterThanOrEqual(clumps[i - 1]!.depth);
+      }
     }
-    expect(activeBladeCount(2000, 1)).toBeGreaterThan(activeBladeCount(2000, 0));
+    expect(variants.size).toBe(3);
   });
 });
