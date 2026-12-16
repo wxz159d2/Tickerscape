@@ -34,6 +34,15 @@ export interface SnowSpeck {
   alpha: number;
 }
 
+export const WRAP_MARGIN = 0.12;
+export const WRAP_SPAN = 1 + WRAP_MARGIN * 2;
+
+function wrapX(x: number): number {
+  let shifted = (x + WRAP_MARGIN) % WRAP_SPAN;
+  if (shifted < 0) shifted += WRAP_SPAN;
+  return shifted - WRAP_MARGIN;
+}
+
 function seeded(i: number): number {
   const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);
@@ -55,7 +64,7 @@ export class ReefSimulation {
       const speed = (0.04 + seeded(i * 3 + 2) * 0.03) * (0.55 + depth * 0.6);
       const variant = seeded(i * 5 + 9) < 0.62 ? 0 : 1;
       this.fish.push({
-        x: seeded(i * 5 + 1),
+        x: -WRAP_MARGIN + seeded(i * 5 + 1) * WRAP_SPAN,
         y: 0.30 + seeded(i * 5 + 2) * 0.44,
         vx: dir * speed,
         vy: (seeded(i * 5 + 3) - 0.5) * 0.015,
@@ -119,8 +128,8 @@ export class ReefSimulation {
         if (!o || Math.abs(f.depth - o.depth) > 0.28) continue;
 
         let dx = o.x - f.x;
-        if (dx > 0.5) dx -= 1;
-        if (dx < -0.5) dx += 1;
+        if (dx > WRAP_SPAN * 0.5) dx -= WRAP_SPAN;
+        if (dx < -WRAP_SPAN * 0.5) dx += WRAP_SPAN;
         const dy = o.y - f.y;
         const distSq = dx * dx + dy * dy;
         if (distSq < neighborRadius * neighborRadius && distSq > 1e-6) {
@@ -188,7 +197,7 @@ export class ReefSimulation {
       const yawStep = Math.min(1, dt * (2.6 + activity * 2.4));
       f.yaw += (targetYaw - f.yaw) * yawStep;
 
-      f.x = (f.x + f.vx * dt + 1) % 1;
+      f.x = wrapX(f.x + f.vx * dt);
       f.y = Math.max(0.16, Math.min(0.92, f.y + f.vy * dt));
       f.phase += dt * (4.8 + activity * 9.5);
     }

@@ -104,8 +104,9 @@ uniform float uSlotCount;
 out vec2 vUv;
 out float vDepth;
 out float vSideY;
-out float vTurn;
+out float vAbsYaw;
 out float vSpine;
+out float vTailBeat;
 
 const int SEGMENTS = 8;
 
@@ -123,22 +124,26 @@ void main() {
   float yaw = clamp(aMotion.z, -1.0, 1.0);
   float signYaw = yaw < 0.0 ? -1.0 : 1.0;
   float absYaw = abs(yaw);
-  vTurn = 1.0 - absYaw;
+  vAbsYaw = absYaw;
 
   float portraitScale = min(1.0, uAspect);
-  // Sprite slots have 2:1 aspect ratio; foreshorten smoothly during 3D-like turns
-  float foreshorten = mix(0.28, 1.0, absYaw);
+  // Narrow sharply through yaw=0 so the flip transition happens behind a slim silhouette
+  float foreshorten = mix(0.08, 1.0, pow(absYaw, 0.72));
   float halfW = aPosSize.z * 1.15 * portraitScale * foreshorten;
   float halfH = aPosSize.z * 0.575 * portraitScale;
 
-  // Head-to-tail travelling sinusoidal spine wave + subtle turn flex
-  float amp = (0.045 + 0.165 * pow(1.0 - s, 1.55)) * (0.65 + uActivity * 0.55);
-  float wag = sin(aMotion.y - s * 5.8) * amp * halfH * 2.2;
-  float turnCurve = vTurn * 0.14 * pow(1.0 - s, 1.4) * halfH * signYaw;
+  // Lateral (left-right) tail sculling: viewed from the side, tail beat foreshortens
+  // the rear peduncle & caudal fin horizontally and shifts body sheen, with near-zero vertical bend.
+  float rearWeight = pow(1.0 - s, 1.55);
+  float scull = sin(aMotion.y - s * 4.8) * (0.7 + uActivity * 0.5);
+  vTailBeat = scull * rearWeight;
+  float tailCompress = abs(scull) * 0.16 * rearWeight;
+  float spineX = mix(s, 0.55, tailCompress);
+  float microBob = sin(aMotion.y) * 0.012 * rearWeight * halfH;
 
   vec2 local = vec2(
-    (s * 2.0 - 1.0) * halfW * signYaw,
-    side * halfH + wag + turnCurve
+    (spineX * 2.0 - 1.0) * halfW * signYaw,
+    side * halfH + microBob
   );
 
   float c = cos(aMotion.x);
@@ -162,8 +167,9 @@ precision highp float;
 in vec2 vUv;
 in float vDepth;
 in float vSideY;
-in float vTurn;
+in float vAbsYaw;
 in float vSpine;
+in float vTailBeat;
 
 uniform sampler2D uFishAtlas;
 uniform float uBuoyancy;
@@ -183,8 +189,12 @@ void main() {
   vec3 sunlitTint = vec3(0.76, 0.94, 0.96);
   col *= mix(deepWaterTint, sunlitTint, uBuoyancy * 0.65 + vDepth * 0.35);
 
-  // Subtle 3D cylindrical body shading during yaw turns so turning never looks paper-flat
-  float turnShade = mix(1.0, 0.72 + 0.28 * vSpine, vTurn);
+  // Subtle lateral sculling sheen as the tail beats left and right through overhead light
+  col *= 1.0 + vTailBeat * 0.14;
+
+  // Deepen shadow and soften alpha right across yaw=0 to veil the sprite orientation flip
+  float turnShade = mix(0.45 + 0.25 * vSpine, 1.0, smoothstep(0.0, 0.30, vAbsYaw));
+  float turnAlpha = mix(0.22, 1.0, smoothstep(0.0, 0.22, vAbsYaw));
   col *= turnShade;
 
   // Soft overhead sunlit dorsal rim highlight
@@ -197,7 +207,7 @@ void main() {
   col = mix(col, waterFog, clamp(fogAmt, 0.0, 0.82));
 
   float depthAlpha = mix(0.55 + uClarity * 0.20, 0.96, vDepth);
-  fragColor = vec4(clamp(col, 0.0, 1.0), tex.a * depthAlpha);
+  fragColor = vec4(clamp(col, 0.0, 1.0), tex.a * depthAlpha * turnAlpha);
 }`;
 
 export const PARTICLE_VS = `#version 300 es

@@ -31,8 +31,8 @@ NO watermarks.
 - **Terms of Service**:
   - <https://policies.google.com/terms/generative-ai>
   - <https://ai.google.dev/gemini-api/terms>
-- **AI-generated**: yes. Distribution approval by `human` required prior to merging (Decision 0014).
+- **AI-generated**: yes. Distribution with the project was approved by `human` on 2026-12-16 (Decision 0014).
 
 ## Real-Time Graphics
 
-Schooling Boids dynamics, head-to-tail sinusoidal spine bending, smooth 3D-like yaw turning, volumetric sunlit god rays, reef caustics, rising bubbles, marine snow, and feeding flakes are rendered in real time in WebGL2.
+Schooling Boids dynamics, lateral tail sculling foreshortening, smooth 3D-like yaw turning, volumetric sunlit god rays, reef caustics, rising bubbles, marine snow, and feeding flakes are rendered in real time in WebGL2.

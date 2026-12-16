@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import { ReefSimulation } from "./boids.ts";
+import { ReefSimulation, WRAP_MARGIN } from "./boids.ts";
 import { resolveAquariumParams } from "./index.ts";
 
 describe("aquarium theme", () => {
@@ -61,5 +61,24 @@ describe("aquarium theme", () => {
       }
     }
     expect(sawIntermediateYaw).toBe(true);
+  });
+
+  it("wraps fish off-screen beyond [0, 1] so they never pop at viewport edges", () => {
+    const sim = new ReefSimulation(1, 0, 0);
+    const fish = sim.fish[0]!;
+    fish.basinRoamer = false;
+    fish.x = 0.99;
+    fish.vx = 0.12;
+    sim.step(0.25, 0.5, 0.5, 0.3, 0);
+    // Should smoothly swim past x = 1.0 into the off-screen margin instead of wrapping at 1.0
+    expect(fish.x).toBeGreaterThan(1.0);
+    expect(fish.x).toBeLessThanOrEqual(1 + WRAP_MARGIN);
+
+    fish.x = 1 + WRAP_MARGIN - 0.01;
+    fish.vx = 0.12;
+    sim.step(0.25, 0.5, 0.5, 0.3, 0);
+    // Once past 1 + WRAP_MARGIN, re-enters off-screen on the left (< 0)
+    expect(fish.x).toBeLessThan(0);
+    expect(fish.x).toBeGreaterThanOrEqual(-WRAP_MARGIN);
   });
 });
