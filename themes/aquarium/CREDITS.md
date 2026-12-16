@@ -22,6 +22,17 @@ Strictly NO fish, NO animals, NO divers, NO bubbles, NO light beams, NO text, NO
 NO watermarks.
 ```
 
+## Reef Fish Sprites (`assets/fish-a.webp`, `assets/fish-c.webp`)
+
+- **Origin**: Selected by `human` from W08g Stage 1 F1 candidates (`docs/design-studies/wallpaper-art/candidates/g7-fish/{a,c}.webp`, 1024px wide transparent-background WebP with straight-alpha edge color bleed, metadata stripped).
+  - `assets/fish-a.webp`: Yellow-and-blueback fusilier (*Caesio teres*)
+  - `assets/fish-c.webp`: Sea goldie / lyretail anthias (*Pseudanthias squamipinnis*)
+- **Tool & Model**: Google Antigravity `image-generator` (Nano Banana / `gemini-nano-banana-3`), generated 2026-12-16.
+- **Terms of Service**:
+  - <https://policies.google.com/terms/generative-ai>
+  - <https://ai.google.dev/gemini-api/terms>
+- **AI-generated**: yes. Distribution with the project was approved by `human` on 2026-12-16 (Decision 0014).
+
 ## Real-Time Graphics
 
-All schooling fish (Boids), volumetric sunlit god rays, reef caustics, rising bubbles, marine snow, and feeding flakes are procedurally rendered in WebGL2 at runtime.
+Schooling Boids dynamics, lateral tail sculling foreshortening, smooth 3D-like yaw turning, volumetric sunlit god rays, reef caustics, rising bubbles, marine snow, and feeding flakes are rendered in real time in WebGL2.

@@ -1,11 +1,15 @@
+import fishAUrl from "../assets/fish-a.webp";
+import fishCUrl from "../assets/fish-c.webp";
 import reefUrl from "../assets/reef.webp";
 
 /**
- * Deep reef backdrop plate (G3-C). Provenance: ../CREDITS.md.
+ * Deep reef backdrop plate (G3-C) + realistic reef fish sprites (W08g F1).
+ * Provenance: ../CREDITS.md.
  * Pre-structured with an optional `layers` slot for future N5 multi-layer parallax swap.
  */
 export interface AquariumPlate {
   reef: HTMLImageElement;
+  fishSprites: HTMLImageElement[];
   layers?: {
     background?: HTMLImageElement;
     far?: HTMLImageElement;
@@ -31,10 +35,12 @@ let pending: Promise<AquariumPlate> | undefined;
 let loaded: AquariumPlate | undefined;
 
 export function loadPlate(): Promise<AquariumPlate> {
-  pending ??= loadImage(reefUrl).then((reef) => {
-    loaded = { reef };
-    return loaded;
-  });
+  pending ??= Promise.all([loadImage(reefUrl), loadImage(fishAUrl), loadImage(fishCUrl)]).then(
+    ([reef, fishA, fishC]) => {
+      loaded = { reef, fishSprites: [fishA, fishC] };
+      return loaded;
+    },
+  );
   return pending;
 }
 
