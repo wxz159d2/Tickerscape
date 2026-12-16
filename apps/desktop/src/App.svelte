@@ -7,7 +7,7 @@
     formatMessage,
     LOCALES,
   } from "./lib/i18n.ts";
-  import { getAppInfo, isTauriRuntime, listProviders } from "./lib/ipc.ts";
+  import { getAppInfo, isTauriRuntime, listProviders, setLocale } from "./lib/ipc.ts";
   import LayerStudio from "./components/LayerStudio.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import ThemeGallery from "./components/ThemeGallery.svelte";
@@ -32,6 +32,11 @@
   $effect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dataset.theme = appearance;
+    if (isTauriRuntime()) {
+      void setLocale(locale).catch(() => {
+        // Ignore if core locale sync unavailable
+      });
+    }
   });
 
   async function refreshCoreStatus(): Promise<void> {

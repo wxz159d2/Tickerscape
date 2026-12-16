@@ -23,6 +23,7 @@
 | `get_wallpaper_state` | — | `{ enabled, themeId, params, pause }` | `enabled` 為桌布視窗是否開啟。桌布視窗載入時與設定介面都用它取得目前狀態 |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
+| `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
@@ -86,6 +87,7 @@
 | `app://freeze` | `{ on }` | 老闆鍵狀態 |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
 | `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |
+| `wallpaper://enabled` | `{ enabled: boolean }` | 動態桌布開關狀態變更時送出（由介面或系統匣觸發），讓設定介面與系統匣勾選保持同步 |
 | `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| null` | 暫停原因改變時送出；`null` 代表恢復。主題執行環境（W07）收到後降頻或停止 |
 
 ## 桌布視窗與主題沙盒

@@ -136,6 +136,10 @@ export interface AppFreezeEvent {
   on: boolean;
 }
 
+export interface WallpaperEnabledEvent {
+  enabled: boolean;
+}
+
 export interface IpcCommands {
   app_info: { args: Record<string, never>; result: AppInfo };
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
@@ -154,6 +158,7 @@ export interface IpcCommands {
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };
   set_wallpaper_enabled: { args: { enabled: boolean }; result: void };
+  set_locale: { args: { locale: string }; result: void };
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
   get_power_state: { args: Record<string, never>; result: PowerState };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };

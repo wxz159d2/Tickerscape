@@ -8,6 +8,7 @@ import type {
   PowerState,
   ProviderInfo,
   ProviderTestResult,
+  WallpaperEnabledEvent,
   WallpaperState,
   WatchProblem,
 } from "@tickerscape/contracts";
@@ -66,6 +67,10 @@ export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
   return invoke<void>("set_wallpaper_enabled", { enabled });
 }
 
+export async function setLocale(locale: string): Promise<void> {
+  return invoke<void>("set_locale", { locale });
+}
+
 export async function getWallpaperState(): Promise<WallpaperState> {
   return invoke<WallpaperState>("get_wallpaper_state");
 }
@@ -80,6 +85,14 @@ export async function inspectLayerPack(dir: string): Promise<ImportReport> {
 
 export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Promise<UnlistenFn> {
   return listen<DataQuoteEvent>("data://quote", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenWallpaperEnabled(
+  handler: (event: WallpaperEnabledEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<WallpaperEnabledEvent>("wallpaper://enabled", (event) => {
     handler(event.payload);
   });
 }

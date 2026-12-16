@@ -20,6 +20,9 @@ use tickerscape_providers::shioaji_service::Service;
 /// Builds and runs the Tauri application.
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_settings(app);
+        }))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_providers,
@@ -37,6 +40,7 @@ pub fn run() {
             scenery::list_themes,
             scenery::apply_theme,
             scenery::get_wallpaper_state,
+            tray::set_locale,
             wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {
@@ -60,7 +64,11 @@ pub fn run() {
             });
             start_watchlist(app.handle().clone(), saved.watchlist);
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
-            tray::setup(app.handle(), wallpaper::is_open(app.handle()))?;
+            tray::setup(
+                app.handle(),
+                wallpaper::is_open(app.handle()),
+                saved.locale.as_deref(),
+            )?;
             Ok(())
         })
         .build(tauri::generate_context!());

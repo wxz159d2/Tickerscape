@@ -27,5 +27,9 @@
   "locale.en": "English",
   "locale.ja": "日本語",
   "locale.ko": "한국어",
-  "placeholder.comingSoon": "このセクションは今後のマイルストーンで実装されます。"
+  "placeholder.comingSoon": "このセクションは今後のマイルストーンで実装されます。",
+  "tray.tooltip": "デスクトップ風景",
+  "tray.openSettings": "設定を開く",
+  "tray.liveWallpaper": "ライブ壁紙",
+  "tray.quit": "終了"
 }

@@ -14,6 +14,8 @@ pub struct Settings {
     /// `None` until the user applies a theme.
     pub theme_id: Option<String>,
     pub wallpaper_enabled: bool,
+    /// Last selected UI locale (`en`, `zh-TW`, `zh-CN`, `ja`, `ko`).
+    pub locale: Option<String>,
 }
 
 /// Settings state managed by Tauri. Saves on every change.
