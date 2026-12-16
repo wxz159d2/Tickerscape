@@ -159,10 +159,12 @@ export class AquariumScene implements Scene<AquariumFrame> {
       uBuoyancy: frame.buoyancy,
       uClarity: frame.clarity,
     });
+    gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.fishVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, FISH_STRIP_VERTS, count);
     gl.bindVertexArray(null);
+    gl.disable(gl.BLEND);
 
     // 3. Rising bubbles + marine snow + feeding flakes
     this.particleBatch.reset();
