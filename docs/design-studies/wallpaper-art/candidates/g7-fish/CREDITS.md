@@ -1,30 +1,30 @@
-# G7 Small Schooling Reef Fish — Stage 1 Candidates
+# G7 小型群游珊瑚礁魚 — 階段 1 候選素材
 
-Original photorealistic scientific lateral-profile fish sprites generated for **W08g Stage 1** (`WORK-2026-12-16-sprites.md`). No external photos or web images were used as inputs.
+本目錄為 **W08g 階段 1**（`WORK-2026-12-16-sprites.md`）生成的原創寫實魚類正側面去背素材，未使用任何外部照片或網路圖片作為輸入。
 
-## Provenance
-- **Tool & Model**: Google Antigravity built-in `image-generator` (`gemini-nano-banana-3`)
-- **Date**: 2026-12-16
-- **Background Key Colors**:
-  - `a.webp` (`Caesio teres`): flat solid magenta `#FF00FF`
-  - `c.webp` (`Pseudanthias squamipinnis`): flat solid pure green `#00FF00` (chosen to avoid color conflict with the fish's orange-pink body and fins)
-- **Post-processing**:
-  1. Chroma key (`#FF00FF` for `a`, `#00FF00` for `c`) with full color despill and 1px anti-fringe alpha choke.
-  2. Tight bounding-box crop to subject, premultiplied-safe `LANCZOS` scaling to 992 px width + 16 px transparent margin on all 4 sides (**1024 px** final length).
-  3. 28-iteration 8-neighbor RGB edge-color bleed into all `alpha == 0` pixels (straight alpha, non-premultiplied) to prevent dark or chroma halos under GPU mipmapping.
-  4. Exported as sRGB transparent WebP (`exact=True`, EXIF stripped, ≤ 300 KB). Raw PNG masters stored locally in gitignored `art-masters/g7-fish/`.
+## 來源與後製流程
+- **工具與模型**：Google Antigravity 內建 `image-generator`（`gemini-nano-banana-3`）
+- **生成日期**：2026-12-16
+- **去背底色**：
+  - `a.webp`（*Caesio teres*）：純洋紅 `#FF00FF`
+  - `c.webp`（*Pseudanthias squamipinnis*）：純綠 `#00FF00`（避免與橘粉色魚體與魚鰭撞色）
+- **後製步驟**：
+  1. 依底色（`a` 用 `#FF00FF`、`c` 用 `#00FF00`）去背，進行完整去溢色（despill）與 1px 防溢色邊緣微縮。
+  2. 裁切至主體外框並以預乘安全 `LANCZOS` 縮放至寬度 992 px，四邊各留 16 px 透明邊界（最終長度 **1024 px**）。
+  3. 對所有 `alpha == 0` 透明像素進行 28 次 8 鄰域 RGB 邊緣擴色（straight alpha，非預乘），避免 GPU mipmap 縮放時產生黑邊或色溢邊。
+  4. 匯出為 sRGB 透明 WebP（`exact=True`、清除 EXIF、單張 ≤ 300 KB）。原始 PNG 母檔保留於本機 gitignored 之 `art-masters/g7-fish/`。
 
-## Candidates (All 3 Selected by human on 2026-12-16 for diversity)
+## 候選清單（2026-12-16 由 human 選定 3 款全數納入以增加多樣性）
 
-| Candidate | Species | File | Dimensions | Size | Status |
+| 候選 | 物種 | 檔案 | 尺寸 | 檔案大小 | 狀態 |
 | --- | --- | --- | --- | --- | --- |
-| A | Blue-and-yellow fusilier (*Caesio teres*, 烏尾鮗類) | `a.webp` | 1024×420 | 112.7 KB | **Selected by human (2026-12-16)** |
-| B | Blue-green chromis (*Chromis viridis*, 光鰓魚類) | — | — | — | **Selected by human**; pending quota reset (~00:18 local time) |
-| C | Female sea goldie anthias (*Pseudanthias squamipinnis*, 花鱸類) | `c.webp` | 1024×503 | 112.7 KB | **Selected by human (2026-12-16)** |
+| A | 黃背烏尾鮗（*Caesio teres*） | `a.webp` | 1024×420 | 112.7 KB | **已由 human 選定（2026-12-16）** |
+| B | 藍綠光鰓魚（*Chromis viridis*） | — | — | — | **已由 human 選定**；待配額重置後補齊 |
+| C | 橘紅花鱸（*Pseudanthias squamipinnis*） | `c.webp` | 1024×503 | 112.7 KB | **已由 human 選定（2026-12-16）** |
 
-- Self-check sheet: `check.webp` (pure white, pure black, mid-gray, plus real G3-C reef backdrop at 40 / 90 / 180 px lengths).
+- 自我檢查圖：`check.webp`（含純白、純黑、中灰背景，以及疊於 G3-C 真實珊瑚礁底圖之 40 / 90 / 180 px 長度實測）。
 
-## Prompt Template
+## 提示詞範本
 ```text
 Photorealistic scientific side profile of one single <SPECIES>, exact lateral view, head facing
 right, body perfectly straight and horizontal, entire fish visible with generous empty margin on every side.
@@ -35,5 +35,5 @@ hex #FF00FF (or pure green #00FF00 for Pseudanthias squamipinnis). No water, no 
 no shadow, no blue tint, no perspective, no bent body, no second fish, no text, no watermark.
 ```
 
-## Terms
-[Google Terms of Service](https://policies.google.com/terms) · [Antigravity Additional Terms](https://antigravity.google/terms) · [Generative AI Prohibited Use Policy](https://policies.google.com/terms/generative-ai/use-policy)
+## 授權條款
+[Google 服務條款](https://policies.google.com/terms) · [Antigravity 補充條款](https://antigravity.google/terms) · [生成式 AI 禁止使用政策](https://policies.google.com/terms/generative-ai/use-policy)
