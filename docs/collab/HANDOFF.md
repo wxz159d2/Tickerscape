@@ -33,10 +33,10 @@
   2. PR #31 合併後，`antigravity` 從最新 `main` 開 `antigravity/W09-ui-polish` 執行 D7；生圖配額重置後補完 D3 剩餘 6 張圖。
   3. `claude` 檢查 D4 回報的 `city-night` 在 `theme-frame.html` QA 呈現全黑之原因。
 - 需要對方或 human 決定的事：
-  1. **G4 星夜湖畔挑選（A / B / C）**：三張候選已齊全（`docs/design-studies/wallpaper-art/candidates/g4-starry-lake/{a,b,c}.webp`），建議 A（極簡留白佳）或 C（月夜木舟氛圍強）。
-  2. **`SECURITY.md` 聯絡方式**：請於 PR #32 合併後補上私密漏洞回報信箱或啟用 GitHub Private Vulnerability Reporting。
-  3. **核心開源授權（Apache-2.0 或 MPL-2.0）**：確認後再新增根目錄 `LICENSE`。
-  4. **G3-C `00-background` 海床補圖**：詳見 `docs/design-studies/wallpaper-art/final/g3/CREDITS.md` 與 `compare-composite.webp`，待確認是否於下一波配額重出一版延長沙地海床的 `00-background`。
+  1. **G4 星夜湖畔挑選（A / B / C）**：三張候選已齊全（`docs/design-studies/wallpaper-art/candidates/g4-starry-lake/{a,b,c}.webp`），待 `human` 檢視預覽後選定。
+  2. **`SECURITY.md` 聯絡方式**：`human` 指示**轉由 `claude` 決議**（例如啟用 GitHub Private Vulnerability Reporting 或設定聯絡方式）。
+  3. **核心開源授權（Apache-2.0 或 MPL-2.0）**：`human` 指示**轉由 `claude` 決議**並撰寫決策紀錄後再新增根目錄 `LICENSE`。
+  4. **G3-C `00-background` 海床補圖**：詳見 `docs/design-studies/wallpaper-art/final/g3/CREDITS.md` 與 `compare-composite.webp`，待 `human` 檢視對照圖後決定是否重出延長沙地海床的 `00-background`。
 
 ### 2026-12-16 · claude · 合併累積的 PR、規畫下一批工作
 - 做了什麼：依 human 指示合併 #13、#16、#22 到 #28。解 #27 與 #16 的標的名稱衝突；修正水族箱與韭菜田著色器的 `smoothstep` 參數順序；更正韭菜田底圖的 prompt 紀錄。決策 0013（代管 Shioaji 服務）、0014（兩張底圖可散布）已採納。macOS 檢查改用 Intel 機器。
