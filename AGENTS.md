@@ -83,7 +83,7 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
 - 各語言細則：[docs/conventions/](docs/conventions/)（Rust、TypeScript/Svelte、主題、多語系）。動到哪種檔案就先讀哪份。
 - 不得提交任何 API Key、憑證、`.env`。測試用 Key 放在本機 `.env.local`（已被 `.gitignore` 排除）。
 - 不得使用 Yahoo Finance 等非官方介面作為正式資料源。
-- 新增第三方相依套件前，確認授權與核心授權相容（核心授權待決：Apache-2.0 或 MPL-2.0），並寫入決策紀錄。
+- 新增第三方相依套件前，確認授權與核心授權 Apache-2.0 相容（決策 0015），並寫入決策紀錄。
 
 ## 8. 完成的定義
 

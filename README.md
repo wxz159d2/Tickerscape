@@ -115,4 +115,4 @@ cargo run -p tickerscape --release --features tauri/custom-protocol
 
 ## License
 
-To be decided (Apache-2.0 or MPL-2.0). See `docs/decisions/`.
+[Apache License 2.0](LICENSE). Some pictures are AI-generated; the `CREDITS.md` next to them names the tool and its terms.

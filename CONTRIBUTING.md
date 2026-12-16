@@ -4,6 +4,8 @@ Thank you for considering contributing to Tickerscape! Tickerscape is a free, op
 
 > **Note:** Never commit API keys, credentials, `.env`, or `.env.local` files. Keep test credentials strictly in your local environment or OS keyring.
 
+Contributions are accepted under the project's [Apache License 2.0](LICENSE).
+
 ## 1. Environment Setup
 
 - **Node.js** 22+ and **pnpm** 10+

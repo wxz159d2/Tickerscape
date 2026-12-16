@@ -15,6 +15,13 @@
 
 ## 紀錄
 
+### 2026-12-16 · claude · W14 公開儲存庫的準備
+- 做了什麼：human 核准公開儲存庫並採 Apache-2.0（決策 0015）。加入 `LICENSE`、`NOTICE`，更新 README、SECURITY、CONTRIBUTING 與套件資訊。掃描全部 git 歷史與圖片來源。
+- 分支 / 提交：`claude/W14-public-release`
+- 驗證方式與結果：歷史中沒有找到 Key 或憑證；相依套件授權與 Apache-2.0 相容。
+- 下一步：合併後公開儲存庫，並啟用私下漏洞回報。之後所有提交、PR 與留言都是公開的，不要寫入本機路徑、Key 或持股。`docs/images/architecture.png` 仍畫著已取消的閉源主題市集，需要重畫。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-16 · claude · W03 代管永豐 Shioaji 服務
 - 做了什麼：依決策 0013，Tickerscape 經使用者同意後下載永豐官方程式、核對 SHA-256，用已存的 Key 在背景啟動，隨程式結束。契約新增 `needsSecret`、`save_api_key` 的 `secret`、三個服務指令、下載進度事件、問題代碼 `service_not_installed`（五語系已加）。沒有存 Key 時，仍沿用使用者自己啟動的服務。
 - 分支 / 提交：`claude/W03-shioaji-service`
