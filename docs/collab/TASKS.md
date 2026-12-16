@@ -17,7 +17,7 @@
 | S06 | 首發前處理簽章：Apple Developer 帳號（每年 99 美元）；Windows 優先申請開源專案免費簽章計畫（例如 SignPath Foundation，條件待查證） | human | — | 待辦 | — |
 | S07 | （選做）寄信向富果、永豐、Finnhub、OANDA 確認個人用途條款，確認後在 docs/data-sources.md 升為 A 級；claude 可代擬信件 | human | — | 待辦 | — |
 | S08 | 完成永豐 Shioaji 前置作業：申請 API Key 與 Secret、簽署 API 同意書、完成模擬測試，並用官方安裝程式裝好 Shioaji 命令列工具，供開發實測 | human | — | 完成 | — |
-| C01 | 審閱四份契約草案（theme-protocol、ipc、provider-adapter、layer-pack），雙方確認後標為「審閱中」 | claude + antigravity | — | 待辦 | — |
+| C01 | 審閱四份契約草案（theme-protocol、ipc、provider-adapter、layer-pack），雙方確認後標為「審閱中」 | claude + antigravity | — | 審閱中 | PR #22、#28 契約變更已由 antigravity 確認（D1） |
 
 ## MVP
 
@@ -25,22 +25,22 @@
 | --- | --- | --- | --- | --- | --- |
 | W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停。Windows 與即時行情畫面待審；macOS 待 S05 | claude | S03 | 進行中 | claude/W01-live-wallpaper |
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 進行中 | claude/W02-hub-binance |
-| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance（已合併）、claude/W03-finnhub（已合併）；claude/W03-shioaji-service（代管 Shioaji 服務，待審） |
+| W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance（已合併）、claude/W03-finnhub（已合併）；claude/W03-shioaji-service（代管 Shioaji 服務，已合併） |
 | W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
 | W05 | 訊號引擎 | claude | W02 | 完成 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 完成 | claude/W06-binding-engine |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 完成 | antigravity/W07-theme-runtime |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 完成 | antigravity/W08-launch-themes |
 | W08b | 桌布美術提升：方向提案與樣張（`docs/design-studies/wallpaper-art/`）。選定方向後再分派各主題 | claude | W08 | 完成 | claude/W08-art-direction |
-| W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；先交 G1 三張候選 | antigravity | W08b | 進行中 | antigravity/W08c-generated-art |
+| W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；拆圖層與 G4/G5 候選 | antigravity | W08b | 進行中 | antigravity/W08c-layers（PR #35 已合併：G3-C 4 層、G2-B 6 層、G4 與 G5 候選）；已選星夜湖畔 C、螢光池 B、旅人 C，待拆圖層 |
 | W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 完成 | claude/W08d-ink-flow |
 | W08e | 水族箱與韭菜田改為底圖加即時繪製（G3-C、G2-B） | antigravity | W08c、W08d | 完成 | antigravity/W08e-aquarium-live、antigravity/W08e-leek-live |
-| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | 介面已合併；介面接線已合併（PR #16）；核心指令已合併（PR #18）；Key 保存核心已合併（PR #22），輸入介面待做；映射待做 |
+| W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | antigravity/W09-settings-ui（介面待審，核心待 claude） |
-| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W11-i18n（已合併）；補標的名稱 antigravity/W11b-symbols |
+| W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
 | W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | claude | S03 | 待辦 | — |
-| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 進行中 | antigravity/W13-theme-sdk（已合併）；補範本與預覽頁 antigravity/W13b-sdk-preview |
-| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 進行中 | antigravity/W14-website（已合併）；補文件 antigravity/W14b-docs |
+| W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
+| W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 進行中 | antigravity/W13c-followups、antigravity/W14c-open-source（PR #30、#32 已合併） |
 | W18a | 圖層工坊（核心，決策 0006）：layers.json 型別、圖層匯入驗證（契約 layer-pack §4）、清除 EXIF、寫入主題包 | claude | S03 | 完成 | claude/S03-core-scaffold |
 | W18b | 圖層工坊（前端，決策 0006）：prompt 產生器（契約 layer-pack §5）、layered-scene 主題（視差、動作、網格變形、心情變體）、工坊編輯介面 | antigravity | W07、W13 | 完成 | antigravity/W18b-layer-studio |
 

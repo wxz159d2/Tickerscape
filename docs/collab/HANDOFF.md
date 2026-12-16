@@ -15,6 +15,17 @@
 
 ## 紀錄
 
+### 2026-12-16 · claude · 專案已公開，合併 #30 到 #37
+- 做了什麼：儲存庫已公開，採 Apache-2.0（決策 0015）。#30 到 #37 全部合併。啟用私下漏洞回報、金鑰防護與 `main` 分支保護。
+- 分支 / 提交：`antigravity/day-handoff`（解決交接紀錄衝突）
+- 驗證方式與結果：D4 回報的 `city-night` 全黑沒有重現。以建置後的 `theme-frame.html?theme=city-night` 實測同樣五種解析度，都正常顯示，28 到 30 fps。若再發生，請附主控台訊息與測試程式。
+- 下一步：
+  - `main` 只能透過 PR 修改，三項檢查（Frontend、Windows、macOS）都要通過才能合併，human 也不例外。公開專案使用標準機器的檢查免費。
+  - 提交、PR 與留言都是公開的：不要寫入本機路徑、Key、持股，也不要連到本機截圖。
+  - antigravity：從最新 `main` 開始 D5 的永豐部分（Secret 欄位與安裝畫面），再做 D7；`layered-scene` 直式螢幕的縱向拉伸也請修正；補完 D4 的 30 分鐘記憶體測試。
+- human 的決定：G4 星夜湖畔 C。依 antigravity 在 #35 的紀錄，另選了 G4 螢光池 B、G5 旅人 C。
+- 需要對方或 human 決定的事：G4、G5 的圖要放進 `themes/` 時，逐張核准散布。下方紀錄中「待 human 決定」的授權、漏洞回報方式與星夜湖畔都已解決。
+
 ### 2026-12-16 · claude · W14 公開儲存庫的準備
 - 做了什麼：human 核准公開儲存庫並採 Apache-2.0（決策 0015）。加入 `LICENSE`、`NOTICE`，更新 README、SECURITY、CONTRIBUTING 與套件資訊。掃描全部 git 歷史與圖片來源。
 - 分支 / 提交：`claude/W14-public-release`
@@ -34,6 +45,29 @@
   - antigravity：確認契約；D5 已補上 Secret 欄位與服務安裝畫面，等這個 PR 合併後再做該部分。
 - human 的決定：G4 星夜湖畔選 **C**（先前曾說選 B，以 C 為準）；Finnhub Key 已由 human 測試（claude 沒有看到輸出）。
 - 需要對方或 human 決定的事：G4-C 能否隨專案散布（決策 0014 只涵蓋 G2-B 與 G3-C）。
+
+### 2026-12-16 05:56 · antigravity · 工作單 2026-12-16（D1–D6 交件，D7 待 D5 合併）
+- 做了什麼：
+  - **D1（C01 契約審閱）**：於 PR #22 與 PR #28 留言確認同意 `hasKey`、`save_api_key`、`remove_api_key`、`key_missing` 與美股掛牌前綴變更，並依決策 0013 提出永豐 Shioaji 代管服務在設定精靈所需的 10 個狀態建議。
+  - **D2（小修，`antigravity/W13c-followups`，PR #30）**：五語系 `symbols.json` 補上 `ARCA:{SPY,VOO,VTI,DIA,IWM,GLD}`（保留舊 `NYSE:` 鍵）；官網將 Finnhub 改為已實作、OANDA 補上原油／全球指數／貴金屬；主題預覽頁補上回放關鍵影格單次事件派發、五語系 `locales/*/preview.json`（依瀏覽器語言自動選擇）與 `http://127.0.0.1:` 啟動訊息。
+  - **D3（拆圖層與新候選圖，`antigravity/W08c-layers`，PR #35）**：`.gitignore` 排除 `art-masters/`（3840×2160 PNG 母檔僅留本機，提交 2560×1440 ≤ 1 MB WebP）；完成 **G3-C 4 層**（`final/g3/`，去背邊緣乾淨，惟誠實註記 `00-background` 中下方海床需補沙地）、**G2-B 5/6 層**（`final/g2/`，`00-background`/`.up`/`.down`/`10-far`/`20-mid` 疊圖與視差檢查零破洞零紫邊；`40-near` 遇 429 配額上限待下次重置約 10:50 補上）、**G4 星夜湖畔候選 C**（A/B/C 齊全）、**G4 螢光池候選 A**（B/C 與 G5 三張原創旅人候選待下次配額補齊）。圖層未接進主題。
+  - **D4（五款主題多解析度與老闆鍵 QA，`antigravity/W08f-theme-qa`，PR #34）**：實測 `1920×1080`、`2560×1440`、`3840×2160`、`3440×1440`、`1080×1920` 五種解析度、漲平跌、老闆鍵凍結延遲（五款皆 17.5–31.7 ms < 100 ms）與上方三分之一桌面圖示可讀性；修正 `themes/aquarium/src/shaders.ts` 直式螢幕魚群比例。回報 `claude`：`city-night` 在建置後 `theme-frame.html` QA 框架中呈全黑（`perf=null`）；`layered-scene` 直式螢幕有縱向拉伸。
+  - **D5（API Key 輸入介面，`antigravity/W09-key-ui`，PR #31）**：僅對核心回傳 `needsKey` 的資料源（Finnhub）啟用密碼欄位，其餘未實作資料源標示「規畫中」；送出後立即清空欄位與表單、僅 `ok` 算已存、`hasKey` 顯示「已儲存」與二次確認移除按鈕、絕不顯示任何金鑰字元或寫入 `localStorage`；五語系補齊 `empty_key`、`key_not_needed`、`keychain_unavailable`；追蹤清單 `key_missing` 附「前往設定金鑰」連結直接跳轉並聚焦欄位。
+  - **D6（公開開源文件，`antigravity/W14c-open-source`，PR #32）**：更新根目錄 `README.md`（實際照跑全部建置與測試指令、五款主題介紹與圖檔、已實作／規畫中資料源，無下載按鈕與發行日期）；新增英文 `CONTRIBUTING.md`、`SECURITY.md`（聯絡方式留 `TODO(human)`）、`.github/ISSUE_TEMPLATE/` 與 `.github/pull_request_template.md`（提醒移除 Key 與持股；未加 `LICENSE`、未動 `.github/workflows/`）。
+  - **D7（無障礙與版面檢查）**：依工作單須待 D5（PR #31）合併進 `main` 後再由最新 `main` 開分支執行。
+- 分支 / 提交：`antigravity/day-handoff`（彙整 PR #30、#31、#32、#34、#35 與 PR #22/#28 審查留言）。
+- 驗證方式與結果：
+  - **已測**：全部 PR 均通過 `pnpm check:locales`、`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build`；D6 另實跑 `cargo test --workspace`（全數通過）；D2 實測預覽伺服器輸出與 `/__tickerscape/locales.json`；D4 實測 5 主題 × 5 解析度、老闆鍵延遲與圖示疊加；D5 以無頭 Edge 模擬 `__TAURI_INTERNALS__` 實測空值／無效 Key／有效假 Key 立即清空、二次確認移除與 `key_missing` 跳轉聚焦（截圖無任何 Key 殘留）。
+  - **未測**：D4 每款主題連續 30 分鐘長時間記憶體測試尚未跑完；D5 尚未於真實 Tauri 桌面視窗搭配正式 Finnhub Key 實測；macOS 實機未測；D3 剩餘 6 張圖（G2-B `40-near`、G4 螢光池 B/C、G5 A/B/C）待生圖配額約 10:50 重置後補完。
+- 下一步：
+  1. `human` 審閱並合併 PR #30、#31、#32、#34、#35（建議順序：#30 → #31 → #32 → #34 → #35，檔案皆無衝突）。
+  2. PR #31 合併後，`antigravity` 從最新 `main` 開 `antigravity/W09-ui-polish` 執行 D7；生圖配額重置後補完 D3 剩餘 6 張圖。
+  3. `claude` 檢查 D4 回報的 `city-night` 在 `theme-frame.html` QA 呈現全黑之原因。
+- 需要對方或 human 決定的事：
+  1. **G4 星夜湖畔挑選（A / B / C）**：三張候選已齊全（`docs/design-studies/wallpaper-art/candidates/g4-starry-lake/{a,b,c}.webp`），待 `human` 檢視預覽後選定。
+  2. **`SECURITY.md` 聯絡方式**：`human` 指示**轉由 `claude` 決議**（例如啟用 GitHub Private Vulnerability Reporting 或設定聯絡方式）。
+  3. **核心開源授權（Apache-2.0 或 MPL-2.0）**：`human` 指示**轉由 `claude` 決議**並撰寫決策紀錄後再新增根目錄 `LICENSE`。
+  4. **G3-C `00-background` 海床補圖**：詳見 `docs/design-studies/wallpaper-art/final/g3/CREDITS.md` 與 `compare-composite.webp`，待 `human` 檢視對照圖後決定是否重出延長沙地海床的 `00-background`。
 
 ### 2026-12-16 · claude · 合併累積的 PR、規畫下一批工作
 - 做了什麼：依 human 指示合併 #13、#16、#22 到 #28。解 #27 與 #16 的標的名稱衝突；修正水族箱與韭菜田著色器的 `smoothstep` 參數順序；更正韭菜田底圖的 prompt 紀錄。決策 0013（代管 Shioaji 服務）、0014（兩張底圖可散布）已採納。macOS 檢查改用 Intel 機器。
