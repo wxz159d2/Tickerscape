@@ -5,13 +5,8 @@ AI-generated with Google Antigravity's built-in image generation (`gemini-nano-b
 | Candidate | File | Composition | Status |
 | --- | --- | --- | --- |
 | A | `a.webp` (1920×1080, 178 KB) | Twilight forest pond with mossy boulders, ferns, floating lotus leaves, glowing fireflies, starry upper-third sky opening, and a curled unadorned red fox on the lower-right boulder | Ready for human selection |
-| B | — | Pending next image-generation quota window (~10:50 local time) | Pending |
-| C | — | Pending next image-generation quota window (~10:50 local time) | Pending |
-
-## Prompt (Candidate A)
-```text
-Tranquil twilight forest pond surrounded by mossy stones, fern fronds, and glowing fireflies hovering over still dark emerald-indigo water reflecting soft bioluminescent ripples and floating lotus leaves. One small, charming original red fox curled up peacefully on a mossy flat boulder at the lower-right edge of the pond, watching the fireflies (occupying ~1/6 of frame, calm silhouette, no human clothes or accessories). Calm, uncluttered deep twilight canopy & starry night opening in the upper third so desktop icons stay clearly readable. Rich painterly storybook/anime illustration style, 16:9 aspect ratio. Strictly NO people, NO text, NO logos, NO watermarks.
-```
+| B | `b.webp` (1920×1080, 166 KB) | Misty moonlit woodland pond with an unadorned red fox standing on an arched mossy fallen log in the lower-left gazing at a golden firefly, luminous lily pads, and crescent moon sky | Ready for human selection |
+| C | `c.webp` (1920×1080, 187 KB) | Quiet enchanted forest pool with glowing bioluminescent mushrooms along mossy banks, unadorned red fox sitting in side profile on a lower-left stepping stone | Ready for human selection |
 
 ## Terms
 [Google Terms of Service](https://policies.google.com/terms) · [Antigravity Additional Terms](https://antigravity.google/terms) · [Generative AI Prohibited Use Policy](https://policies.google.com/terms/generative-ai/use-policy)
