@@ -11,6 +11,7 @@
     applyTheme,
     getWallpaperState,
     isTauriRuntime,
+    listenWallpaperEnabled,
     setWallpaperEnabled,
   } from "../lib/ipc.ts";
 
@@ -164,21 +165,35 @@
     }
   }
 
+  let unlistenWallpaper: (() => void) | null = null;
+  let galleryDestroyed = false;
+
   onMount(() => {
     rafId = window.requestAnimationFrame(frame);
     if (isTauriRuntime()) {
       void getWallpaperState()
         .then((state) => {
-          wallpaperEnabled = state.enabled;
-          activeWallpaperTheme = state.themeId;
+          if (!galleryDestroyed) {
+            wallpaperEnabled = state.enabled;
+            activeWallpaperTheme = state.themeId;
+          }
         })
         .catch(() => {
           // Wallpaper state unavailable
         });
+      void listenWallpaperEnabled(({ enabled }) => {
+        if (!galleryDestroyed) wallpaperEnabled = enabled;
+      }).then((unlisten) => {
+        if (galleryDestroyed) unlisten();
+        else unlistenWallpaper = unlisten;
+      });
     }
   });
 
   onDestroy(() => {
+    galleryDestroyed = true;
+    unlistenWallpaper?.();
+    unlistenWallpaper = null;
     if (rafId) window.cancelAnimationFrame(rafId);
   });
 

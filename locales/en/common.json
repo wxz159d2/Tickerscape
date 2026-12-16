@@ -27,5 +27,9 @@
   "locale.en": "English",
   "locale.ja": "日本語",
   "locale.ko": "한국어",
-  "placeholder.comingSoon": "This section will be implemented in an upcoming milestone."
+  "placeholder.comingSoon": "This section will be implemented in an upcoming milestone.",
+  "tray.tooltip": "Desktop Scenery",
+  "tray.openSettings": "Settings",
+  "tray.liveWallpaper": "Live Wallpaper",
+  "tray.quit": "Quit"
 }
