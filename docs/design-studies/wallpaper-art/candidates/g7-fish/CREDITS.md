@@ -14,13 +14,13 @@ Original photorealistic scientific lateral-profile fish sprites generated for **
   3. 28-iteration 8-neighbor RGB edge-color bleed into all `alpha == 0` pixels (straight alpha, non-premultiplied) to prevent dark or chroma halos under GPU mipmapping.
   4. Exported as sRGB transparent WebP (`exact=True`, EXIF stripped, ≤ 300 KB). Raw PNG masters stored locally in gitignored `art-masters/g7-fish/`.
 
-## Candidates
+## Candidates (All 3 Selected by human on 2026-12-16 for diversity)
 
 | Candidate | Species | File | Dimensions | Size | Status |
 | --- | --- | --- | --- | --- | --- |
-| A | Blue-and-yellow fusilier (*Caesio teres*, 烏尾鮗類) | `a.webp` | 1024×420 | 112.7 KB | Ready for human selection |
-| B | Blue-green chromis (*Chromis viridis*, 光鰓魚類) | — | — | — | Pending image-gen quota reset (~00:18 local time; hit 429) |
-| C | Female sea goldie anthias (*Pseudanthias squamipinnis*, 花鱸類) | `c.webp` | 1024×503 | 112.7 KB | Ready for human selection |
+| A | Blue-and-yellow fusilier (*Caesio teres*, 烏尾鮗類) | `a.webp` | 1024×420 | 112.7 KB | **Selected by human (2026-12-16)** |
+| B | Blue-green chromis (*Chromis viridis*, 光鰓魚類) | — | — | — | **Selected by human**; pending quota reset (~00:18 local time) |
+| C | Female sea goldie anthias (*Pseudanthias squamipinnis*, 花鱸類) | `c.webp` | 1024×503 | 112.7 KB | **Selected by human (2026-12-16)** |
 
 - Self-check sheet: `check.webp` (pure white, pure black, mid-gray, plus real G3-C reef backdrop at 40 / 90 / 180 px lengths).
 

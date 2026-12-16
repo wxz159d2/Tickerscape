@@ -11,13 +11,13 @@ Original photorealistic botanical sprites generated for **W08g Stage 1** (`WORK-
   3. 28-iteration 8-neighbor RGB edge-color bleed into all `alpha == 0` pixels (straight alpha, non-premultiplied) to prevent dark or magenta halos under GPU mipmapping.
   4. Exported as sRGB transparent WebP (`exact=True`, EXIF stripped, ≤ 300 KB). Raw PNG masters stored locally in gitignored `art-masters/g6-leek/`.
 
-## Candidates
+## Candidates (All 3 Selected by human on 2026-12-16 for diversity)
 
 | Candidate | File | Dimensions | Size | Pose |
 | --- | --- | --- | --- | --- |
-| A | `a.webp` | 959×1024 | 220.9 KB | Upright fan-shaped clump with gentle outward-arching tips |
-| B | `b.webp` | 708×1024 | 178.1 KB | Fuller slightly asymmetric clump arching gently rightward |
-| C | `c.webp` | 951×1024 | 270.4 KB | Tall slender clump with graceful weeping outer blades |
+| A | `a.webp` | 959×1024 | 220.9 KB | Upright fan-shaped clump with gentle outward-arching tips (**Selected**) |
+| B | `b.webp` | 708×1024 | 178.1 KB | Fuller slightly asymmetric clump arching gently rightward (**Selected**) |
+| C | `c.webp` | 951×1024 | 270.4 KB | Tall slender clump with graceful weeping outer blades (**Selected**) |
 
 - Self-check sheet: `check.webp` (pure white, pure black, mid-gray, plus real G2-B field backdrop at 40 / 80 / 160 px heights).
 
