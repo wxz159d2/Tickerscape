@@ -63,14 +63,27 @@ struct ActiveStream {
 }
 
 impl ActiveStream {
-    /// Whether quotes are overdue. A closed market has none to send.
-    fn is_silent(&self, now: i64, timeout_ms: i64) -> bool {
-        let waiting = now - self.activity.last_quote_ms.load(Ordering::SeqCst);
-        if !self.activity.has_quoted.load(Ordering::SeqCst) {
-            return waiting >= timeout_ms.min(FIRST_QUOTE_MS);
-        }
+    fn waiting_ms(&self, now: i64) -> i64 {
+        now - self.activity.last_quote_ms.load(Ordering::SeqCst)
+    }
+
+    fn market_is_open(&self, now: i64) -> bool {
         let market = self.adapter.markets().first();
-        waiting >= timeout_ms && !market.is_some_and(|m| is_market_closed(*m, now))
+        !market.is_some_and(|m| is_market_closed(*m, now))
+    }
+
+    /// Whether quotes are overdue, so a probe should tell if it still works.
+    /// A closed market has none to send, except the first ones.
+    fn is_silent(&self, now: i64, timeout_ms: i64) -> bool {
+        if !self.activity.has_quoted.load(Ordering::SeqCst) {
+            return self.waiting_ms(now) >= timeout_ms.min(FIRST_QUOTE_MS);
+        }
+        self.waiting_ms(now) >= timeout_ms && self.market_is_open(now)
+    }
+
+    /// Whether to give up on it whatever the probe says.
+    fn is_dead(&self, now: i64) -> bool {
+        self.waiting_ms(now) >= DEAD_FEED_MS && self.market_is_open(now)
     }
 }
 
@@ -447,7 +460,7 @@ impl DataHub {
             let silent = stream.is_silent(now, self.quote_timeout_ms);
             let mut shared = self.out.lock();
             if shared.health.link(id) == Link::Up {
-                let dead = has_backup && stream.is_silent(now, DEAD_FEED_MS);
+                let dead = has_backup && stream.is_dead(now);
                 if (silent && !healthy) || dead {
                     self.out.report(shared.health.mark_down(id));
                 }

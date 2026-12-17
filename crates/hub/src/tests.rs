@@ -170,6 +170,8 @@ fn drain(rx: &mut broadcast::Receiver<Quote>) -> Vec<String> {
 
 const BTC: &str = "BINANCE:BTCUSDT";
 const MINUTE: i64 = 60_000;
+/// 10:00 in Taipei on 2026-12-25. The day before is an ordinary one.
+const HOLIDAY: i64 = 1_798_164_000_000;
 
 /// Quotes time out after 90 s; recovery takes 30 s.
 fn hub(adapters: &[&Arc<Fake>]) -> DataHub {
@@ -281,6 +283,20 @@ async fn a_dead_feed_is_replaced_even_if_probes_succeed() {
 }
 
 #[tokio::test]
+async fn a_reachable_provider_without_quotes_keeps_its_turn() {
+    let main = Fake::new("main", &["TWSE"], 1, Mode::Offline);
+    let backup = Fake::new("backup", &["TWSE"], 2, Mode::Works);
+    let mut hub = hub(&[&main, &backup]);
+    hub.set_watchlist(&[id("TWSE:2330")]).await;
+    main.set(Mode::Works); // Only probes succeed.
+    for (now, waiting) in [(HOLIDAY, 60 * MINUTE), (HOLIDAY - 24 * 60 * MINUTE, MINUTE)] {
+        quoted_at(&hub, "main", now - waiting);
+        hub.check_health_and_reconcile(now).await;
+        assert_eq!(served_by(&hub, "TWSE:2330"), "main");
+    }
+}
+
+#[tokio::test]
 async fn an_outage_without_backup_never_subscribes_again() {
     let only = Fake::new("only", &["BINANCE"], 1, Mode::Offline);
     let mut hub = hub(&[&only]);
@@ -373,11 +389,9 @@ async fn silence_is_normal_while_the_market_is_closed() {
     settle().await;
     main.set(Mode::Offline);
     let activity = hub.streams[0].activity.clone();
-    // 10:00 in Taipei on 2026-12-25, a holiday, and on the day before.
-    let holiday = 1_798_164_000_000;
     for (now, expected) in [
-        (holiday, ProviderHealthState::Ok),
-        (holiday - 24 * 60 * MINUTE, ProviderHealthState::Down),
+        (HOLIDAY, ProviderHealthState::Ok),
+        (HOLIDAY - 24 * 60 * MINUTE, ProviderHealthState::Down),
     ] {
         let before = now - 10 * MINUTE;
         activity.last_quote_ms.store(before, Ordering::SeqCst);
