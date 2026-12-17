@@ -30,6 +30,8 @@
 | `get_health` | — | `DataHealthEvent[]` | 取得目前各資料源的連線狀態快照（`ok`／`delayed`／`down`），供設定介面開啟時初始化顯示，之後再搭配 `data://health` 更新 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
+| `apply_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：重跑 `inspect_layer_pack` 驗證；無問題時將 `layers.json` 與對應 PNG 複製進應用程式資料目錄、切換主題為 `layered-scene` 並寫入設定檔（重啟後保留）。有問題時不儲存亦不切換，直接回傳 `problems` |
+| `get_active_layer_pack` | — | `ActiveLayerPack \| null` | 供桌布視窗載入已儲存的圖層包 `{ pack: LayerPack, files: Record<string, string> }`（`files` 為檔名對應 PNG `data:` URI），再經 `postMessage` 送入沙盒 iframe；尚未儲存時為 `null` |
 
 ### API Key 指令的錯誤代碼
 
