@@ -25,6 +25,7 @@
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
+| `get_health` | — | `DataHealthEvent[]` | 取得目前各資料源的連線狀態快照（`ok`／`delayed`／`down`），供設定介面開啟時初始化顯示，之後再搭配 `data://health` 更新 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
 

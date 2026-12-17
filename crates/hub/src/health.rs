@@ -125,6 +125,23 @@ impl FallbackTracker {
             *slot = None;
         }
     }
+
+    /// Returns all currently failed-over primary provider ids.
+    pub fn failed_primaries(&self) -> Vec<&'static str> {
+        self.failed_primaries.keys().copied().collect()
+    }
+
+    /// Snapshot of every tracked provider's latest health state (`get_health`).
+    pub fn snapshot(&self) -> Vec<HealthEvent> {
+        self.last_state
+            .iter()
+            .map(|(&provider, &state)| HealthEvent {
+                provider,
+                state,
+                quota_left: None,
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]

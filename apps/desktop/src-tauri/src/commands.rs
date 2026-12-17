@@ -439,6 +439,36 @@ pub fn start_quote_forwarding(
     });
 }
 
+/// Returns the current connection health state of all tracked providers (`get_health`).
+#[tauri::command]
+pub async fn get_health(
+    core: State<'_, Core>,
+) -> Result<Vec<tickerscape_hub::HealthEvent>, String> {
+    Ok(core.hub.lock().await.health_snapshot())
+}
+
+/// Periodically checks active streams for disconnects/timeouts and probes
+/// failed-over primaries for sustained recovery (W02).
+pub fn start_health_watchdog(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        interval.tick().await; // skip immediate tick at startup
+        loop {
+            interval.tick().await;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64);
+            tauri::Manager::state::<Core>(&app)
+                .hub
+                .lock()
+                .await
+                .check_health_and_reconcile(now)
+                .await;
+        }
+    });
+}
+
 /// Forwards provider connection health events (`data://health`) to the settings window.
 pub fn start_health_forwarding(
     app: AppHandle,

@@ -23,6 +23,7 @@
   } from "../lib/i18n.ts";
   import {
     getBindings,
+    getHealth,
     getWatchlist,
     isTauriRuntime,
     listenHealth,
@@ -468,6 +469,17 @@
         unlistenQuotes = unlisten;
       }
     });
+    void getHealth()
+      .then((list) => {
+        if (!destroyed && list.length > 0) {
+          const next = { ...providerHealth };
+          for (const ev of list) next[ev.provider] = ev;
+          providerHealth = next;
+        }
+      })
+      .catch(() => {
+        // Ignore if health snapshot unavailable
+      });
     void listenHealth((ev) => {
       if (!destroyed) {
         providerHealth = { ...providerHealth, [ev.provider]: ev };

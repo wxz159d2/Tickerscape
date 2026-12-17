@@ -109,6 +109,10 @@ export async function getPowerState(): Promise<PowerState> {
   return invoke<PowerState>("get_power_state");
 }
 
+export async function getHealth(): Promise<DataHealthEvent[]> {
+  return invoke<DataHealthEvent[]>("get_health");
+}
+
 export async function inspectLayerPack(dir: string): Promise<ImportReport> {
   return invoke<ImportReport>("inspect_layer_pack", { dir });
 }

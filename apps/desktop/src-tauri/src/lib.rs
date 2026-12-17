@@ -23,6 +23,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_providers,
+            commands::get_health,
             commands::inspect_layer_pack,
             commands::get_power_state,
             commands::test_provider,
@@ -63,6 +64,7 @@ pub fn run() {
                 watching: tokio::sync::Mutex::default(),
             });
             start_watchlist(app.handle().clone(), saved.watchlist);
+            commands::start_health_watchdog(app.handle().clone());
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
             tray::setup(app.handle(), wallpaper::is_open(app.handle()))?;
             Ok(())

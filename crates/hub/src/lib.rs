@@ -1,6 +1,6 @@
 //! Data hub (W02): routes each watched asset to the adapter that serves its
-//! exchange, keeps the latest quote per asset, and fans quotes out to the
-//! signal engine and the settings UI.
+//! exchange, keeps the latest quote per asset, monitors connection health
+//! (`data://health`), and fails over to backup adapters with anti-flap hysteresis.
 //!
 //! Adapters own their connections and reconnect with [`Backoff`]; the hub
 //! owns the subscription handles, so replacing the watchlist stops old streams.
@@ -14,8 +14,12 @@ pub use health::{FallbackTracker, HealthEvent, ProviderHealthState};
 pub use ratelimit::RateLimiter;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tickerscape_provider::{AdapterError, AssetId, ProviderAdapter, Quote, SubscriptionHandle};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tickerscape_provider::{
+    AdapterError, AssetId, Market, ProviderAdapter, ProviderTestResult, Quote, SubscriptionHandle,
+};
 use tokio::sync::{broadcast, mpsc};
 
 /// Why an asset is not being streamed.
@@ -30,6 +34,15 @@ pub enum WatchError {
     },
 }
 
+struct ActiveStream {
+    provider: &'static str,
+    market: Market,
+    last_quote_ms: Arc<Mutex<i64>>,
+    disconnected: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+    _handle: SubscriptionHandle,
+}
+
 pub struct DataHub {
     /// Registration order is priority order.
     adapters: Vec<Arc<dyn ProviderAdapter>>,
@@ -37,7 +50,9 @@ pub struct DataHub {
     out: broadcast::Sender<Quote>,
     health_out: broadcast::Sender<HealthEvent>,
     fallback: Arc<Mutex<FallbackTracker>>,
-    subscriptions: Vec<SubscriptionHandle>,
+    quote_timeout_ms: i64,
+    watched: Vec<AssetId>,
+    streams: Vec<ActiveStream>,
 }
 
 impl Default for DataHub {
@@ -48,6 +63,11 @@ impl Default for DataHub {
 
 impl DataHub {
     pub fn new() -> Self {
+        Self::with_timeouts(90_000, 30_000)
+    }
+
+    /// Creates a hub with custom quote timeout and anti-flap recovery hold durations.
+    pub fn with_timeouts(quote_timeout_ms: i64, recovery_hold_ms: i64) -> Self {
         let (out, _) = broadcast::channel(1024);
         let (health_out, _) = broadcast::channel(128);
         Self {
@@ -55,8 +75,10 @@ impl DataHub {
             latest: Arc::new(Mutex::new(BTreeMap::new())),
             out,
             health_out,
-            fallback: Arc::new(Mutex::new(FallbackTracker::default())),
-            subscriptions: Vec::new(),
+            fallback: Arc::new(Mutex::new(FallbackTracker::new(recovery_hold_ms))),
+            quote_timeout_ms: quote_timeout_ms.max(1),
+            watched: Vec::new(),
+            streams: Vec::new(),
         }
     }
 
@@ -106,27 +128,71 @@ impl DataHub {
         self.health_out.subscribe()
     }
 
-    fn emit_health(&self, provider: &'static str, state: ProviderHealthState) {
-        if let Ok(mut fb) = self.fallback.lock() {
-            if let Some(ev) = fb.record_state(provider, state, None) {
-                let _ = self.health_out.send(ev);
-            }
-        }
+    /// Current health state of all tracked providers (`get_health`).
+    pub fn health_snapshot(&self) -> Vec<HealthEvent> {
+        self.fallback
+            .lock()
+            .map(|fb| fb.snapshot())
+            .unwrap_or_default()
     }
 
     pub fn latest(&self, asset: &AssetId) -> Option<Quote> {
         self.latest.lock().ok()?.get(asset).cloned()
     }
 
-    /// Replaces all subscriptions. On primary rate-limit/network failure, falls
-    /// back to the next registered adapter serving the same exchange and emits
-    /// `data://health` transitions. Must run inside a Tokio runtime.
+    fn stop_streams(&mut self) {
+        for s in &self.streams {
+            s.cancelled.store(true, Ordering::SeqCst);
+        }
+        self.streams.clear();
+    }
+
+    fn spawn_stream(
+        &mut self,
+        adapter: &Arc<dyn ProviderAdapter>,
+        handle: SubscriptionHandle,
+        rx: mpsc::Receiver<Quote>,
+        now_ms: i64,
+    ) {
+        let last_quote_ms = Arc::new(Mutex::new(now_ms));
+        let disconnected = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let market = adapter.markets().first().copied().unwrap_or(Market::Crypto);
+        let provider = adapter.id();
+
+        tokio::spawn(forward(ForwardArgs {
+            provider,
+            rx,
+            latest: self.latest.clone(),
+            out: self.out.clone(),
+            health_out: self.health_out.clone(),
+            fallback: self.fallback.clone(),
+            last_quote_ms: last_quote_ms.clone(),
+            disconnected: disconnected.clone(),
+            cancelled: cancelled.clone(),
+        }));
+
+        self.streams.push(ActiveStream {
+            provider,
+            market,
+            last_quote_ms,
+            disconnected,
+            cancelled,
+            _handle: handle,
+        });
+    }
+
+    /// Replaces all subscriptions. Does not emit `ok` until the first real quote
+    /// arrives; on immediate rate-limit/network failure, falls back to the next
+    /// adapter serving the same exchange. Must run inside a Tokio runtime.
     pub async fn set_watchlist(&mut self, assets: &[AssetId]) -> Vec<WatchError> {
-        self.subscriptions.clear();
+        self.stop_streams();
+        self.watched = assets.to_vec();
         if let Ok(mut l) = self.latest.lock() {
             l.retain(|k, _| assets.contains(k));
         }
 
+        let now = now_ms();
         let mut groups: Vec<(Arc<dyn ProviderAdapter>, Vec<AssetId>)> = Vec::new();
         let mut errors = Vec::new();
         for asset in assets {
@@ -144,21 +210,7 @@ impl DataHub {
             let (tx, rx) = mpsc::channel(256);
             match adapter.subscribe(&list, tx).await {
                 Ok(handle) => {
-                    let init_state = if adapter.license().delayed {
-                        ProviderHealthState::Delayed
-                    } else {
-                        ProviderHealthState::Ok
-                    };
-                    self.emit_health(adapter.id(), init_state);
-                    self.subscriptions.push(handle);
-                    tokio::spawn(forward(
-                        adapter.id(),
-                        rx,
-                        self.latest.clone(),
-                        self.out.clone(),
-                        self.health_out.clone(),
-                        self.fallback.clone(),
-                    ));
+                    self.spawn_stream(&adapter, handle, rx, now);
                 }
                 Err(error) => {
                     let failover_eligible =
@@ -169,7 +221,6 @@ impl DataHub {
                                 let _ = self.health_out.send(ev);
                             }
                         }
-                        // Attempt backup adapter for each affected asset
                         let mut backup_groups: Vec<(Arc<dyn ProviderAdapter>, Vec<AssetId>)> =
                             Vec::new();
                         let mut unhandled = false;
@@ -192,21 +243,7 @@ impl DataHub {
                             let (btx, brx) = mpsc::channel(256);
                             match b_adapter.subscribe(&blist, btx).await {
                                 Ok(handle) => {
-                                    let b_state = if b_adapter.license().delayed {
-                                        ProviderHealthState::Delayed
-                                    } else {
-                                        ProviderHealthState::Ok
-                                    };
-                                    self.emit_health(b_adapter.id(), b_state);
-                                    self.subscriptions.push(handle);
-                                    tokio::spawn(forward(
-                                        b_adapter.id(),
-                                        brx,
-                                        self.latest.clone(),
-                                        self.out.clone(),
-                                        self.health_out.clone(),
-                                        self.fallback.clone(),
-                                    ));
+                                    self.spawn_stream(&b_adapter, handle, brx, now);
                                 }
                                 Err(b_err) => {
                                     backup_ok = false;
@@ -234,33 +271,140 @@ impl DataHub {
         }
         errors
     }
+
+    /// Periodic watchdog: detects disconnected/timed-out active streams (ignoring
+    /// closed markets and probing before flagging quiet illiquid symbols), probes
+    /// failed-over primaries for sustained recovery, and re-routes subscriptions
+    /// automatically on failover or switchback.
+    pub async fn check_health_and_reconcile(&mut self, now: i64) {
+        let mut needs_reroute = false;
+
+        // 1. Inspect active streams for unexpected disconnect or silence timeout.
+        let checks: Vec<(&'static str, Market, i64, bool)> = self
+            .streams
+            .iter()
+            .map(|s| {
+                let last = s.last_quote_ms.lock().map(|g| *g).unwrap_or(now);
+                (
+                    s.provider,
+                    s.market,
+                    last,
+                    s.disconnected.load(Ordering::SeqCst),
+                )
+            })
+            .collect();
+
+        for (provider, market, last_ms, disconnected) in checks {
+            if disconnected {
+                if let Ok(mut fb) = self.fallback.lock() {
+                    if let Some(ev) = fb.mark_down(provider) {
+                        let _ = self.health_out.send(ev);
+                    }
+                }
+                needs_reroute = true;
+                continue;
+            }
+            // Silence timeout: skip when market is closed; otherwise probe before flagging
+            // down so quiet/illiquid symbols on a healthy connection do not false-trigger.
+            if !tickerscape_provider::is_market_closed(market, now)
+                && now - last_ms >= self.quote_timeout_ms
+            {
+                let healthy = self.probe_adapter(provider).await;
+                if !healthy {
+                    if let Ok(mut fb) = self.fallback.lock() {
+                        if let Some(ev) =
+                            fb.check_timeout(provider, market, last_ms, now, self.quote_timeout_ms)
+                        {
+                            let _ = self.health_out.send(ev);
+                        }
+                    }
+                    needs_reroute = true;
+                }
+            }
+        }
+
+        // 2. Probe failed-over primaries and switch back after sustained recovery.
+        let failed: Vec<&'static str> = self
+            .fallback
+            .lock()
+            .map(|fb| fb.failed_primaries())
+            .unwrap_or_default();
+
+        for primary in failed {
+            if self.probe_adapter(primary).await {
+                let recovered = self
+                    .fallback
+                    .lock()
+                    .map(|mut fb| fb.report_recovery(primary, now))
+                    .unwrap_or(false);
+                if recovered {
+                    needs_reroute = true;
+                }
+            } else if let Ok(mut fb) = self.fallback.lock() {
+                fb.reset_recovery(primary);
+            }
+        }
+
+        if needs_reroute && !self.watched.is_empty() {
+            let assets = self.watched.clone();
+            let _ = self.set_watchlist(&assets).await;
+        }
+    }
+
+    async fn probe_adapter(&self, id: &str) -> bool {
+        let Some(adapter) = self.adapters.iter().find(|a| a.id() == id).cloned() else {
+            return false;
+        };
+        matches!(adapter.test(None).await, Ok(ProviderTestResult::Ok { .. }))
+    }
 }
 
-async fn forward(
+struct ForwardArgs {
     provider: &'static str,
-    mut rx: mpsc::Receiver<Quote>,
+    rx: mpsc::Receiver<Quote>,
     latest: Arc<Mutex<BTreeMap<AssetId, Quote>>>,
     out: broadcast::Sender<Quote>,
     health_out: broadcast::Sender<HealthEvent>,
     fallback: Arc<Mutex<FallbackTracker>>,
-) {
-    while let Some(q) = rx.recv().await {
+    last_quote_ms: Arc<Mutex<i64>>,
+    disconnected: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+}
+
+async fn forward(mut args: ForwardArgs) {
+    while let Some(q) = args.rx.recv().await {
+        if let Ok(mut ts) = args.last_quote_ms.lock() {
+            *ts = now_ms();
+        }
         let state = if q.delayed {
             ProviderHealthState::Delayed
         } else {
             ProviderHealthState::Ok
         };
-        if let Ok(mut fb) = fallback.lock() {
-            if let Some(ev) = fb.record_state(provider, state, None) {
-                let _ = health_out.send(ev);
+        if let Ok(mut fb) = args.fallback.lock() {
+            if let Some(ev) = fb.record_state(args.provider, state, None) {
+                let _ = args.health_out.send(ev);
             }
         }
-        if let Ok(mut l) = latest.lock() {
+        if let Ok(mut l) = args.latest.lock() {
             l.insert(q.asset.clone(), q.clone());
         }
-        // No receivers is fine: nobody is listening yet.
-        let _ = out.send(q);
+        let _ = args.out.send(q);
     }
+    if !args.cancelled.load(Ordering::SeqCst) {
+        args.disconnected.store(true, Ordering::SeqCst);
+        if let Ok(mut fb) = args.fallback.lock() {
+            if let Some(ev) = fb.mark_down(args.provider) {
+                let _ = args.health_out.send(ev);
+            }
+        }
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 #[cfg(test)]
@@ -270,8 +414,8 @@ mod tests {
     use rust_decimal::Decimal;
     use tickerscape_provider::*;
 
-    /// Sends one quote per asset, then waits until cancelled.
-    struct Fake(&'static str, &'static [&'static str]);
+    /// Sends one quote per asset with `price`, then waits until cancelled.
+    struct Fake(&'static str, &'static [&'static str], i64);
 
     #[async_trait]
     impl ProviderAdapter for Fake {
@@ -305,7 +449,11 @@ mod tests {
             }
         }
         async fn test(&self, _: Option<&Secret>) -> Result<ProviderTestResult, AdapterError> {
-            Ok(ProviderTestResult::Unreachable)
+            Ok(ProviderTestResult::Ok {
+                realtime: true,
+                asset_count: Some(1),
+                quota_left: None,
+            })
         }
         async fn search(&self, _: &str) -> Result<Vec<AssetInfo>, AdapterError> {
             Ok(vec![])
@@ -317,11 +465,12 @@ mod tests {
         ) -> Result<SubscriptionHandle, AdapterError> {
             let (handle, cancel) = SubscriptionHandle::new();
             let assets = assets.to_vec();
+            let price = self.2;
             tokio::spawn(async move {
                 for a in assets {
                     let q = Quote {
                         asset: a,
-                        price: Decimal::from(100),
+                        price: Decimal::from(price),
                         change_pct: 1.0,
                         volume: None,
                         ts: 0,
@@ -342,8 +491,8 @@ mod tests {
     #[tokio::test]
     async fn routes_by_exchange_and_fans_out() {
         let mut hub = DataHub::new();
-        hub.register(Arc::new(Fake("first", &["BINANCE"])));
-        hub.register(Arc::new(Fake("second", &["BINANCE", "COINBASE"])));
+        hub.register(Arc::new(Fake("first", &["BINANCE"], 100)));
+        hub.register(Arc::new(Fake("second", &["BINANCE", "COINBASE"], 200)));
         assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "first");
         assert_eq!(hub.route(&id("COINBASE:BTC-USD")).unwrap().id(), "second");
 
@@ -368,18 +517,22 @@ mod tests {
         assert!(hub.latest(&id("BINANCE:BTCUSDT")).is_some());
     }
 
-    struct Failing(&'static str, &'static [&'static str], fn() -> AdapterError);
+    /// Controllable primary adapter for testing disconnect -> backup -> recovery -> switchback.
+    struct SwitchablePrimary {
+        healthy: Arc<AtomicBool>,
+        drop_after_first: Arc<AtomicBool>,
+    }
 
     #[async_trait]
-    impl ProviderAdapter for Failing {
+    impl ProviderAdapter for SwitchablePrimary {
         fn id(&self) -> &'static str {
-            self.0
+            "primary"
         }
         fn markets(&self) -> &[Market] {
             &[Market::Crypto]
         }
         fn exchanges(&self) -> &[&'static str] {
-            self.1
+            &["BINANCE"]
         }
         fn needs_key(&self) -> bool {
             false
@@ -402,48 +555,93 @@ mod tests {
             }
         }
         async fn test(&self, _: Option<&Secret>) -> Result<ProviderTestResult, AdapterError> {
-            Ok(ProviderTestResult::Unreachable)
+            if self.healthy.load(Ordering::SeqCst) {
+                Ok(ProviderTestResult::Ok {
+                    realtime: true,
+                    asset_count: Some(1),
+                    quota_left: None,
+                })
+            } else {
+                Ok(ProviderTestResult::Unreachable)
+            }
         }
         async fn search(&self, _: &str) -> Result<Vec<AssetInfo>, AdapterError> {
             Ok(vec![])
         }
         async fn subscribe(
             &self,
-            _: &[AssetId],
-            _: QuoteSender,
+            assets: &[AssetId],
+            tx: QuoteSender,
         ) -> Result<SubscriptionHandle, AdapterError> {
-            Err((self.2)())
+            if !self.healthy.load(Ordering::SeqCst) {
+                return Err(AdapterError::Network("primary offline".into()));
+            }
+            let (handle, cancel) = SubscriptionHandle::new();
+            let assets = assets.to_vec();
+            let drop_soon = self.drop_after_first.load(Ordering::SeqCst);
+            tokio::spawn(async move {
+                for a in assets {
+                    let _ = tx
+                        .send(Quote {
+                            asset: a,
+                            price: Decimal::from(101),
+                            change_pct: 1.0,
+                            volume: None,
+                            ts: 0,
+                            delayed: false,
+                        })
+                        .await;
+                }
+                if !drop_soon {
+                    let _ = cancel.await;
+                }
+            });
+            Ok(handle)
         }
     }
 
     #[tokio::test]
-    async fn falls_back_to_backup_on_rate_limit_and_disconnect_and_emits_health() {
-        for err_fn in [
-            (|| AdapterError::RateLimited) as fn() -> AdapterError,
-            (|| AdapterError::Network("connection reset".into())) as fn() -> AdapterError,
-        ] {
-            let mut hub = DataHub::new();
-            hub.register(Arc::new(Failing("primary", &["BINANCE"], err_fn)));
-            hub.register(Arc::new(Fake("backup", &["BINANCE"])));
+    async fn full_lifecycle_disconnect_failover_recovery_and_switchback() {
+        let healthy = Arc::new(AtomicBool::new(true));
+        let drop_after_first = Arc::new(AtomicBool::new(true));
 
-            let mut health_rx = hub.health();
-            let mut quotes_rx = hub.quotes();
-            let errors = hub.set_watchlist(&[id("BINANCE:BTCUSDT")]).await;
-            assert!(errors.is_empty(), "backup should absorb primary failure");
+        let mut hub = DataHub::with_timeouts(50, 10_000);
+        hub.register(Arc::new(SwitchablePrimary {
+            healthy: healthy.clone(),
+            drop_after_first: drop_after_first.clone(),
+        }));
+        hub.register(Arc::new(Fake("backup", &["BINANCE"], 202)));
 
-            let h1 = health_rx.recv().await.unwrap();
-            let h2 = health_rx.recv().await.unwrap();
-            assert_eq!(h1.provider, "primary");
-            assert_eq!(h1.state, ProviderHealthState::Down);
-            assert_eq!(h2.provider, "backup");
-            assert_eq!(h2.state, ProviderHealthState::Ok);
+        let mut quotes_rx = hub.quotes();
+        let errors = hub.set_watchlist(&[id("BINANCE:BTCUSDT")]).await;
+        assert!(errors.is_empty());
 
-            // Subsequent route prefers backup until primary recovers
-            assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "backup");
-            assert_eq!(
-                quotes_rx.recv().await.unwrap().asset.to_string(),
-                "BINANCE:BTCUSDT"
-            );
-        }
+        // 1. Primary sends initial quote (101), then drops its stream unexpectedly
+        let q1 = quotes_rx.recv().await.unwrap();
+        assert_eq!(q1.price, Decimal::from(101));
+        healthy.store(false, Ordering::SeqCst);
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+
+        // 2. Watchdog detects unexpected disconnect -> switches to backup (price 202)
+        hub.check_health_and_reconcile(100_000).await;
+        assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "backup");
+        let q_backup = quotes_rx.recv().await.unwrap();
+        assert_eq!(q_backup.price, Decimal::from(202));
+        let snap = hub.health_snapshot();
+        assert!(snap
+            .iter()
+            .any(|e| e.provider == "primary" && e.state == ProviderHealthState::Down));
+
+        // 3. Primary recovers, but first probe starts hold-off window (anti-flap: stays on backup!)
+        healthy.store(true, Ordering::SeqCst);
+        drop_after_first.store(false, Ordering::SeqCst);
+        hub.check_health_and_reconcile(105_000).await;
+        assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "backup");
+
+        // 4. After sustained 10s healthy window, switches back to primary (price 101)
+        hub.check_health_and_reconcile(115_000).await;
+        assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "primary");
+        let q_back = quotes_rx.recv().await.unwrap();
+        assert_eq!(q_back.price, Decimal::from(101));
     }
 }
