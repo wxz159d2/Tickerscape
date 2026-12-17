@@ -201,6 +201,8 @@ export interface PostOptions {
   farScale?: number;
   bloomThreshold?: number;
   enableDof?: boolean;
+  /** Optional override target to extract bloom from (e.g. custom lens pass). */
+  sourceOverride?: Target;
 }
 
 /**
@@ -263,23 +265,22 @@ export class PostPipeline {
    */
   run(tier: QualityTier, options: PostOptions = {}): { color: Target; bloom: Target } {
     const { gl } = this;
-    resolveMultisampled(gl, this.ms, this.scene);
-
-    const useDof = options.enableDof !== false;
-    let colorTarget = this.scene;
-
-    if (useDof) {
-      const dofSamples = tier === "high" ? 44 : tier === "medium" ? 24 : 12;
-      use(gl, this.dofProg, this.dof, {
-        uTex: this.scene,
-        uRes: [this.scene.w, this.scene.h],
-        uFocus: options.focus ?? 2.7,
-        uNearScale: options.nearScale ?? 17.0,
-        uFarScale: options.farScale ?? 9.5,
-        uSamples: dofSamples,
-      });
-      fill(gl);
-      colorTarget = this.dof;
+    let colorTarget = options.sourceOverride ?? this.scene;
+    if (!options.sourceOverride) {
+      resolveMultisampled(gl, this.ms, this.scene);
+      if (options.enableDof !== false) {
+        const dofSamples = tier === "high" ? 44 : tier === "medium" ? 24 : 12;
+        use(gl, this.dofProg, this.dof, {
+          uTex: this.scene,
+          uRes: [this.scene.w, this.scene.h],
+          uFocus: options.focus ?? 2.7,
+          uNearScale: options.nearScale ?? 17.0,
+          uFarScale: options.farScale ?? 9.5,
+          uSamples: dofSamples,
+        });
+        fill(gl);
+        colorTarget = this.dof;
+      }
     }
 
     use(gl, this.brightProg, this.b1, {
