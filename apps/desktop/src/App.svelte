@@ -217,15 +217,19 @@
 <style>
   .shell {
     display: grid;
-    grid-template-columns: 240px 1fr;
+    grid-template-columns: 220px minmax(0, 1fr);
     min-height: 100vh;
   }
 
   .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
-    padding: 1.25rem;
+    gap: 1.25rem;
+    padding: 1.15rem;
     background: var(--bg-surface);
     border-right: 1px solid var(--border-subtle);
   }
@@ -341,17 +345,20 @@
   }
 
   .content {
-    padding: 2rem;
-    max-width: 820px;
+    padding: 1.35rem 1.75rem 2rem;
+    width: 100%;
+    max-width: 1240px;
+    min-width: 0;
   }
 
   .hero h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.5rem;
+    margin: 0 0 0.2rem;
+    font-size: 1.35rem;
   }
 
   .hero p {
-    margin: 0 0 1.5rem;
+    margin: 0 0 1.1rem;
+    font-size: 0.9rem;
     color: var(--text-secondary);
   }
 

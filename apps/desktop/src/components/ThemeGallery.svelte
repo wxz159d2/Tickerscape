@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { Locale } from "@tickerscape/contracts";
+  import type { Locale, SessionState } from "@tickerscape/contracts";
   import { REPLAY_SCENARIOS, sampleReplay } from "@tickerscape/theme-sdk";
   import { renderLeekField } from "@tickerscape/theme-leek-field";
   import { renderCityNight } from "@tickerscape/theme-city-night";
@@ -39,69 +39,51 @@
   const isLiving = (id: ThemeId): id is LivingId => id in LIVING;
 
   type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow" | "starry-lake" | LivingId;
-  const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
-    {
-      id: "starry-lake",
-      nameKey: "theme.starryLake.name",
-      descKey: "theme.starryLake.desc",
-      eventName: "meteor_shower",
-    },
-    {
-      id: "glow-pond",
-      nameKey: "theme.glowPond.name",
-      descKey: "theme.glowPond.desc",
-      eventName: "lily_bloom",
-    },
-    {
-      id: "traveller",
-      nameKey: "theme.traveller.name",
-      descKey: "theme.traveller.desc",
-      eventName: "petal_gust",
-    },
-    {
-      id: "dusk-field",
-      nameKey: "theme.duskField.name",
-      descKey: "theme.duskField.desc",
-      eventName: "bird_flock",
-    },
-    {
-      id: "deep-reef",
-      nameKey: "theme.deepReef.name",
-      descKey: "theme.deepReef.desc",
-      eventName: "jelly_glow",
-    },
-    {
-      id: "leek-field",
-      nameKey: "theme.leekField.name",
-      descKey: "theme.leekField.desc",
-      eventName: "sickle_cut",
-    },
-    {
-      id: "city-night",
-      nameKey: "theme.cityNight.name",
-      descKey: "theme.cityNight.desc",
-      eventName: "fireworks",
-    },
-    {
-      id: "aquarium",
-      nameKey: "theme.aquarium.name",
-      descKey: "theme.aquarium.desc",
-      eventName: "feeding_frenzy",
-    },
-    {
-      id: "ink-flow",
-      nameKey: "theme.inkFlow.name",
-      descKey: "theme.inkFlow.desc",
-      eventName: "bloom",
-    },
+  type PreviewMode = "rally" | "flat" | "crash" | "closed" | "replay";
+
+  interface ThemeMeta {
+    id: ThemeId;
+    keyPrefix: string;
+    eventName: string;
+  }
+
+  const THEMES: ThemeMeta[] = [
+    { id: "starry-lake", keyPrefix: "theme.starryLake", eventName: "meteor_shower" },
+    { id: "glow-pond", keyPrefix: "theme.glowPond", eventName: "lily_bloom" },
+    { id: "traveller", keyPrefix: "theme.traveller", eventName: "petal_gust" },
+    { id: "dusk-field", keyPrefix: "theme.duskField", eventName: "bird_flock" },
+    { id: "deep-reef", keyPrefix: "theme.deepReef", eventName: "jelly_glow" },
+    { id: "leek-field", keyPrefix: "theme.leekField", eventName: "sickle_cut" },
+    { id: "city-night", keyPrefix: "theme.cityNight", eventName: "fireworks" },
+    { id: "aquarium", keyPrefix: "theme.aquarium", eventName: "feeding_frenzy" },
+    { id: "ink-flow", keyPrefix: "theme.inkFlow", eventName: "bloom" },
   ];
 
-  let selected = $state<ThemeId>("leek-field");
+  const PREVIEW_MODES: PreviewMode[] = ["rally", "flat", "crash", "closed", "replay"];
+
+  interface StaticMoodPreset {
+    mood: number;
+    energy: number;
+    wind: number;
+    light: number;
+    weather: number;
+    session: SessionState;
+  }
+
+  const STATIC_PRESETS: Record<Exclude<PreviewMode, "replay">, StaticMoodPreset> = {
+    rally: { mood: 0.92, energy: 0.72, wind: 0.55, light: 0.92, weather: 0.08, session: "open" },
+    flat: { mood: 0.5, energy: 0.35, wind: 0.32, light: 0.58, weather: 0.28, session: "open" },
+    crash: { mood: 0.08, energy: 0.85, wind: 0.82, light: 0.22, weather: 0.88, session: "open" },
+    closed: { mood: 0.5, energy: 0.16, wind: 0.18, light: 0.5, weather: 0.25, session: "closed" },
+  };
+
+  let selected = $state<ThemeId>("starry-lake");
   let activeWallpaperTheme = $state<string | null>(null);
   let wallpaperEnabled = $state<boolean>(false);
   let togglingWallpaper = $state(false);
   let applyError = $state("");
   let applying = $state(false);
+  let previewMode = $state<PreviewMode>("rally");
   let scenario = $state<"rally-day" | "crash-day" | "sideways-day">("rally-day");
   let frozen = $state(false);
   let eventPulse = $state(0);
@@ -152,6 +134,23 @@
     }
   }
 
+  function resolveSample(nowMs: number): StaticMoodPreset {
+    if (previewMode !== "replay") {
+      return STATIC_PRESETS[previewMode];
+    }
+    const sc = REPLAY_SCENARIOS[scenario];
+    const progress = ((nowMs - startMs) % sc.durationMs) / sc.durationMs;
+    const sample = sampleReplay(sc, progress);
+    return {
+      mood: sample.params.mood ?? 0.5,
+      energy: sample.params.energy ?? 0.4,
+      wind: sample.params.wind ?? 0.3,
+      light: sample.params.light ?? 0.6,
+      weather: sample.params.weather ?? 0.2,
+      session: sample.session,
+    };
+  }
+
   function frame(nowMs: number): void {
     rafId = window.requestAnimationFrame(frame);
     if (!canvasEl) return;
@@ -165,14 +164,7 @@
       eventPulse = Math.max(0, eventPulse - dt * 0.75);
     }
 
-    const sc = REPLAY_SCENARIOS[scenario];
-    const progress = ((nowMs - startMs) % sc.durationMs) / sc.durationMs;
-    const sample = sampleReplay(sc, progress);
-    const mood = sample.params.mood ?? 0.5;
-    const energy = sample.params.energy ?? 0.4;
-    const wind = sample.params.wind ?? 0.3;
-    const light = sample.params.light ?? 0.6;
-    const weather = sample.params.weather ?? 0.2;
+    const { mood, energy, wind, light, weather, session } = resolveSample(nowMs);
     const timeSec = (nowMs - startMs) / 1000;
 
     if (isLiving(selected)) {
@@ -181,12 +173,12 @@
       const params = Object.fromEntries(
         Object.keys(theme.defaults).map((name, i) => [name, values[i]!]),
       );
-      theme.render(ctx, { params, timeSec, session: sample.session, frozen, pulse: eventPulse });
+      theme.render(ctx, { params, timeSec, session, frozen, pulse: eventPulse });
     } else if (selected === "leek-field") {
       renderLeekField(ctx, {
         params: { growth: mood, wind, sunlight: light, rain: weather },
         timeSec,
-        session: sample.session,
+        session,
         frozen,
         cutPulse: eventPulse,
       });
@@ -194,7 +186,7 @@
       renderCityNight(ctx, {
         params: { lights: light, traffic: energy, skyGlow: mood, fog: weather },
         timeSec,
-        session: sample.session,
+        session,
         frozen,
         fireworksPulse: eventPulse,
       });
@@ -202,7 +194,7 @@
       renderInkFlow(ctx, {
         params: { flow: energy, warmth: mood, streams: light, glow: 1 - weather },
         timeSec,
-        session: sample.session,
+        session,
         frozen,
         bloomPulse: eventPulse,
       });
@@ -210,7 +202,7 @@
       renderStarryLake(ctx, {
         params: { clarity: mood, waves: energy, starlight: light, mist: weather },
         timeSec,
-        session: sample.session,
+        session,
         frozen,
         meteorShowerPulse: eventPulse,
       });
@@ -218,7 +210,7 @@
       renderAquarium(ctx, {
         params: { activity: energy, buoyancy: mood, bubbles: wind, clarity: light },
         timeSec,
-        session: sample.session,
+        session,
         frozen,
         feedPulse: eventPulse,
       });
@@ -260,212 +252,359 @@
   const activeMeta = $derived(THEMES.find((item) => item.id === selected) ?? THEMES[0]!);
 </script>
 
-<section class="gallery">
-  <div class="cards" role="radiogroup" aria-label={t("nav.themes")}>
-    {#each THEMES as item (item.id)}
-      <button
-        type="button"
-        class="theme-card"
-        class:selected={selected === item.id}
-        onclick={() => {
-          selected = item.id;
-          eventPulse = 0;
-        }}
-      >
-        <div class="card-top">
-          <strong>{t(item.nameKey)}</strong>
-          {#if selected === item.id}
-            <span class="badge">{t("theme.gallery.activeBadge")}</span>
-          {/if}
+<section class="gallery-workspace">
+  <aside class="theme-list-panel" aria-label={t("nav.themes")}>
+    <div class="list-header">
+      <span>{t("theme.gallery.listHeading", { count: THEMES.length })}</span>
+    </div>
+
+    <div class="theme-list" role="radiogroup" aria-label={t("nav.themes")}>
+      {#each THEMES as item (item.id)}
+        <button
+          type="button"
+          class="theme-item"
+          class:selected={selected === item.id}
+          role="radio"
+          aria-checked={selected === item.id}
+          onclick={() => {
+            selected = item.id;
+            eventPulse = 0;
+          }}
+        >
+          <div class="item-top">
+            <strong class="item-name">{t(`${item.keyPrefix}.name`)}</strong>
+            {#if activeWallpaperTheme === item.id}
+              <span class="pill-applied">
+                {wallpaperEnabled ? t("theme.gallery.applied") : t("theme.gallery.selectedSaved")}
+              </span>
+            {:else if selected === item.id}
+              <span class="pill-preview">{t("theme.gallery.activeBadge")}</span>
+            {/if}
+          </div>
+          <p class="item-desc">{t(`${item.keyPrefix}.desc`)}</p>
+        </button>
+      {/each}
+    </div>
+  </aside>
+
+  <div class="stage-column">
+    <div class="stage-card">
+      <div class="stage-header">
+        <div class="stage-title-group">
+          <h3>{t(`${activeMeta.keyPrefix}.name`)}</h3>
+          <p class="stage-desc">{t(`${activeMeta.keyPrefix}.desc`)}</p>
         </div>
-        <p>{t(item.descKey)}</p>
-      </button>
-    {/each}
-  </div>
 
-  <div class="stage-card">
-    <div class="wallpaper-bar">
-      <div class="wallpaper-status">
-        <span class="dot" class:on={wallpaperEnabled} aria-hidden="true"></span>
-        <span>
-          {wallpaperEnabled ? t("theme.gallery.wallpaperOn") : t("theme.gallery.wallpaperOff")}
-        </span>
-        {#if !wallpaperEnabled && isTauriRuntime()}
-          <span class="saved-hint">{t("theme.gallery.applySavedNote")}</span>
-        {/if}
+        <div class="wallpaper-actions">
+          <div class="wallpaper-pill" title={!wallpaperEnabled && isTauriRuntime() ? t("theme.gallery.applySavedNote") : undefined}>
+            <span class="dot" class:on={wallpaperEnabled} aria-hidden="true"></span>
+            <span>
+              {wallpaperEnabled ? t("theme.gallery.wallpaperOn") : t("theme.gallery.wallpaperOff")}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={!isTauriRuntime() || togglingWallpaper}
+            title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
+            onclick={() => void toggleWallpaper()}
+          >
+            {wallpaperEnabled
+              ? t("theme.gallery.disableWallpaper")
+              : t("theme.gallery.enableWallpaper")}
+          </button>
+
+          <button
+            type="button"
+            class="btn-primary"
+            disabled={!isTauriRuntime() || applying}
+            title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
+            onclick={() => void applySelectedTheme()}
+          >
+            {#if activeWallpaperTheme === selected}
+              {wallpaperEnabled ? t("theme.gallery.applied") : t("theme.gallery.selectedSaved")}
+            {:else}
+              {t("theme.gallery.apply")}
+            {/if}
+          </button>
+        </div>
       </div>
 
-      <div class="wallpaper-actions">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={!isTauriRuntime() || togglingWallpaper}
-          title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
-          onclick={() => void toggleWallpaper()}
-        >
-          {wallpaperEnabled
-            ? t("theme.gallery.disableWallpaper")
-            : t("theme.gallery.enableWallpaper")}
-        </button>
+      {#if applyError}
+        <p class="error-banner" role="alert">{applyError}</p>
+      {/if}
 
-        <button
-          type="button"
-          class="btn-primary"
-          disabled={!isTauriRuntime() || applying || activeWallpaperTheme === selected}
-          title={isTauriRuntime() ? undefined : t("theme.gallery.applyUnavailable")}
-          onclick={() => void applySelectedTheme()}
-        >
-          {#if activeWallpaperTheme === selected}
-            {wallpaperEnabled ? t("theme.gallery.applied") : t("theme.gallery.selectedSaved")}
-          {:else}
-            {t("theme.gallery.apply")}
+      <div class="canvas-wrap">
+        <canvas
+          bind:this={canvasEl}
+          width="960"
+          height="540"
+          aria-label={t(`${activeMeta.keyPrefix}.name`)}
+        ></canvas>
+      </div>
+
+      <div class="controls-bar">
+        <div class="mood-switcher" role="group" aria-label={t("theme.gallery.previewMode")}>
+          <span class="controls-label">{t("theme.gallery.previewMode")}</span>
+          <div class="segmented">
+            {#each PREVIEW_MODES as mode (mode)}
+              <button
+                type="button"
+                class="seg-btn"
+                class:active={previewMode === mode}
+                onclick={() => (previewMode = mode)}
+              >
+                {t(`theme.gallery.mode.${mode}`)}
+              </button>
+            {/each}
+          </div>
+        </div>
+
+        <div class="action-buttons">
+          {#if previewMode === "replay"}
+            <select bind:value={scenario} aria-label={t("theme.gallery.replay")} class="scenario-select">
+              <option value="rally-day">rally-day</option>
+              <option value="crash-day">crash-day</option>
+              <option value="sideways-day">sideways-day</option>
+            </select>
           {/if}
-        </button>
+
+          <button type="button" class="btn-secondary" onclick={triggerEvent}>
+            {t("theme.gallery.triggerEvent")}
+          </button>
+
+          <button
+            type="button"
+            class="btn-secondary"
+            class:active={frozen}
+            aria-pressed={frozen}
+            onclick={() => (frozen = !frozen)}
+          >
+            {t("theme.gallery.freeze")}
+          </button>
+        </div>
       </div>
     </div>
 
-    {#if applyError}
-      <p class="apply-error">{applyError}</p>
-    {/if}
-
-    <div class="canvas-wrap">
-      <canvas bind:this={canvasEl} width="960" height="540"></canvas>
-    </div>
-
-    <div class="controls">
-      <label class="field">
-        <span>{t("theme.gallery.replay")}</span>
-        <select bind:value={scenario} onchange={() => (startMs = 0)}>
-          <option value="rally-day">{t("layerStudio.preview.scenario.rally")}</option>
-          <option value="crash-day">{t("layerStudio.preview.scenario.crash")}</option>
-          <option value="sideways-day">{t("layerStudio.preview.scenario.sideways")}</option>
-        </select>
-      </label>
-
-      <button type="button" class="btn-secondary" onclick={triggerEvent}>
-        {t("theme.gallery.triggerEvent")} (<code>{activeMeta.eventName}</code>)
-      </button>
-
-      <label class="checkbox-field">
-        <input type="checkbox" bind:checked={frozen} />
-        <span>{t("theme.gallery.freeze")}</span>
-      </label>
-    </div>
+    <section class="guide-card" aria-labelledby="market-guide-heading">
+      <h4 id="market-guide-heading">{t("theme.guide.title")}</h4>
+      <dl class="guide-grid">
+        <div class="guide-item">
+          <dt>{t("theme.guide.up")}</dt>
+          <dd>{t(`${activeMeta.keyPrefix}.guide.up`)}</dd>
+        </div>
+        <div class="guide-item">
+          <dt>{t("theme.guide.down")}</dt>
+          <dd>{t(`${activeMeta.keyPrefix}.guide.down`)}</dd>
+        </div>
+        <div class="guide-item">
+          <dt>{t("theme.guide.volatility")}</dt>
+          <dd>{t(`${activeMeta.keyPrefix}.guide.volatility`)}</dd>
+        </div>
+        <div class="guide-item">
+          <dt>{t("theme.guide.event")}</dt>
+          <dd>{t(`${activeMeta.keyPrefix}.guide.event`)}</dd>
+        </div>
+      </dl>
+    </section>
   </div>
 </section>
 
 <style>
-  .gallery {
+  .gallery-workspace {
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr);
+    gap: 1.15rem;
+    align-items: start;
+  }
+
+  .theme-list-panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    padding: 0.75rem;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.6rem;
+    max-height: calc(100vh - 130px);
   }
 
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 0.75rem;
+  .list-header {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 0.15rem 0.35rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
   }
 
-  .theme-card {
+  .theme-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    overflow-y: auto;
+    padding-right: 0.15rem;
+  }
+
+  .theme-item {
     text-align: left;
-    padding: 0.9rem 1rem;
-    border-radius: 10px;
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-surface);
+    padding: 0.65rem 0.75rem;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: var(--bg-elevated);
     cursor: pointer;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.25rem;
+    transition: border-color 120ms ease;
   }
 
-  .theme-card.selected {
+  .theme-item:hover {
+    border-color: var(--border-strong, var(--accent));
+  }
+
+  .theme-item.selected {
     border-color: var(--accent);
     background: var(--accent-soft);
   }
 
-  .card-top {
+  .item-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.4rem;
   }
 
-  .theme-card p {
+  .item-name {
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .item-desc {
     margin: 0;
-    font-size: 0.82rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
     color: var(--text-secondary);
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
-  .badge {
-    font-size: 0.72rem;
-    padding: 0.12rem 0.45rem;
+  .pill-preview,
+  .pill-applied {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.1rem 0.42rem;
     border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .pill-preview {
     background: var(--accent);
     color: var(--accent-fg);
-    font-weight: 600;
   }
 
-  .stage-card {
+  .pill-applied {
+    background: var(--status-ok);
+    color: #0b1610;
+  }
+
+  .stage-column {
+    position: sticky;
+    top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .stage-card,
+  .guide-card {
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 12px;
-    padding: 0.9rem 1rem;
+    padding: 1rem 1.15rem;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .stage-card {
     display: flex;
     flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .stage-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
     gap: 0.75rem;
   }
 
-  .wallpaper-bar {
+  .stage-title-group {
+    min-width: 0;
+    flex: 1 1 240px;
+  }
+
+  .stage-title-group h3 {
+    margin: 0 0 0.2rem;
+    font-size: 1.05rem;
+    color: var(--text-primary);
+  }
+
+  .stage-desc {
+    margin: 0;
+    font-size: 0.83rem;
+    line-height: 1.4;
+    color: var(--text-secondary);
+  }
+
+  .wallpaper-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    padding-bottom: 0.65rem;
-    border-bottom: 1px solid var(--border-subtle);
+    gap: 0.5rem;
   }
 
-  .wallpaper-status {
-    display: flex;
-    flex-wrap: wrap;
+  .wallpaper-pill {
+    display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.85rem;
-    font-weight: 500;
-  }
-
-  .saved-hint {
+    gap: 0.4rem;
+    padding: 0.32rem 0.65rem;
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
     font-size: 0.78rem;
-    font-weight: 400;
-    color: var(--text-muted);
+    font-weight: 500;
+    color: var(--text-secondary);
   }
 
   .dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--text-muted);
+    flex-shrink: 0;
   }
 
   .dot.on {
     background: var(--status-ok);
   }
 
-  .wallpaper-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
   .canvas-wrap {
     width: 100%;
-    max-height: 320px;
     aspect-ratio: 16 / 9;
     border-radius: 10px;
     overflow: hidden;
+    background: #0a1019;
     border: 1px solid var(--border-subtle);
-    background: #060a10;
   }
 
   canvas {
@@ -474,65 +613,185 @@
     display: block;
   }
 
-  .controls {
+  .controls-bar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
-    gap: 0.85rem;
+    gap: 0.75rem;
   }
 
-  .field {
+  .mood-switcher {
     display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    font-size: 0.82rem;
-    color: var(--text-secondary);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
 
-  .field select {
-    padding: 0.42rem 0.65rem;
-    border-radius: 8px;
-    border: 1px solid var(--border-subtle);
+  .controls-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 0.18rem;
+    border-radius: 9px;
     background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    gap: 0.18rem;
   }
 
-  .btn-primary {
-    padding: 0.45rem 0.9rem;
-    border-radius: 8px;
+  .seg-btn {
     border: 0;
+    border-radius: 7px;
+    padding: 0.32rem 0.68rem;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 500;
+  }
+
+  .seg-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .seg-btn.active {
     background: var(--accent);
     color: var(--accent-fg);
     font-weight: 600;
-    cursor: pointer;
-    font-size: 0.84rem;
   }
 
-  .btn-primary:disabled {
+  .action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .scenario-select {
+    padding: 0.36rem 0.55rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+  }
+
+  .btn-secondary,
+  .btn-primary {
+    padding: 0.38rem 0.78rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 500;
+  }
+
+  .btn-secondary {
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+
+  .btn-secondary.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .btn-primary {
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+  }
+
+  .btn-primary:disabled,
+  .btn-secondary:disabled {
     opacity: 0.55;
     cursor: not-allowed;
   }
 
-  .apply-error {
+  .error-banner {
     margin: 0;
-    font-size: 0.82rem;
-    color: var(--status-err);
-  }
-
-  .btn-secondary {
-    padding: 0.45rem 0.85rem;
+    padding: 0.5rem 0.75rem;
     border-radius: 8px;
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-elevated);
-    cursor: pointer;
+    background: rgba(220, 68, 68, 0.14);
+    border: 1px solid var(--status-err);
+    color: var(--text-primary);
     font-size: 0.84rem;
   }
 
-  .checkbox-field {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.86rem;
-    cursor: pointer;
+  .guide-card h4 {
+    margin: 0 0 0.7rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .guide-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .guide-item {
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .guide-item dt {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 0.2rem;
+  }
+
+  .guide-item dd {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.42;
+    color: var(--text-secondary);
+  }
+
+  @media (max-width: 899px) {
+    .gallery-workspace {
+      grid-template-columns: 1fr;
+    }
+
+    .theme-list-panel {
+      max-height: none;
+      padding: 0.6rem;
+    }
+
+    .theme-list {
+      flex-direction: row;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding-bottom: 0.2rem;
+    }
+
+    .theme-item {
+      min-width: 175px;
+      flex: 0 0 auto;
+    }
+
+    .stage-column {
+      position: static;
+    }
+
+    .guide-grid {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
