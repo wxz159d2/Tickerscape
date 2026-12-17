@@ -2,6 +2,7 @@
 //! `tickerscape_provider::ProviderAdapter`. Licensing values must match
 //! docs/data-sources.md.
 
+pub mod alpaca;
 pub mod binance;
 pub mod finnhub;
 pub mod gold_api;
@@ -19,6 +20,7 @@ pub fn all(shioaji: Arc<shioaji_service::Service>) -> Vec<Arc<dyn ProviderAdapte
         Arc::new(binance::Binance::new()),
         Arc::new(gold_api::GoldApi::new()),
         Arc::new(finnhub::Finnhub::new()),
+        Arc::new(alpaca::Alpaca::new()),
         Arc::new(shioaji::Shioaji::new(shioaji::DEFAULT_BASE, shioaji)),
     ]
 }
