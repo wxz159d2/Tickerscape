@@ -236,6 +236,15 @@ importers:
       '@tickerscape/theme-city-night':
         specifier: workspace:*
         version: link:../../themes/city-night
+      '@tickerscape/theme-deep-reef':
+        specifier: workspace:*
+        version: link:../../themes/deep-reef
+      '@tickerscape/theme-dusk-field':
+        specifier: workspace:*
+        version: link:../../themes/dusk-field
+      '@tickerscape/theme-glow-pond':
+        specifier: workspace:*
+        version: link:../../themes/glow-pond
       '@tickerscape/theme-ink-flow':
         specifier: workspace:*
         version: link:../../themes/ink-flow
@@ -251,6 +260,12 @@ importers:
       '@tickerscape/theme-sdk':
         specifier: workspace:*
         version: link:../../packages/theme-sdk
+      '@tickerscape/theme-starry-lake':
+        specifier: workspace:*
+        version: link:../../themes/starry-lake
+      '@tickerscape/theme-traveller':
+        specifier: workspace:*
+        version: link:../../themes/traveller
       intl-messageformat:
         specifier: ^10.7.16
         version: 10.7.18
@@ -300,6 +315,33 @@ importers:
         specifier: workspace:*
         version: link:../../packages/theme-sdk
 
+  themes/deep-reef:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/dusk-field:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/glow-pond:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
   themes/ink-flow:
     dependencies:
       '@tickerscape/contracts':
@@ -319,6 +361,24 @@ importers:
         version: link:../../packages/theme-sdk
 
   themes/leek-field:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/starry-lake:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/traveller:
     dependencies:
       '@tickerscape/contracts':
         specifier: workspace:*

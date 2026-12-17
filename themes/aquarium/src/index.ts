@@ -58,6 +58,7 @@ const render = createSceneRenderer<AquariumFrame>({
   name: "aquarium",
   background: "#051420",
   ready: () => currentPlate() !== undefined,
+  load: loadPlate,
   create: (gl) => {
     const plate = currentPlate();
     if (!plate) throw new Error("aquarium reef plate not loaded");

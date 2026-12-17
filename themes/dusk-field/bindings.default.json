@@ -1,0 +1,22 @@
+{
+  "themeId": "dusk-field",
+  "bindings": [
+    {
+      "signal": "watchlist.change",
+      "param": "warmth"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "wind"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "birds"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "haze",
+      "invert": true
+    }
+  ]
+}

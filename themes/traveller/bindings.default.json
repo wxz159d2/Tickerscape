@@ -1,0 +1,22 @@
+{
+  "themeId": "traveller",
+  "bindings": [
+    {
+      "signal": "watchlist.change",
+      "param": "warmth"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "wind"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "sparkle"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "clouds",
+      "invert": true
+    }
+  ]
+}

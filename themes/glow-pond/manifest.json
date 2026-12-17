@@ -1,0 +1,35 @@
+{
+  "id": "glow-pond",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "warmth",
+      "description": "Night colour: 0 cool and cloudy, 1 clear and warm",
+      "default": 0.5
+    },
+    {
+      "name": "breeze",
+      "description": "Wind in the leaves and ripples on the pond",
+      "default": 0.35
+    },
+    {
+      "name": "fireflies",
+      "description": "How many fireflies are out",
+      "default": 0.55
+    },
+    {
+      "name": "mist",
+      "description": "Mist over the water and between the trunks",
+      "default": 0.35
+    }
+  ],
+  "events": [
+    {
+      "name": "lily_bloom",
+      "description": "Water lilies open one after another and glow"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "themeId": "glow-pond",
+  "bindings": [
+    {
+      "signal": "watchlist.change",
+      "param": "warmth"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "breeze"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "fireflies"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "mist",
+      "invert": true
+    }
+  ]
+}

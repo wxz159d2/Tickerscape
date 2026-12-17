@@ -1,0 +1,35 @@
+{
+  "id": "deep-reef",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "light",
+      "description": "Daylight that reaches the reef",
+      "default": 0.5
+    },
+    {
+      "name": "swell",
+      "description": "Swell in the soft corals and light shafts",
+      "default": 0.35
+    },
+    {
+      "name": "jellies",
+      "description": "How many jellyfish drift by",
+      "default": 0.5
+    },
+    {
+      "name": "murk",
+      "description": "How cloudy the water is",
+      "default": 0.3
+    }
+  ],
+  "events": [
+    {
+      "name": "jelly_glow",
+      "description": "The jellyfish light up, from near to far"
+    }
+  ]
+}

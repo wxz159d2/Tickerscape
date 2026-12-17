@@ -1,0 +1,22 @@
+{
+  "themeId": "deep-reef",
+  "bindings": [
+    {
+      "signal": "watchlist.change",
+      "param": "light"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "swell"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "jellies"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "murk",
+      "invert": true
+    }
+  ]
+}

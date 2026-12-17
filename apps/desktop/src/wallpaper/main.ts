@@ -4,9 +4,14 @@ import { listen } from "@tauri-apps/api/event";
 import type { ActiveLayerPack, ThemeManifest } from "@tickerscape/contracts";
 import aquarium from "@tickerscape/theme-aquarium/manifest.json";
 import cityNight from "@tickerscape/theme-city-night/manifest.json";
+import deepReef from "@tickerscape/theme-deep-reef/manifest.json";
+import duskField from "@tickerscape/theme-dusk-field/manifest.json";
+import glowPond from "@tickerscape/theme-glow-pond/manifest.json";
 import inkFlow from "@tickerscape/theme-ink-flow/manifest.json";
 import layeredScene from "@tickerscape/theme-layered-scene/manifest.json";
 import leekField from "@tickerscape/theme-leek-field/manifest.json";
+import starryLake from "@tickerscape/theme-starry-lake/manifest.json";
+import traveller from "@tickerscape/theme-traveller/manifest.json";
 import { detectInitialLocale } from "../lib/i18n.ts";
 import {
   createIframeLayer,
@@ -22,7 +27,18 @@ interface WallpaperState {
   frozen: boolean;
 }
 
-const manifests = [leekField, cityNight, aquarium, inkFlow, layeredScene] as ThemeManifest[];
+const manifests = [
+  leekField,
+  cityNight,
+  aquarium,
+  inkFlow,
+  starryLake,
+  glowPond,
+  traveller,
+  duskField,
+  deepReef,
+  layeredScene,
+] as ThemeManifest[];
 const stage = new WallpaperStage(manifests, detectInitialLocale(), (themeId) =>
   createIframeLayer(document, themeId),
 );

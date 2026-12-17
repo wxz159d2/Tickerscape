@@ -366,9 +366,39 @@
       { param: "streams", signal: "watchlist.breadth", invert: false },
       { param: "glow", signal: "portfolio_pnl", invert: false },
     ],
+    "starry-lake": [
+      { param: "clarity", signal: "watchlist.change", invert: false },
+      { param: "waves", signal: "watchlist.volatility", invert: false },
+      { param: "starlight", signal: "watchlist.breadth", invert: false },
+      { param: "mist", signal: "portfolio_pnl", invert: true },
+    ],
+    "glow-pond": [
+      { param: "warmth", signal: "watchlist.change", invert: false },
+      { param: "breeze", signal: "watchlist.volatility", invert: false },
+      { param: "fireflies", signal: "watchlist.breadth", invert: false },
+      { param: "mist", signal: "portfolio_pnl", invert: true },
+    ],
+    traveller: [
+      { param: "warmth", signal: "watchlist.change", invert: false },
+      { param: "wind", signal: "watchlist.volatility", invert: false },
+      { param: "sparkle", signal: "watchlist.breadth", invert: false },
+      { param: "clouds", signal: "portfolio_pnl", invert: true },
+    ],
+    "dusk-field": [
+      { param: "warmth", signal: "watchlist.change", invert: false },
+      { param: "wind", signal: "watchlist.volatility", invert: false },
+      { param: "birds", signal: "watchlist.breadth", invert: false },
+      { param: "haze", signal: "portfolio_pnl", invert: true },
+    ],
+    "deep-reef": [
+      { param: "light", signal: "watchlist.change", invert: false },
+      { param: "swell", signal: "watchlist.volatility", invert: false },
+      { param: "jellies", signal: "watchlist.breadth", invert: false },
+      { param: "murk", signal: "portfolio_pnl", invert: true },
+    ],
   };
 
-  let bindingTheme = $state<"leek-field" | "city-night" | "aquarium" | "ink-flow">("city-night");
+  let bindingTheme = $state<string>("city-night");
   let bindingsByTheme = $state<Record<string, Binding[]>>(
     Object.fromEntries(
       Object.entries(PREVIEW_BINDINGS_BY_THEME).map(([k, list]) => [
@@ -1049,6 +1079,11 @@
               <option value="city-night">{t("theme.cityNight.name")}</option>
               <option value="aquarium">{t("theme.aquarium.name")}</option>
               <option value="ink-flow">{t("theme.inkFlow.name")}</option>
+              <option value="starry-lake">{t("theme.starryLake.name")}</option>
+              <option value="glow-pond">{t("theme.glowPond.name")}</option>
+              <option value="traveller">{t("theme.traveller.name")}</option>
+              <option value="dusk-field">{t("theme.duskField.name")}</option>
+              <option value="deep-reef">{t("theme.deepReef.name")}</option>
             </select>
           </label>
           <button type="button" class="btn-ghost" onclick={() => void restoreDefaultBindings()}>

@@ -16,6 +16,16 @@ import {
   preloadLeekField,
   renderLeekField,
 } from "@tickerscape/theme-leek-field";
+import {
+  DEFAULT_STARRY_LAKE_PARAMS,
+  preloadStarryLake,
+  renderStarryLake,
+} from "@tickerscape/theme-starry-lake";
+import { deepReef } from "@tickerscape/theme-deep-reef";
+import { duskField } from "@tickerscape/theme-dusk-field";
+import { glowPond } from "@tickerscape/theme-glow-pond";
+import { traveller } from "@tickerscape/theme-traveller";
+import type { LivingTheme } from "@tickerscape/theme-sdk/webgl";
 import { computeGridMotionDiff, type MotionDiffReport } from "@tickerscape/theme-sdk";
 
 type PresetId = "crash" | "flat" | "rally" | "closed";
@@ -46,7 +56,48 @@ const ASPECTS: Record<AspectId, [number, number]> = {
   "9:16": [450, 800],
 };
 
+/** Living picture themes list their params in one order: mood, motion, amount, haze. */
+function living<P extends { [K in keyof P]: number }>(theme: LivingTheme<P>): InspectorTheme {
+  const names = Object.keys(theme.defaults);
+  const preset = (...values: number[]) =>
+    Object.fromEntries(names.map((name, i) => [name, values[i]!]));
+  return {
+    id: theme.id,
+    eventSeconds: theme.eventSeconds,
+    preload: theme.preload,
+    presetParams: {
+      crash: preset(0.06, 0.85, 0.15, 0.85),
+      flat: { ...theme.defaults },
+      rally: preset(0.95, 0.45, 0.95, 0.1),
+      closed: preset(0.5, 0.2, 0.5, 0.35),
+    },
+    draw: (ctx, { params, ...rest }) =>
+      theme.render(ctx, { ...rest, params: params as Record<string, number> }),
+  };
+}
+
 const THEMES: InspectorTheme[] = [
+  living(glowPond),
+  living(traveller),
+  living(duskField),
+  living(deepReef),
+  {
+    id: "starry-lake",
+    eventSeconds: 5.5,
+    preload: preloadStarryLake,
+    presetParams: {
+      crash: { clarity: 0.12, waves: 0.88, starlight: 0.22, mist: 0.88 },
+      flat: { ...DEFAULT_STARRY_LAKE_PARAMS },
+      rally: { clarity: 0.94, waves: 0.45, starlight: 0.95, mist: 0.1 },
+      closed: { clarity: 0.52, waves: 0.28, starlight: 0.56, mist: 0.28 },
+    },
+    draw: (ctx, { params, pulse, ...rest }) =>
+      renderStarryLake(ctx, {
+        ...rest,
+        params: { ...DEFAULT_STARRY_LAKE_PARAMS, ...params },
+        meteorShowerPulse: pulse,
+      }),
+  },
   {
     id: "city-night",
     eventSeconds: 6,
@@ -309,6 +360,7 @@ async function record20s(): Promise<void> {
     recorder.onstop = () => resolve();
   });
   recorder.start(500);
+  // Showcase sequence over 20.5s: flat (5s) -> rally + event (6s) -> crash (5s) -> closed (4.5s)
   setPreset("flat");
   await new Promise((r) => setTimeout(r, 5000));
   setPreset("rally");

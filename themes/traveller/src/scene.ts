@@ -1,0 +1,95 @@
+import * as G from "@tickerscape/theme-sdk/webgl";
+import type { TravellerParams } from "./index.ts";
+import { gustFront } from "./gust.ts";
+import { FLECKS, PETALS, Petals } from "./petals.ts";
+import { PICTURE_FS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
+
+const BIRDS = 5;
+
+export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
+  private readonly gl: WebGL2RenderingContext;
+  private readonly plate: G.Texture;
+  private readonly masks: G.Texture;
+  private readonly picture: G.Program;
+  private readonly sprite: G.Program;
+  private readonly sprites: G.QuadBatch;
+  private readonly empty: WebGLVertexArrayObject;
+  private readonly wind = new G.WindField();
+  private readonly petals = new Petals();
+  private time = 0;
+
+  constructor(gl: WebGL2RenderingContext, hill: HTMLImageElement, masks: HTMLImageElement) {
+    this.gl = gl;
+    this.plate = G.createImageTexture(gl, hill, true);
+    this.masks = G.createImageTexture(gl, masks, false);
+    this.picture = G.createProgram(gl, PICTURE_FS);
+    this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
+    this.sprites = new G.QuadBatch(gl, PETALS + FLECKS + BIRDS, [4, 4]);
+    this.empty = gl.createVertexArray();
+  }
+
+  resize(): void {
+    // Everything is drawn straight to the canvas.
+  }
+
+  render(f: G.LivingFrame<TravellerParams>): void {
+    const { gl, petals, sprites } = this;
+    const { warmth, wind, sparkle, clouds } = f.params;
+    this.time += f.dt;
+    const t = this.time;
+    const front = gustFront(f.event);
+    const air = this.wind.step(f.dt, { volatility: wind, calm: f.calm }, f.frozen);
+    petals.step(f.dt, wind * (1 - 0.4 * f.calm), sparkle, front);
+
+    // A flame: slow breathing, quick flutter, and a short dip when the gust arrives.
+    const gust = Math.exp(-(((1080 - front) / 260) ** 2));
+    const flame =
+      0.9 +
+      0.07 * Math.sin(t * 2.3) +
+      0.05 * Math.sin(t * 7.9 + Math.sin(t * 3.1)) +
+      0.04 * Math.sin(t * 13.7 + 2) -
+      gust * 0.35 * (0.6 + 0.4 * Math.sin(t * 21));
+
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    const frame = G.frameAround(16 / 9, w / h, [0.69, 0.4]);
+    const shared = {
+      uPlate: this.plate,
+      uMasks: this.masks,
+      uScale: frame.scale,
+      uOffset: frame.offset,
+      uTime: t,
+      uPhase: air.phase,
+      uWind: air.strength * (0.6 + air.gust * 0.8),
+      uWarmth: warmth,
+      uClouds: clouds,
+      uFront: front,
+      uFlame: flame,
+    };
+    G.use(gl, this.picture, null, shared);
+    gl.bindVertexArray(this.empty);
+    G.fill(gl);
+
+    sprites.reset();
+    if (petals.birds >= 0) {
+      for (let i = 0; i < BIRDS; i += 1) {
+        const side = i === 0 ? 0 : i % 2 ? 1 : -1;
+        const back = Math.ceil(i / 2);
+        const x = 1750 - petals.birds * 1950 + back * 34 + Math.sin(t * 0.7 + i) * 5;
+        const y = petals.birdY + side * back * 13 + Math.sin(t * 0.5 + i * 2) * 5 - petals.birds * 60;
+        sprites.push(x, y, 9, 2, Math.sin(t * (5.2 + i * 0.23) + i * 1.3), 0, 0.75, 0);
+      }
+    }
+    for (const fleck of petals.flecks) {
+      const glint = Math.max(0, Math.sin(t * (0.8 + (fleck.seed % 1.4)) + fleck.seed * 5));
+      sprites.push(fleck.x, fleck.y, fleck.size * 2.6, 1, 0, 0, fleck.presence * (0.25 + 0.9 * glint ** 3), 0.4);
+    }
+    for (const p of petals.petals) {
+      sprites.push(p.x, p.y, 15 * p.size, 0, p.turn, p.flip, p.presence, p.size > 0.62 ? 1 : 0.5);
+    }
+    sprites.upload();
+    G.use(gl, this.sprite, null, shared);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    sprites.draw();
+  }
+}

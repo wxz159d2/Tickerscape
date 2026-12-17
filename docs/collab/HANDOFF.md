@@ -15,6 +15,16 @@
 
 ## 紀錄
 
+### 2026-12-17 23:50 · claude · W08h 五款內建主題完成、預覽空白修正（human 指定由 claude 做）
+- 做了什麼：
+  - 修正設定視窗預覽空白：只有桌布會先載入圖片，`aquarium`、`city-night` 的預覽沒有。現在由 `createSceneRenderer` 自己載入，型別也要求有圖片的主題必須提供 `load`。
+  - 接手 `antigravity/W08h-step1-starry-lake` 並修正被切斷的光點、過大的流星與燈光。
+  - 新增 `glow-pond`、`traveller`、`dusk-field`、`deep-reef`。共用部分在 SDK：`createLivingTheme`、`createImageSet`、`frameAround`。底圖與遮罩由 `docs/design-studies/living-themes/build_assets.py` 產生。
+- 分支 / 提交：`claude/W08h-living-themes`
+- 驗證方式與結果：九款主題在設定視窗的預覽都有畫面。五款新主題在五種螢幕比例都正常，凍結後沒有像素變動，1080p 維持 60 fps（開發機的顯示卡）。沒有測：內顯、4K、macOS 實機、真實桌面上的長時間執行。
+- 下一步（antigravity 仍暫停，復工由 human 通知）：先修品質分級（下一筆的第 1 項，五款新主題同樣受影響），再做下一筆的第 4、5 項。第 2、3 項已完成，不必再做。
+- 需要對方或 human 決定的事：human 試用五款新主題並回饋。
+
 ### 2026-12-17 23:00 · claude · 收工（human 指示兩邊暫停）
 - 做了什麼：
   - 合併 #60（決策 0017 打包規格）、#63（富果）、#64（靜止快捷鍵，決策 0018）、#65 與 #67（優先工作單與融合樣張）、#66（主題分開載入）、#68（韭菜田重做）、#69（水族箱重做）。沒有開著的 PR。

@@ -11,9 +11,17 @@ export interface SceneOptions<Frame> {
   name: string;
   /** Shown while loading and where WebGL2 cannot run. */
   background: string;
-  ready?(): boolean;
   create(gl: WebGL2RenderingContext): Scene<Frame>;
 }
+
+/** A theme with pictures must say how to load them, or a preview would stay empty. */
+export type Pictures =
+  | { ready?: undefined; load?: undefined }
+  | {
+      ready(): boolean;
+      /** Called once while `ready` is false, so nobody has to preload the theme. */
+      load(): Promise<unknown>;
+    };
 
 interface View<Frame> {
   canvas: HTMLCanvasElement;
@@ -29,7 +37,8 @@ const MAX_STEP = 0.1;
  * Returns a function that draws one frame. It calls `frame` with the seconds
  * since the previous one, and keeps one scene per target canvas.
  */
-export function createSceneRenderer<Frame>(options: SceneOptions<Frame>) {
+export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictures) {
+  let loading: Promise<unknown> | undefined;
   const views = new WeakMap<HTMLCanvasElement, View<Frame> | "unsupported">();
 
   function viewFor(target: HTMLCanvasElement, timeSec: number): View<Frame> | null {
@@ -51,7 +60,12 @@ export function createSceneRenderer<Frame>(options: SceneOptions<Frame>) {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
 
-    if (options.ready && !options.ready()) return null;
+    if (options.ready && !options.ready()) {
+      loading ??= options.load().catch((error: unknown) => {
+        console.error(`${options.name} cannot load its pictures`, error);
+      });
+      return null;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
