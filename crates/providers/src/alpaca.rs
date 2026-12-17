@@ -31,6 +31,8 @@ const PER_MINUTE: u32 = 200;
 const MAX_STREAMS: usize = 30;
 const POLL_EVERY: Duration = Duration::from_secs(30);
 const SNAPSHOT_MAX_AGE: Duration = Duration::from_secs(30 * 60);
+/// Starting backoff interval for batch-retrying symbols still missing a previous close.
+const MISSING_RETRY_BASE: Duration = Duration::from_secs(60);
 const FLUSH_EVERY: Duration = Duration::from_millis(500);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -259,33 +261,27 @@ impl Client {
         Ok(out)
     }
 
-    /// Returns a fresh previous-close price, refreshing via REST if missing or
-    /// past `snapshot_max_age`. Never fabricates a 0% reference price when no
-    /// previous close is available.
-    async fn prev_close(&self, symbol: &str, secret: &Secret) -> Option<f64> {
-        let existing = {
-            let cache = self
-                .snapshots
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            cache
-                .get(symbol)
-                .map(|(at, s)| (at.elapsed() < self.snapshot_max_age, s.previous_close))
-        };
-        if let Some((true, prev)) = existing {
-            return Some(prev);
-        }
-        let sym = symbol.to_string();
-        if let Ok(snaps) = self
-            .fetch_snapshots(std::slice::from_ref(&sym), secret)
-            .await
-        {
-            if let Some(snap) = snaps.get(symbol) {
-                return Some(snap.previous_close);
-            }
-        }
-        // Keep last known previous close if a refresh transiently failed; never return None -> 0%.
-        existing.map(|(_, prev)| prev)
+    /// Pure in-memory lookup of the last known previous close. Never performs
+    /// network I/O on the WebSocket flush path; periodic refreshes and backoff
+    /// retries for missing symbols happen in `refresh_loop`.
+    fn cached_prev_close(&self, symbol: &str) -> Option<f64> {
+        let cache = self
+            .snapshots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        cache.get(symbol).map(|(_, s)| s.previous_close)
+    }
+
+    fn missing_prev_close(&self, symbols: &[String]) -> Vec<String> {
+        let cache = self
+            .snapshots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        symbols
+            .iter()
+            .filter(|s| !cache.contains_key(s.as_str()))
+            .cloned()
+            .collect()
     }
 }
 
@@ -498,6 +494,11 @@ impl ProviderAdapter for Alpaca {
         }
     }
 
+    async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+        let key = self.key();
+        self.test(key.as_ref()).await
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError> {
         let q = query.trim();
         if q.is_empty() {
@@ -659,15 +660,33 @@ async fn run_session(
         }
     };
 
-    // Periodically refresh previous-close snapshots for streamed symbols so
-    // change_pct stays accurate past 30 minutes and across trading days.
+    // Periodically refresh previous-close snapshots for streamed symbols (every
+    // 30 minutes across trading days), and batch-retry any symbols still missing
+    // a previous close with exponential backoff (starting at 1 minute, capped at
+    // snapshot_max_age) so per-trade flushes never issue REST requests.
     let refresh_loop = async {
-        let mut interval = tokio::time::interval(client.snapshot_max_age);
-        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
-        interval.tick().await;
+        let mut next_full = Instant::now() + client.snapshot_max_age;
+        let mut missing_delay = MISSING_RETRY_BASE.min(client.snapshot_max_age);
         while !tx.is_closed() {
-            interval.tick().await;
-            let _ = client.fetch_snapshots(&stream_syms, &secret).await;
+            let missing = client.missing_prev_close(&stream_syms);
+            let now = Instant::now();
+            if missing.is_empty() {
+                missing_delay = MISSING_RETRY_BASE.min(client.snapshot_max_age);
+                tokio::time::sleep_until(next_full).await;
+                let _ = client.fetch_snapshots(&stream_syms, &secret).await;
+                next_full = Instant::now() + client.snapshot_max_age;
+            } else {
+                let next_missing = now + missing_delay;
+                if next_missing < next_full {
+                    tokio::time::sleep_until(next_missing).await;
+                    let _ = client.fetch_snapshots(&missing, &secret).await;
+                    missing_delay = (missing_delay * 2).min(client.snapshot_max_age);
+                } else {
+                    tokio::time::sleep_until(next_full).await;
+                    let _ = client.fetch_snapshots(&stream_syms, &secret).await;
+                    next_full = Instant::now() + client.snapshot_max_age;
+                }
+            }
         }
     };
 
@@ -817,8 +836,8 @@ async fn stream_once(
                         let Some(assets) = by_symbol.get(&t.symbol) else {
                             continue;
                         };
-                        let Some(prev) = client.prev_close(&t.symbol, secret).await else {
-                            // Never emit a fabricated 0% quote when previous close is unknown.
+                        let Some(prev) = client.cached_prev_close(&t.symbol) else {
+                            // Never emit a fabricated 0% quote or block the flush loop with REST.
                             continue;
                         };
                         for asset in assets {
@@ -1022,52 +1041,146 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn skips_trade_without_prev_close_and_refreshes_after_expiry() {
-        // 1. Snapshot missing prevDailyBar must not fabricate a 0% reference close.
-        let rest_no_prev = spawn_http_mock(
-            "200 OK",
-            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"}}}"#.into(),
-        )
-        .await;
-        let ws = spawn_ws_mock("PK_DEMO", "SEC_DEMO").await;
-        let adapter_no_prev = Alpaca::at(&rest_no_prev, &ws);
-        adapter_no_prev.set_key(Some(Secret::new("PK_DEMO:SEC_DEMO")));
+    async fn missing_prev_close_does_not_fetch_per_trade_and_other_symbols_flow() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // Mock REST: AAPL has prevDailyBar, NEWIPO does NOT. Count every HTTP hit.
+        let rest_hits = Arc::new(AtomicUsize::new(0));
+        let hits_srv = Arc::clone(&rest_hits);
+        let rest_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let rest_addr = rest_listener.local_addr().unwrap();
+        let rest_server = tokio::spawn(async move {
+            let body = r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"prevDailyBar":{"c":200.0,"v":1000}},"NEWIPO":{"latestTrade":{"p":25.0,"s":10,"t":"2026-12-17T14:00:00Z"}}}"#;
+            while let Ok((mut sock, _)) = rest_listener.accept().await {
+                let hits_c = Arc::clone(&hits_srv);
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    hits_c.fetch_add(1, Ordering::SeqCst);
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        // Mock WS: sends 5 consecutive NEWIPO trades AND a live AAPL trade.
+        let ws_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let ws_addr = ws_listener.local_addr().unwrap();
+        let ws_server = tokio::spawn(async move {
+            let Ok((stream, _)) = ws_listener.accept().await else {
+                return;
+            };
+            let Ok(mut ws) = tokio_tungstenite::accept_async(stream).await else {
+                return;
+            };
+            let _ = ws
+                .send(Message::Text(
+                    r#"[{"T":"success","msg":"connected"}]"#.into(),
+                ))
+                .await;
+            let _ = ws.next().await; // auth
+            let _ = ws
+                .send(Message::Text(
+                    r#"[{"T":"success","msg":"authenticated"}]"#.into(),
+                ))
+                .await;
+            let _ = ws.next().await; // subscribe
+            for i in 1..=5 {
+                let price = 25.0 + f64::from(i);
+                let frame = format!(
+                    r#"[{{"T":"t","S":"NEWIPO","p":{price},"s":10,"t":"2026-12-17T14:30:0{i}.000Z"}}]"#
+                );
+                let _ = ws.send(Message::Text(frame.into())).await;
+                tokio::time::sleep(Duration::from_millis(60)).await;
+            }
+            let _ = ws
+                .send(Message::Text(
+                    r#"[{"T":"t","S":"AAPL","p":210.0,"s":100,"t":"2026-12-17T14:30:10.000Z"}]"#
+                        .into(),
+                ))
+                .await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        });
+
+        let adapter = Alpaca::at(
+            &format!("http://{rest_addr}/v2"),
+            &format!("ws://{ws_addr}/v2/iex"),
+        );
+        adapter.set_key(Some(Secret::new("PK_DEMO:SEC_DEMO")));
+
         let aapl = AssetId::new("NASDAQ", "AAPL").unwrap();
-        let (tx, mut rx) = tokio::sync::mpsc::channel(8);
-        let _h = adapter_no_prev
-            .subscribe(std::slice::from_ref(&aapl), tx)
+        let newipo = AssetId::new("NASDAQ", "NEWIPO").unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+        let handle = adapter
+            .subscribe(&[aapl.clone(), newipo.clone()], tx)
             .await
             .unwrap();
-        assert!(
-            timeout(Duration::from_millis(700), rx.recv())
-                .await
-                .is_err(),
-            "must not emit a fabricated 0% quote without previous close"
+
+        // Receive initial AAPL snapshot (204) + live AAPL trade (210); NEWIPO must never emit.
+        let mut received = Vec::new();
+        while let Ok(Some(q)) = timeout(Duration::from_millis(1200), rx.recv()).await {
+            received.push(q);
+            if received.len() >= 2 {
+                break;
+            }
+        }
+        assert!(received.iter().all(|q| q.asset == aapl));
+        assert!(received
+            .iter()
+            .any(|q| q.price == Decimal::from_f64(210.0).unwrap()));
+        // Only the single initial batch snapshot request should have been made (0 per-trade REST hits).
+        assert_eq!(
+            rest_hits.load(Ordering::SeqCst),
+            1,
+            "missing prev_close must not issue REST calls on every trade"
         );
 
-        // 2. When snapshot_max_age expires, prev_close refreshes from REST instead of falling back to 0%.
-        let rest_ok = spawn_http_mock(
+        drop(handle);
+        rest_server.abort();
+        ws_server.abort();
+    }
+
+    #[tokio::test]
+    async fn falls_back_from_keyless_finnhub_to_alpaca() {
+        let rest = spawn_http_mock(
             "200 OK",
             r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"prevDailyBar":{"c":200.0,"v":1000}}}"#.into(),
         )
         .await;
-        let adapter = Alpaca::at_with_intervals(
-            &rest_ok,
-            "ws://127.0.0.1:1",
-            POLL_EVERY,
-            Duration::from_millis(30),
-        );
-        let secret = Secret::new("PK_DEMO:SEC_DEMO");
-        assert_eq!(
-            adapter.client.prev_close("AAPL", &secret).await,
-            Some(200.0)
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        // Expired cache triggers REST refresh and still returns real previous close (200.0).
-        assert_eq!(
-            adapter.client.prev_close("AAPL", &secret).await,
-            Some(200.0)
-        );
+        let ws = spawn_ws_mock("PK_DEMO", "SEC_DEMO").await;
+
+        let finnhub = Arc::new(crate::finnhub::Finnhub::new()); // no key -> KeyMissing
+        let alpaca = Arc::new(Alpaca::at(&rest, &ws));
+        alpaca.set_key(Some(Secret::new("PK_DEMO:SEC_DEMO")));
+
+        let mut hub = tickerscape_hub::DataHub::new();
+        hub.register(finnhub);
+        hub.register(alpaca);
+
+        let mut quotes = hub.quotes();
+        let aapl = AssetId::new("NASDAQ", "AAPL").unwrap();
+        let errors = hub.set_watchlist(std::slice::from_ref(&aapl)).await;
+        assert!(errors.is_empty(), "unexpected watch errors: {errors:?}");
+
+        let q = timeout(Duration::from_secs(3), quotes.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(q.asset, aapl);
+        assert!((q.change_pct - 2.0).abs() < 1e-6);
     }
 
     #[tokio::test]
