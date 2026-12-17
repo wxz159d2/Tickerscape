@@ -7,6 +7,7 @@ pub mod binance;
 pub mod coinbase;
 pub mod coinmarketcap;
 pub mod finnhub;
+pub mod fugle;
 pub mod gold_api;
 pub mod oanda;
 pub mod shioaji;
@@ -29,6 +30,7 @@ pub fn all(shioaji: Arc<shioaji_service::Service>) -> Vec<Arc<dyn ProviderAdapte
         Arc::new(finnhub::Finnhub::new()),
         Arc::new(alpaca::Alpaca::new()),
         Arc::new(shioaji::Shioaji::new(shioaji::DEFAULT_BASE, shioaji)),
+        Arc::new(fugle::Fugle::new()),
         Arc::new(twse_openapi::TwseOpenApi::new()),
     ]
 }
