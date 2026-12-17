@@ -32,6 +32,8 @@ const MAX_STREAMS: usize = 5;
 const POLL_EVERY: Duration = Duration::from_secs(30);
 const REFRESH_EVERY: Duration = Duration::from_secs(30 * 60);
 const MISSING_RETRY_BASE: Duration = Duration::from_secs(60);
+/// Longer wait when Fugle rejects a connection with "Maximum number of connections reached".
+const MAX_CONN_RETRY_WAIT: Duration = Duration::from_secs(60);
 const FLUSH_EVERY: Duration = Duration::from_millis(500);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -52,8 +54,6 @@ struct QuotePayload {
     reference_price: Option<f64>,
     #[serde(rename = "closePrice", default)]
     close_price: Option<f64>,
-    #[serde(rename = "lastPrice", default)]
-    last_price: Option<f64>,
     #[serde(rename = "closeTime", default)]
     close_time: Option<i64>,
     #[serde(default)]
@@ -76,7 +76,7 @@ struct LastTradeBlock {
     time: Option<i64>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct Trade {
     symbol: String,
     price: f64,
@@ -99,6 +99,7 @@ struct Client {
     limiter: RateLimiter,
     prev_closes: Mutex<HashMap<String, f64>>,
     poll_every: Duration,
+    missing_retry_base: Duration,
 }
 
 pub struct Fugle {
@@ -114,15 +115,20 @@ impl Default for Fugle {
 
 impl Fugle {
     pub fn new() -> Self {
-        Self::at_with_poll(REST_BASE, WS_BASE, POLL_EVERY)
+        Self::at_with_timings(REST_BASE, WS_BASE, POLL_EVERY, MISSING_RETRY_BASE)
     }
 
     #[cfg(test)]
     fn at(rest_base: &str, ws_base: &str) -> Self {
-        Self::at_with_poll(rest_base, ws_base, POLL_EVERY)
+        Self::at_with_timings(rest_base, ws_base, POLL_EVERY, MISSING_RETRY_BASE)
     }
 
-    fn at_with_poll(rest_base: &str, ws_base: &str, poll_every: Duration) -> Self {
+    fn at_with_timings(
+        rest_base: &str,
+        ws_base: &str,
+        poll_every: Duration,
+        missing_retry_base: Duration,
+    ) -> Self {
         let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(20))
             .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")));
@@ -137,6 +143,7 @@ impl Fugle {
                 limiter: RateLimiter::per_minute(PER_MINUTE - 10, 10),
                 prev_closes: Mutex::default(),
                 poll_every,
+                missing_retry_base,
             }),
             key: RwLock::new(None),
         }
@@ -210,37 +217,72 @@ fn ws_error_kind(err: &WsError) -> &'static str {
     }
 }
 
-fn parse_ws_frame(raw: &str) -> (bool, bool, Option<Trade>) {
+#[derive(Debug, Clone, PartialEq)]
+enum WsFrame {
+    Authenticated,
+    /// Permanent credential or plan failure — stop stream so another provider takes over.
+    StopPermanent,
+    /// Connection cap reached — wait longer before retrying.
+    RetrySlow,
+    /// Transient server/auth-service error (e.g. code 1011) — reconnect with normal backoff.
+    RetryBackoff,
+    Trade(Trade),
+    Ignore,
+}
+
+fn classify_ws_error(code: Option<u64>, message: &str) -> WsFrame {
+    // Per Fugle MarketData WebSocket docs:
+    // - 1011 ("Auth service unavailable") and "No authentication request received" are transient.
+    // - "Invalid authentication credentials" and "Your plan does not support..." must stop.
+    // - "Maximum number of connections reached" backs off slowly.
+    if code == Some(1011) || message.contains("No authentication request received") {
+        return WsFrame::RetryBackoff;
+    }
+    if message.contains("Invalid authentication credentials")
+        || message.contains("Your plan does not support")
+    {
+        return WsFrame::StopPermanent;
+    }
+    if message.contains("Maximum number of connections reached") {
+        return WsFrame::RetrySlow;
+    }
+    WsFrame::RetryBackoff
+}
+
+fn parse_ws_frame(raw: &str) -> WsFrame {
     let Ok(val) = serde_json::from_str::<serde_json::Value>(raw) else {
-        return (false, false, None);
+        return WsFrame::Ignore;
     };
     let Some(event) = val.get("event").and_then(|v| v.as_str()) else {
-        return (false, false, None);
+        return WsFrame::Ignore;
     };
     match event {
-        "authenticated" => (true, false, None),
+        "authenticated" => WsFrame::Authenticated,
         "error" => {
+            let code = val.get("code").and_then(|v| v.as_u64());
             let msg = val
                 .get("data")
                 .and_then(|d| d.get("message"))
                 .and_then(|m| m.as_str())
-                .unwrap_or("")
-                .to_ascii_lowercase();
-            let auth_err = msg.contains("auth") || msg.contains("apikey") || msg.contains("key");
-            (false, auth_err, None)
+                .unwrap_or("");
+            classify_ws_error(code, msg)
         }
-        "data" => {
+        "data" | "snapshot" => {
             let Some(data) = val.get("data") else {
-                return (false, false, None);
+                return WsFrame::Ignore;
             };
+            // Skip pre-open / pre-close simulated auction trial prices.
+            if data.get("isTrial").and_then(|v| v.as_bool()) == Some(true) {
+                return WsFrame::Ignore;
+            }
             let Some(symbol) = data.get("symbol").and_then(|v| v.as_str()) else {
-                return (false, false, None);
+                return WsFrame::Ignore;
             };
             let Some(price) = data.get("price").and_then(|v| v.as_f64()) else {
-                return (false, false, None);
+                return WsFrame::Ignore;
             };
             if !price.is_finite() || price <= 0.0 {
-                return (false, false, None);
+                return WsFrame::Ignore;
             }
             let volume = data
                 .get("volume")
@@ -251,18 +293,14 @@ fn parse_ws_frame(raw: &str) -> (bool, bool, Option<Trade>) {
                 .and_then(|v| v.as_i64())
                 .map(normalize_ts_ms)
                 .unwrap_or_else(now_ms);
-            (
-                false,
-                false,
-                Some(Trade {
-                    symbol: symbol.to_string(),
-                    price,
-                    volume,
-                    ts,
-                }),
-            )
+            WsFrame::Trade(Trade {
+                symbol: symbol.to_string(),
+                price,
+                volume,
+                ts,
+            })
         }
-        _ => (false, false, None),
+        _ => WsFrame::Ignore,
     }
 }
 
@@ -330,11 +368,11 @@ impl Client {
                 .insert(symbol.to_string(), p);
         }
 
+        // Use only actual trade or official close price (skip `lastPrice`, which includes trial prices).
         let price = payload
             .last_trade
             .as_ref()
             .and_then(|t| t.price)
-            .or(payload.last_price)
             .or(payload.close_price)
             .filter(|v| v.is_finite() && *v > 0.0);
         let ts = payload
@@ -531,7 +569,8 @@ impl ProviderAdapter for Fugle {
 
 enum StreamOutcome {
     ChannelClosed,
-    AuthFailed,
+    StopPermanent,
+    RetrySlow,
     Disconnected { saw_data: bool },
 }
 
@@ -580,7 +619,11 @@ async fn run_session(
         let mut backoff = Backoff::default();
         while !tx.is_closed() {
             match stream_once(&client, &secret, &stream_syms, &by_symbol, &tx).await {
-                StreamOutcome::ChannelClosed | StreamOutcome::AuthFailed => break,
+                StreamOutcome::ChannelClosed | StreamOutcome::StopPermanent => break,
+                StreamOutcome::RetrySlow => {
+                    let wait = backoff.next_delay().max(MAX_CONN_RETRY_WAIT);
+                    tokio::time::sleep(wait).await;
+                }
                 StreamOutcome::Disconnected { saw_data } => {
                     if saw_data {
                         backoff.reset();
@@ -605,12 +648,12 @@ async fn run_session(
             }
         }
         let mut next_full = Instant::now() + REFRESH_EVERY;
-        let mut missing_delay = MISSING_RETRY_BASE;
+        let mut missing_delay = client.missing_retry_base;
         while !tx.is_closed() {
             let missing = client.missing_prev_closes(&stream_syms);
             let now = Instant::now();
             if missing.is_empty() {
-                missing_delay = MISSING_RETRY_BASE;
+                missing_delay = client.missing_retry_base;
                 tokio::time::sleep_until(next_full).await;
                 for sym in &stream_syms {
                     if let Err(AdapterError::InvalidKey) = client.fetch_quote(sym, &secret).await {
@@ -621,8 +664,14 @@ async fn run_session(
             } else {
                 tokio::time::sleep_until((now + missing_delay).min(next_full)).await;
                 for sym in &missing {
-                    if let Err(AdapterError::InvalidKey) = client.fetch_quote(sym, &secret).await {
-                        return;
+                    match client.fetch_quote(sym, &secret).await {
+                        Ok((_, Some(snap))) => {
+                            if !emit_snap(sym, snap, &by_symbol, &tx).await {
+                                return;
+                            }
+                        }
+                        Err(AdapterError::InvalidKey) => return,
+                        _ => {}
                     }
                 }
                 missing_delay = (missing_delay * 2).min(REFRESH_EVERY);
@@ -696,15 +745,13 @@ async fn stream_once(
             return StreamOutcome::Disconnected { saw_data: false };
         }
         match timeout(remaining, stream.next()).await {
-            Ok(Some(Ok(Message::Text(text)))) => {
-                let (ok, failed, _) = parse_ws_frame(&text);
-                if failed {
-                    return StreamOutcome::AuthFailed;
-                }
-                if ok {
-                    authed = true;
-                }
-            }
+            Ok(Some(Ok(Message::Text(text)))) => match parse_ws_frame(&text) {
+                WsFrame::Authenticated => authed = true,
+                WsFrame::StopPermanent => return StreamOutcome::StopPermanent,
+                WsFrame::RetrySlow => return StreamOutcome::RetrySlow,
+                WsFrame::RetryBackoff => return StreamOutcome::Disconnected { saw_data: false },
+                WsFrame::Trade(_) | WsFrame::Ignore => {}
+            },
             Ok(Some(Ok(Message::Ping(p)))) => {
                 if sink.send(Message::Pong(p)).await.is_err() {
                     return StreamOutcome::Disconnected { saw_data: false };
@@ -741,13 +788,17 @@ async fn stream_once(
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         last_activity = Instant::now();
-                        let (_, failed, trade) = parse_ws_frame(&text);
-                        if failed {
-                            return StreamOutcome::AuthFailed;
-                        }
-                        if let Some(t) = trade {
-                            saw_data = true;
-                            pending.insert(t.symbol.clone(), t);
+                        match parse_ws_frame(&text) {
+                            WsFrame::StopPermanent => return StreamOutcome::StopPermanent,
+                            WsFrame::RetrySlow => return StreamOutcome::RetrySlow,
+                            WsFrame::RetryBackoff => {
+                                return StreamOutcome::Disconnected { saw_data };
+                            }
+                            WsFrame::Trade(t) => {
+                                saw_data = true;
+                                pending.insert(t.symbol.clone(), t);
+                            }
+                            WsFrame::Authenticated | WsFrame::Ignore => {}
                         }
                     }
                     Some(Ok(Message::Ping(p))) => {
@@ -809,6 +860,12 @@ mod tests {
 
     const FIXTURE_QUOTE: &str = include_str!("../tests/fixtures/fugle/quote_2330.json");
     const FIXTURE_WS_TRADE: &str = include_str!("../tests/fixtures/fugle/ws_trade_2330.json");
+    const FIXTURE_WS_SNAPSHOT: &str = include_str!("../tests/fixtures/fugle/ws_snapshot_2330.json");
+    const FIXTURE_WS_TRIAL: &str = include_str!("../tests/fixtures/fugle/ws_trial_2330.json");
+    const FIXTURE_WS_ERR_AUTH: &str =
+        include_str!("../tests/fixtures/fugle/ws_error_auth_invalid.json");
+    const FIXTURE_WS_ERR_1011: &str = include_str!("../tests/fixtures/fugle/ws_error_1011.json");
+    const FIXTURE_WS_ERR_PLAN: &str = include_str!("../tests/fixtures/fugle/ws_error_plan.json");
 
     async fn spawn_http_mock(
         status: &'static str,
@@ -867,9 +924,7 @@ mod tests {
                         .await;
                 } else {
                     let _ = ws
-                        .send(Message::Text(
-                            r#"{"event":"error","data":{"message":"Invalid apikey"}}"#.into(),
-                        ))
+                        .send(Message::Text(FIXTURE_WS_ERR_AUTH.trim().into()))
                         .await;
                     return;
                 }
@@ -962,5 +1017,116 @@ mod tests {
         assert_eq!(hits[0].id.to_string(), "TWSE:2330");
         assert!(fugle.search("AAPL").await.unwrap().is_empty());
         h.abort();
+    }
+
+    #[test]
+    fn classifies_official_ws_errors_and_skips_trial_and_parses_snapshot() {
+        assert!(matches!(
+            parse_ws_frame(FIXTURE_WS_ERR_AUTH),
+            WsFrame::StopPermanent
+        ));
+        assert!(matches!(
+            parse_ws_frame(FIXTURE_WS_ERR_PLAN),
+            WsFrame::StopPermanent
+        ));
+        assert!(matches!(
+            parse_ws_frame(FIXTURE_WS_ERR_1011),
+            WsFrame::RetryBackoff
+        ));
+        assert!(matches!(
+            parse_ws_frame(
+                r#"{"event":"error","data":{"message":"No authentication request received"}}"#
+            ),
+            WsFrame::RetryBackoff
+        ));
+        assert!(matches!(
+            parse_ws_frame(
+                r#"{"event":"error","data":{"message":"Maximum number of connections reached"}}"#
+            ),
+            WsFrame::RetrySlow
+        ));
+        assert!(matches!(parse_ws_frame(FIXTURE_WS_TRIAL), WsFrame::Ignore));
+
+        match parse_ws_frame(FIXTURE_WS_SNAPSHOT) {
+            WsFrame::Trade(t) => {
+                assert_eq!(t.symbol, "2330");
+                assert!((t.price - 1040.0).abs() < 1e-6);
+            }
+            other => panic!("expected Trade from snapshot fixture, got {other:?}"),
+        }
+
+        // REST quote with only simulated `lastPrice` (no `lastTrade.price` or `closePrice`)
+        // must not synthesize a trade price.
+        let trial_only_rest: QuotePayload =
+            serde_json::from_str(r#"{"symbol":"2330","previousClose":1000.0,"lastPrice":1050.0}"#)
+                .unwrap();
+        assert!(trial_only_rest.last_trade.is_none());
+        assert!(trial_only_rest.close_price.is_none());
+    }
+
+    #[tokio::test]
+    async fn refresh_loop_retry_emits_quote_after_initial_rest_failure() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_srv = Arc::clone(&calls);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let h_rest = tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let n = calls_srv.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(r) => req.extend_from_slice(&buf[..r]),
+                        }
+                    }
+                    let (status, body) = if n == 0 {
+                        ("503 Service Unavailable", r#"{"message":"unavailable"}"#)
+                    } else {
+                        ("200 OK", FIXTURE_QUOTE)
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(r) if r > 0) {}
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        let rest_url = format!("http://{addr}/marketdata/v1.0");
+        let fugle = Fugle::at_with_timings(
+            &rest_url,
+            "ws://127.0.0.1:1",
+            POLL_EVERY,
+            Duration::from_millis(30),
+        );
+        fugle.set_key(Some(Secret::new("fugle-demo-key")));
+
+        let tsmc = AssetId::new("TWSE", "2330").unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+        let handle = fugle
+            .subscribe(std::slice::from_ref(&tsmc), tx)
+            .await
+            .unwrap();
+
+        let q = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(q.asset, tsmc);
+        assert!((q.change_pct - 2.0).abs() < 1e-6);
+        assert!(calls.load(Ordering::SeqCst) >= 2);
+
+        drop(handle);
+        h_rest.abort();
     }
 }
