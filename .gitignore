@@ -17,6 +17,7 @@ dist/
 
 # Built by `pnpm build:theme-frame`
 apps/desktop/public/theme-frame.js
+apps/desktop/public/themes/
 
 # Tauri bundles
 apps/desktop/src-tauri/gen/

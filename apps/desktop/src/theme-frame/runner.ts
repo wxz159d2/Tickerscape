@@ -1,0 +1,65 @@
+// Shared runner for one built-in theme inside the sandboxed iframe.
+// Each theme entry imports only this runner and its own theme package so
+// startup never loads unused theme scripts or image assets.
+import type { SessionState } from "@tickerscape/contracts";
+import { connectTheme } from "@tickerscape/theme-sdk";
+import { canvasSize, QualityGovernor } from "./quality.ts";
+
+export interface Picture {
+  params: Record<string, number>;
+  timeSec: number;
+  session: SessionState;
+  frozen: boolean;
+  /** 1 when the event starts, 0 when it is over. */
+  pulse: number;
+}
+
+export interface BuiltinTheme {
+  eventSeconds: number;
+  /** Runs before the theme reports ready. */
+  preload?(): Promise<void>;
+  draw(ctx: CanvasRenderingContext2D, picture: Picture): void;
+}
+
+export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
+  const canvas = document.querySelector("canvas");
+  if (!canvas) {
+    console.error("theme-frame: canvas element not found");
+    return;
+  }
+  await theme.preload?.();
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new Error("canvas is not available");
+  const quality = new QualityGovernor();
+  let timeSec = 0;
+  let pulse = 0;
+
+  const resize = () => {
+    const [w, h] = canvasSize(innerWidth, innerHeight, devicePixelRatio, quality.scale);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  };
+
+  connectTheme({
+    // Frames arrive once a second; glide over a little longer than that.
+    tauSeconds: 1.5,
+    onEvent: () => {
+      pulse = 1;
+    },
+    onFreeze: () => {
+      pulse = 0;
+    },
+    onFrame: ({ dtSeconds, targetFps, params, session, frozen }) => {
+      quality.record(dtSeconds, targetFps);
+      resize();
+      const dt = Math.min(0.1, dtSeconds); // no jump after a pause
+      if (!frozen) {
+        timeSec += dt;
+      }
+      theme.draw(ctx, { params, timeSec, session, frozen, pulse });
+      if (!frozen) {
+        pulse = Math.max(0, pulse - dt / theme.eventSeconds);
+      }
+    },
+  });
+}
