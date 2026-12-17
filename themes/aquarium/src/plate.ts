@@ -1,4 +1,5 @@
 import fishAUrl from "../assets/fish-a.webp";
+import fishBUrl from "../assets/fish-b.webp";
 import fishCUrl from "../assets/fish-c.webp";
 import reefUrl from "../assets/reef.webp";
 
@@ -35,12 +36,15 @@ let pending: Promise<AquariumPlate> | undefined;
 let loaded: AquariumPlate | undefined;
 
 export function loadPlate(): Promise<AquariumPlate> {
-  pending ??= Promise.all([loadImage(reefUrl), loadImage(fishAUrl), loadImage(fishCUrl)]).then(
-    ([reef, fishA, fishC]) => {
-      loaded = { reef, fishSprites: [fishA, fishC] };
-      return loaded;
-    },
-  );
+  pending ??= Promise.all([
+    loadImage(reefUrl),
+    loadImage(fishAUrl),
+    loadImage(fishBUrl),
+    loadImage(fishCUrl),
+  ]).then(([reef, fishA, fishB, fishC]) => {
+    loaded = { reef, fishSprites: [fishA, fishB, fishC] };
+    return loaded;
+  });
   return pending;
 }
 

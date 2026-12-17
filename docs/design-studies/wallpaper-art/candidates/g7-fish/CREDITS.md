@@ -6,7 +6,7 @@
 - **工具與模型**：Google Antigravity 內建 `image-generator`（`gemini-nano-banana-3`）
 - **生成日期**：2026-12-16
 - **去背底色**：
-  - `a.webp`（*Caesio teres*）：純洋紅 `#FF00FF`
+  - `a.webp`（*Caesio teres*）、`b.webp`（*Chromis viridis*）：純洋紅 `#FF00FF`
   - `c.webp`（*Pseudanthias squamipinnis*）：純綠 `#00FF00`（避免與橘粉色魚體與魚鰭撞色）
 - **後製步驟**：
   1. 依底色（`a` 用 `#FF00FF`、`c` 用 `#00FF00`）去背，進行完整去溢色（despill）與 1px 防溢色邊緣微縮。
@@ -19,7 +19,7 @@
 | 候選 | 物種 | 檔案 | 尺寸 | 檔案大小 | 狀態 |
 | --- | --- | --- | --- | --- | --- |
 | A | 黃背烏尾鮗（*Caesio teres*） | `a.webp` | 1024×420 | 112.7 KB | **已由 human 選定（2026-12-16）** |
-| B | 藍綠光鰓魚（*Chromis viridis*） | — | — | — | **已由 human 選定**；待配額重置後補齊 |
+| B | 藍綠光鰓魚（*Chromis viridis*） | `b.webp` | 1024×571 | 127.3 KB | **已由 human 核准散布（2026-12-17，決策 0014）** |
 | C | 橘紅花鱸（*Pseudanthias squamipinnis*） | `c.webp` | 1024×503 | 112.7 KB | **已由 human 選定（2026-12-16）** |
 
 - 自我檢查圖：`check.webp`（含純白、純黑、中灰背景，以及疊於 G3-C 真實珊瑚礁底圖之 40 / 90 / 180 px 長度實測）。

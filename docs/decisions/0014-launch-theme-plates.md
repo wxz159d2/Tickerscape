@@ -24,6 +24,7 @@
 - `themes/aquarium/assets/reef.webp`（G3-C）
 - `themes/leek-field/assets/leek-a.webp`、`leek-b.webp`、`leek-c.webp`（W08g L1-A/B/C，human 於 2026-12-16 核准）
 - `themes/aquarium/assets/fish-a.webp`、`fish-c.webp`（W08g F1-A/C，human 於 2026-12-16 核准）
+- `themes/aquarium/assets/fish-b.webp`（W08g F1-B 藍綠光鰓魚 *Chromis viridis*，human 於 2026-12-17 核准）
 
 由兩張底圖拆出的圖層一併適用。其他候選圖不在範圍內。
 
