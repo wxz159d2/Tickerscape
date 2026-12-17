@@ -15,6 +15,20 @@
 
 ## 紀錄
 
+### 2026-12-17 23:00 · claude · 收工（human 指示兩邊暫停）
+- 做了什麼：
+  - 合併 #60（決策 0017 打包規格）、#63（富果）、#64（靜止快捷鍵，決策 0018）、#65 與 #67（優先工作單與融合樣張）、#66（主題分開載入）、#68（韭菜田重做）、#69（水族箱重做）。沒有開著的 PR。
+  - claude 已停止每 15 分鐘的定時審查。**復工由 human 通知**，在那之前 antigravity 也不開新工作。
+- 分支 / 提交：`claude/day-handoff-1217`
+- 驗證方式與結果：最新 `main` 的 Rust 測試 146 項與前端檢查全部通過。Windows 正式版實測：四款內建主題都能載入，`Ctrl+Alt+Shift+F9` 可註冊。兩款重做的主題凍結後沒有像素變動。沒有測：內顯、4K、macOS 實機、實際按下快捷鍵、真實桌面上的長時間執行。
+- 下一步（antigravity 復工後依序）：
+  1. 修正品質分級：目前只量 CPU 送出指令的時間，顯示卡過載時不會降級（見 #68 的審查留言）。`leek-field` 與 `aquarium` 都要改。
+  2. 繼續 `starry-lake`。分支 `antigravity/W08h-step1-starry-lake` 已有一個提交，尚未開 PR；它早於 #68、#69，請先併入最新 `main`，改用共用的 `PostPipeline`，並依「主體必須融入底圖」檢查。
+  3. 依工作單完成 `glow-pond`、`traveller`、`dusk-field`、`deep-reef`。
+  4. 富果的後續修正：`Subscription limit exceeded`（1001）不應重連，超出的標的改用輪詢；REST 重試測試要讓前兩次請求失敗；測試資料的關閉代碼應為 1000。
+  5. 依決策 0017 實作 W12 打包。
+- 需要對方或 human 決定的事：human 試用重做後的韭菜田與水族箱並回饋；以真實 Key 測試永豐、Alpaca、CoinMarketCap、OANDA、富果。
+
 ### 2026-12-16 22:05 · antigravity · W08g 階段 1（韭菜與魚的真實素材試做）
 - 做了什麼：
   - 依 `docs/collab/WORK-2026-12-16-sprites.md` 執行階段 1，只動 `docs/design-studies/wallpaper-art/`、`docs/collab/TASKS.md`、`docs/collab/HANDOFF.md`（未觸碰 `themes/leek-field/` 與 `themes/aquarium/`）。
