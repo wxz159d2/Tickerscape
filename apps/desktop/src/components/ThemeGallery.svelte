@@ -6,6 +6,7 @@
   import { renderCityNight } from "@tickerscape/theme-city-night";
   import { renderAquarium } from "@tickerscape/theme-aquarium";
   import { renderInkFlow } from "@tickerscape/theme-ink-flow";
+  import { preloadStarryLake, renderStarryLake } from "@tickerscape/theme-starry-lake";
   import { formatMessage } from "../lib/i18n.ts";
   import {
     applyTheme,
@@ -23,8 +24,14 @@
   const t = (key: string, values?: Record<string, string | number>) =>
     formatMessage(locale, key, values);
 
-  type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow";
+  type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow" | "starry-lake";
   const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
+    {
+      id: "starry-lake",
+      nameKey: "theme.starryLake.name",
+      descKey: "theme.starryLake.desc",
+      eventName: "meteor_shower",
+    },
     {
       id: "leek-field",
       nameKey: "theme.leekField.name",
@@ -154,6 +161,14 @@
         frozen,
         bloomPulse: eventPulse,
       });
+    } else if (selected === "starry-lake") {
+      renderStarryLake(ctx, {
+        params: { clarity: mood, waves: energy, starlight: light, mist: weather },
+        timeSec,
+        session: sample.session,
+        frozen,
+        meteorShowerPulse: eventPulse,
+      });
     } else {
       renderAquarium(ctx, {
         params: { activity: energy, buoyancy: mood, bubbles: wind, clarity: light },
@@ -169,6 +184,7 @@
   let galleryDestroyed = false;
 
   onMount(() => {
+    void preloadStarryLake();
     rafId = window.requestAnimationFrame(frame);
     if (isTauriRuntime()) {
       void getWallpaperState()

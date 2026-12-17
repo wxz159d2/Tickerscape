@@ -1,0 +1,14 @@
+{
+  "id": "starry-lake",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    { "name": "clarity", "description": "Night sky clarity, cloud cover, and moonlight warmth", "default": 0.55 },
+    { "name": "waves", "description": "Lake ripple strength, breeze, and boat sway", "default": 0.35 },
+    { "name": "starlight", "description": "Starfield density, Milky Way glow, and lantern brightness", "default": 0.6 },
+    { "name": "mist", "description": "Layered mist drifting across the valley and lake", "default": 0.25 }
+  ],
+  "events": [{ "name": "meteor_shower", "description": "A cascade of shooting stars reflected across the lake" }]
+}

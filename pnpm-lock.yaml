@@ -251,6 +251,9 @@ importers:
       '@tickerscape/theme-sdk':
         specifier: workspace:*
         version: link:../../packages/theme-sdk
+      '@tickerscape/theme-starry-lake':
+        specifier: workspace:*
+        version: link:../../themes/starry-lake
       intl-messageformat:
         specifier: ^10.7.16
         version: 10.7.18
@@ -319,6 +322,15 @@ importers:
         version: link:../../packages/theme-sdk
 
   themes/leek-field:
+    dependencies:
+      '@tickerscape/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@tickerscape/theme-sdk':
+        specifier: workspace:*
+        version: link:../../packages/theme-sdk
+
+  themes/starry-lake:
     dependencies:
       '@tickerscape/contracts':
         specifier: workspace:*

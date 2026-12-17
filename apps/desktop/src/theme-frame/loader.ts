@@ -7,6 +7,7 @@ export const BUILTIN_THEME_IDS = [
   "city-night",
   "aquarium",
   "ink-flow",
+  "starry-lake",
   "layered-scene",
 ] as const;
 

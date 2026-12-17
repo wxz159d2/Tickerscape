@@ -18,6 +18,7 @@
     "@tickerscape/theme-ink-flow": "workspace:*",
     "@tickerscape/theme-layered-scene": "workspace:*",
     "@tickerscape/theme-leek-field": "workspace:*",
+    "@tickerscape/theme-starry-lake": "workspace:*",
     "@tickerscape/theme-runtime": "workspace:*",
     "@tickerscape/theme-sdk": "workspace:*",
     "intl-messageformat": "^10.7.16",

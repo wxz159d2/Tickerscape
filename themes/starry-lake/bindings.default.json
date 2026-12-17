@@ -1,0 +1,9 @@
+{
+  "themeId": "starry-lake",
+  "bindings": [
+    { "signal": "watchlist.change", "param": "clarity" },
+    { "signal": "watchlist.volatility", "param": "waves" },
+    { "signal": "watchlist.breadth", "param": "starlight" },
+    { "signal": "portfolio_pnl", "param": "mist", "invert": true }
+  ]
+}

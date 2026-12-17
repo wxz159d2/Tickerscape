@@ -7,6 +7,7 @@ import cityNight from "@tickerscape/theme-city-night/manifest.json";
 import inkFlow from "@tickerscape/theme-ink-flow/manifest.json";
 import layeredScene from "@tickerscape/theme-layered-scene/manifest.json";
 import leekField from "@tickerscape/theme-leek-field/manifest.json";
+import starryLake from "@tickerscape/theme-starry-lake/manifest.json";
 import { detectInitialLocale } from "../lib/i18n.ts";
 import {
   createIframeLayer,
@@ -21,7 +22,14 @@ interface WallpaperState {
   pause: PauseReason | null;
 }
 
-const manifests = [leekField, cityNight, aquarium, inkFlow, layeredScene] as ThemeManifest[];
+const manifests = [
+  leekField,
+  cityNight,
+  aquarium,
+  inkFlow,
+  starryLake,
+  layeredScene,
+] as ThemeManifest[];
 const stage = new WallpaperStage(manifests, detectInitialLocale(), (themeId) =>
   createIframeLayer(document, themeId),
 );

@@ -357,9 +357,17 @@
       { param: "streams", signal: "watchlist.breadth", invert: false },
       { param: "glow", signal: "portfolio_pnl", invert: false },
     ],
+    "starry-lake": [
+      { param: "clarity", signal: "watchlist.change", invert: false },
+      { param: "waves", signal: "watchlist.volatility", invert: false },
+      { param: "starlight", signal: "watchlist.breadth", invert: false },
+      { param: "mist", signal: "portfolio_pnl", invert: true },
+    ],
   };
 
-  let bindingTheme = $state<"leek-field" | "city-night" | "aquarium" | "ink-flow">("city-night");
+  let bindingTheme = $state<
+    "leek-field" | "city-night" | "aquarium" | "ink-flow" | "starry-lake"
+  >("city-night");
   let bindingsByTheme = $state<Record<string, Binding[]>>(
     Object.fromEntries(
       Object.entries(PREVIEW_BINDINGS_BY_THEME).map(([k, list]) => [
@@ -933,6 +941,7 @@
               <option value="city-night">{t("theme.cityNight.name")}</option>
               <option value="aquarium">{t("theme.aquarium.name")}</option>
               <option value="ink-flow">{t("theme.inkFlow.name")}</option>
+              <option value="starry-lake">{t("theme.starryLake.name")}</option>
             </select>
           </label>
           <button type="button" class="btn-ghost" onclick={() => void restoreDefaultBindings()}>

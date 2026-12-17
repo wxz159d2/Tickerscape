@@ -16,6 +16,11 @@ import {
   preloadLeekField,
   renderLeekField,
 } from "@tickerscape/theme-leek-field";
+import {
+  DEFAULT_STARRY_LAKE_PARAMS,
+  preloadStarryLake,
+  renderStarryLake,
+} from "@tickerscape/theme-starry-lake";
 import { computeGridMotionDiff, type MotionDiffReport } from "@tickerscape/theme-sdk";
 
 type PresetId = "crash" | "flat" | "rally" | "closed";
@@ -47,6 +52,23 @@ const ASPECTS: Record<AspectId, [number, number]> = {
 };
 
 const THEMES: InspectorTheme[] = [
+  {
+    id: "starry-lake",
+    eventSeconds: 5.5,
+    preload: preloadStarryLake,
+    presetParams: {
+      crash: { clarity: 0.12, waves: 0.88, starlight: 0.22, mist: 0.88 },
+      flat: { ...DEFAULT_STARRY_LAKE_PARAMS },
+      rally: { clarity: 0.94, waves: 0.45, starlight: 0.95, mist: 0.1 },
+      closed: { clarity: 0.52, waves: 0.28, starlight: 0.56, mist: 0.28 },
+    },
+    draw: (ctx, { params, pulse, ...rest }) =>
+      renderStarryLake(ctx, {
+        ...rest,
+        params: { ...DEFAULT_STARRY_LAKE_PARAMS, ...params },
+        meteorShowerPulse: pulse,
+      }),
+  },
   {
     id: "city-night",
     eventSeconds: 6,
@@ -123,6 +145,7 @@ const eventBtn = document.getElementById("event-btn") as HTMLButtonElement;
 const freezeBtn = document.getElementById("freeze-btn") as HTMLButtonElement;
 const measureBtn = document.getElementById("measure-btn") as HTMLButtonElement;
 const freezeTestBtn = document.getElementById("freeze-test-btn") as HTMLButtonElement;
+const recordBtn = document.getElementById("record-btn") as HTMLButtonElement;
 const overlayToggle = document.getElementById("overlay-toggle") as HTMLInputElement;
 const canvas = document.getElementById("scene-canvas") as HTMLCanvasElement;
 const overlay = document.getElementById("grid-overlay") as HTMLCanvasElement;
@@ -287,6 +310,62 @@ async function runFreezeTest(): Promise<{
   return { passed, changedCells: report.changedCells, meanDelta: report.meanDelta };
 }
 
+async function record20s(): Promise<void> {
+  if (typeof MediaRecorder === "undefined") {
+    metricsOut.textContent = "MediaRecorder is not supported in this browser.";
+    return;
+  }
+  recordBtn.disabled = true;
+  recordBtn.textContent = "Recording 20s…";
+  setFrozen(false);
+  const stream = canvas.captureStream(24);
+  const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+    ? "video/webm;codecs=vp9"
+    : "video/webm";
+  const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3_500_000 });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (ev) => {
+    if (ev.data.size > 0) chunks.push(ev.data);
+  };
+  const done = new Promise<void>((resolve) => {
+    recorder.onstop = () => resolve();
+  });
+  recorder.start(500);
+  // Showcase sequence over 20.5s: flat (5s) -> rally + event (6s) -> crash (5s) -> closed (4.5s)
+  setPreset("flat");
+  await new Promise((r) => setTimeout(r, 5000));
+  setPreset("rally");
+  await new Promise((r) => setTimeout(r, 1000));
+  pulse = 1;
+  await new Promise((r) => setTimeout(r, 5000));
+  setPreset("crash");
+  await new Promise((r) => setTimeout(r, 5000));
+  setPreset("closed");
+  await new Promise((r) => setTimeout(r, 4500));
+  recorder.stop();
+  await done;
+
+  const blob = new Blob(chunks, { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${activeTheme.id}-20s.webm`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  recordBtn.disabled = false;
+  recordBtn.textContent = "Record 20s WebM";
+  metricsOut.textContent = JSON.stringify(
+    {
+      recorded: `${activeTheme.id}-20s.webm`,
+      durationSec: 20.5,
+      bytes: blob.size,
+      mime,
+    },
+    null,
+    2,
+  );
+}
+
 function tick(now: number): void {
   const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
   lastTs = now;
@@ -315,6 +394,7 @@ eventBtn.addEventListener("click", () => {
 freezeBtn.addEventListener("click", () => setFrozen(!frozen));
 measureBtn.addEventListener("click", () => void measure2s());
 freezeTestBtn.addEventListener("click", () => void runFreezeTest());
+recordBtn.addEventListener("click", () => void record20s());
 overlayToggle.addEventListener("change", drawOverlay);
 
 declare global {
