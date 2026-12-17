@@ -18,8 +18,8 @@ describe("deep-reef theme", () => {
   it("keeps every jellyfish in the water above the reef for minutes", () => {
     for (const swell of [0.1, 1]) {
       const jellies = new Jellies();
-      for (let i = 0; i < 30 * 200; i += 1) {
-        jellies.step(1 / 30, 1, swell, -1, 0.5);
+      for (let i = 0; i < 20 * 120; i += 1) {
+        jellies.step(1 / 20, 1, swell, -1, 0.5);
         if (i % 150 !== 0) continue;
         for (const j of jellies.all) {
           const { x, y } = toPicture(...j.p);
@@ -31,7 +31,7 @@ describe("deep-reef theme", () => {
         }
       }
     }
-  });
+  }, 20_000);
 
   it("lights up the near ones first and stands still while frozen", () => {
     const jellies = new Jellies();

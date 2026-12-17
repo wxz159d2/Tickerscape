@@ -203,7 +203,7 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
 
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
-    const frame = G.frameAround(16 / 9, w / h, [0.5, 0.3]);
+    const frame = G.frameAround(16 / 9, w / h, [0.5, 0.74]);
     const shown = this.jellies.all.filter((j) => j.presence > 0.01);
     const lights: number[] = [];
     for (const j of shown) lights.push(...j.p, j.glow * j.presence * (j.hue > 0.75 ? -1 : 1));
