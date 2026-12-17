@@ -99,7 +99,7 @@ impl ProviderAdapter for Fake {
         LicenseInfo {
             tier: LicenseTier::PublicData,
             needs_brokerage_account: false,
-            delayed: false,
+            delayed: self.id == "closing_prices",
             attribution: None,
             terms_url: "",
             verified_on: "",
@@ -170,6 +170,8 @@ fn drain(rx: &mut broadcast::Receiver<Quote>) -> Vec<String> {
 
 const BTC: &str = "BINANCE:BTCUSDT";
 const MINUTE: i64 = 60_000;
+/// 10:00 in Taipei on 2026-12-25. The day before is an ordinary one.
+const HOLIDAY: i64 = 1_798_164_000_000;
 
 /// Quotes time out after 90 s; recovery takes 30 s.
 fn hub(adapters: &[&Arc<Fake>]) -> DataHub {
@@ -187,6 +189,13 @@ fn served_by(hub: &DataHub, asset: &str) -> &'static str {
 fn state(hub: &DataHub, provider: &str) -> Option<ProviderHealthState> {
     let all = hub.health_snapshot();
     all.iter().find(|e| e.provider == provider).map(|e| e.state)
+}
+
+/// Pretends the provider's last quote came at `time`.
+fn quoted_at(hub: &DataHub, provider: &str, time: i64) {
+    let stream = hub.streams.iter().find(|s| s.adapter.id() == provider);
+    let activity = &stream.unwrap().activity;
+    activity.last_quote_ms.store(time, Ordering::SeqCst);
 }
 
 #[tokio::test]
@@ -232,9 +241,17 @@ async fn backup_serves_until_the_first_choice_is_stable_again() {
     assert_eq!(served_by(&hub, BTC), "backup");
     assert_eq!(state(&hub, "main"), Some(ProviderHealthState::Down));
 
-    // Back again, by its own reconnecting. Its quotes wait meanwhile.
+    // Reachable again, but its quote feed is still dead.
     main.set(Mode::Works);
+    for i in 0..5 {
+        hub.check_health_and_reconcile(t + i * 15_000).await;
+    }
+    assert_eq!(served_by(&hub, BTC), "backup");
+
+    // Back again, by its own reconnecting. Its quotes wait meanwhile.
+    let t = t + 2 * MINUTE;
     main.speak().await;
+    quoted_at(&hub, "main", t);
     hub.check_health_and_reconcile(t + 1_000).await;
     hub.check_health_and_reconcile(t + 30_000).await;
     assert!(drain(&mut rx).is_empty());
@@ -245,6 +262,54 @@ async fn backup_serves_until_the_first_choice_is_stable_again() {
     assert_eq!(state(&hub, "main"), Some(ProviderHealthState::Ok));
     assert_eq!((main.subscribed(), backup.subscribed()), (1, 1));
     assert_eq!(hub.streams.len(), 1, "the backup has stopped");
+}
+
+#[tokio::test]
+async fn a_dead_feed_is_replaced_even_if_probes_succeed() {
+    let main = Fake::new("main", &["BINANCE"], 1, Mode::Works);
+    let backup = Fake::new("backup", &["BINANCE"], 2, Mode::Works);
+    let mut with_backup = hub(&[&main, &backup]);
+    let mut alone = hub(&[&main]);
+    for hub in [&mut with_backup, &mut alone] {
+        hub.set_watchlist(&[id(BTC)]).await;
+        settle().await;
+        let t = now_ms();
+        hub.check_health_and_reconcile(t + 4 * MINUTE).await;
+        assert_eq!(state(hub, "main"), Some(ProviderHealthState::Ok));
+        hub.check_health_and_reconcile(t + 6 * MINUTE).await;
+    }
+    assert_eq!(served_by(&with_backup, BTC), "backup");
+    assert_eq!(state(&alone, "main"), Some(ProviderHealthState::Ok));
+}
+
+#[tokio::test]
+async fn a_reachable_provider_without_quotes_keeps_its_turn() {
+    let main = Fake::new("main", &["TWSE"], 1, Mode::Offline);
+    let backup = Fake::new("backup", &["TWSE"], 2, Mode::Works);
+    let mut hub = hub(&[&main, &backup]);
+    hub.set_watchlist(&[id("TWSE:2330")]).await;
+    main.set(Mode::Works); // Only probes succeed.
+    for (now, waiting) in [(HOLIDAY, 60 * MINUTE), (HOLIDAY - 24 * 60 * MINUTE, MINUTE)] {
+        quoted_at(&hub, "main", now - waiting);
+        hub.check_health_and_reconcile(now).await;
+        assert_eq!(served_by(&hub, "TWSE:2330"), "main");
+    }
+}
+
+#[tokio::test]
+async fn closing_prices_may_be_quiet_for_hours() {
+    let main = Fake::new("main", &["BINANCE"], 1, Mode::Offline);
+    let backup = Fake::new("closing_prices", &["BINANCE"], 2, Mode::Works);
+    let mut hub = hub(&[&main, &backup]);
+    hub.set_watchlist(&[id(BTC)]).await;
+    let t = now_ms();
+    for i in 1..60 {
+        hub.check_health_and_reconcile(t + i * MINUTE).await;
+        settle().await;
+        assert_eq!(served_by(&hub, BTC), "closing_prices");
+    }
+    let quiet = state(&hub, "closing_prices");
+    assert_eq!(quiet, Some(ProviderHealthState::Ok));
 }
 
 #[tokio::test]
@@ -340,11 +405,9 @@ async fn silence_is_normal_while_the_market_is_closed() {
     settle().await;
     main.set(Mode::Offline);
     let activity = hub.streams[0].activity.clone();
-    // 10:00 in Taipei on 2026-12-25, a holiday, and on the day before.
-    let holiday = 1_798_164_000_000;
     for (now, expected) in [
-        (holiday, ProviderHealthState::Ok),
-        (holiday - 24 * 60 * MINUTE, ProviderHealthState::Down),
+        (HOLIDAY, ProviderHealthState::Ok),
+        (HOLIDAY - 24 * 60 * MINUTE, ProviderHealthState::Down),
     ] {
         let before = now - 10 * MINUTE;
         activity.last_quote_ms.store(before, Ordering::SeqCst);
