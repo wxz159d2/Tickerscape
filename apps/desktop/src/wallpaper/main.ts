@@ -1,10 +1,11 @@
 // Runs in every wallpaper window: passes core events to the sandboxed theme.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ThemeManifest } from "@tickerscape/contracts";
+import type { ActiveLayerPack, ThemeManifest } from "@tickerscape/contracts";
 import aquarium from "@tickerscape/theme-aquarium/manifest.json";
 import cityNight from "@tickerscape/theme-city-night/manifest.json";
 import inkFlow from "@tickerscape/theme-ink-flow/manifest.json";
+import layeredScene from "@tickerscape/theme-layered-scene/manifest.json";
 import leekField from "@tickerscape/theme-leek-field/manifest.json";
 import { detectInitialLocale } from "../lib/i18n.ts";
 import {
@@ -20,17 +21,33 @@ interface WallpaperState {
   pause: PauseReason | null;
 }
 
-const manifests = [leekField, cityNight, aquarium, inkFlow] as ThemeManifest[];
+const manifests = [leekField, cityNight, aquarium, inkFlow, layeredScene] as ThemeManifest[];
 const stage = new WallpaperStage(manifests, detectInitialLocale(), (themeId) =>
   createIframeLayer(document, themeId),
 );
 
+async function showTheme(themeId: string, params: Record<string, number> = {}): Promise<void> {
+  if (themeId === "layered-scene") {
+    try {
+      const activePack = await invoke<ActiveLayerPack | null>("get_active_layer_pack");
+      const msg = activePack ? { type: "tickerscape:layer-pack", payload: activePack } : undefined;
+      stage.show(themeId, params, msg);
+      return;
+    } catch (err) {
+      console.error("failed to load active layer pack:", err);
+    }
+  }
+  stage.show(themeId, params);
+}
+
 // Listen before asking for the state, so nothing is missed in between.
 await Promise.all([
   listen<WallpaperFrame>("wallpaper://frame", (e) => stage.applyFrame(e.payload)),
-  listen<{ themeId: string }>("wallpaper://theme", (e) => stage.show(e.payload.themeId)),
+  listen<{ themeId: string }>("wallpaper://theme", (e) => {
+    void showTheme(e.payload.themeId);
+  }),
   listen<PauseReason | null>("wallpaper://pause", (e) => stage.setPause(e.payload)),
 ]);
 const state = await invoke<WallpaperState>("get_wallpaper_state");
 stage.setPause(state.pause);
-stage.show(state.themeId, state.params);
+await showTheme(state.themeId, state.params);

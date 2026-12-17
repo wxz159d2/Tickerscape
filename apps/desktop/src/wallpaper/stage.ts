@@ -18,6 +18,8 @@ export interface WallpaperFrame {
 /** One sandboxed theme on screen. */
 export interface Layer {
   transport: MessageTransport;
+  /** Optional channel for non-protocol host payloads (e.g. saved LayerPack PNGs). */
+  postRaw?(message: unknown): void;
   reveal(): void;
   remove(): void;
 }
@@ -52,7 +54,7 @@ export class WallpaperStage {
     this.createLayer = createLayer;
   }
 
-  show(themeId: string, params: Record<string, number> = {}): void {
+  show(themeId: string, params: Record<string, number> = {}, extraMessage?: unknown): void {
     const manifest = this.manifests.get(themeId);
     if (!manifest) {
       console.error(`unknown theme ${themeId}`);
@@ -64,6 +66,9 @@ export class WallpaperStage {
       locale: this.locale,
       initialParams: params,
       onReady: () => {
+        if (extraMessage !== undefined) {
+          layer.postRaw?.(extraMessage);
+        }
         layer.reveal();
         setTimeout(() => this.removeBefore(channel), FADE_MS);
       },
@@ -105,6 +110,9 @@ export function createIframeLayer(doc: Document, themeId: string): Layer {
   doc.body.append(iframe);
   return {
     transport: createIframeTransport(iframe),
+    postRaw: (message: unknown) => {
+      iframe.contentWindow?.postMessage(message, "*");
+    },
     reveal: () => {
       iframe.style.opacity = "1";
     },

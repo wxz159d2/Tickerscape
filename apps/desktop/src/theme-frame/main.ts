@@ -1,7 +1,7 @@
 // Runs one built-in theme inside the sandboxed iframe. Built as a classic
 // script (vite.theme-frame.config.ts): module scripts need CORS, which an
 // opaque origin does not have.
-import type { SessionState } from "@tickerscape/contracts";
+import type { ActiveLayerPack, SessionState } from "@tickerscape/contracts";
 import {
   DEFAULT_AQUARIUM_PARAMS,
   preloadAquarium,
@@ -13,6 +13,13 @@ import {
   renderCityNight,
 } from "@tickerscape/theme-city-night";
 import { DEFAULT_INK_PARAMS, renderInkFlow } from "@tickerscape/theme-ink-flow";
+import {
+  createDemoLayerPack,
+  DEFAULT_SCENE_PARAMS,
+  renderLayeredScene,
+  type LayerAssets,
+  type RenderableLayerPack,
+} from "@tickerscape/theme-layered-scene";
 import {
   DEFAULT_LEEK_PARAMS,
   preloadLeekField,
@@ -36,6 +43,56 @@ interface BuiltinTheme {
   preload?(): Promise<void>;
   draw(ctx: CanvasRenderingContext2D, picture: Picture): void;
 }
+
+let activeLayerPack: RenderableLayerPack | null = null;
+
+async function decodeDataUri(uri: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  img.src = uri;
+  await img.decode();
+  return img;
+}
+
+async function decodeLayerPack(incoming: ActiveLayerPack): Promise<RenderableLayerPack> {
+  const decoded: Record<string, HTMLImageElement> = {};
+  await Promise.all(
+    Object.entries(incoming.files).map(async ([name, uri]) => {
+      if (uri.startsWith("data:image/png;base64,")) {
+        decoded[name] = await decodeDataUri(uri);
+      }
+    }),
+  );
+  const assets: Record<string, LayerAssets> = {};
+  for (const layer of incoming.pack.layers) {
+    const base = decoded[layer.file];
+    if (!base) continue;
+    const entry: LayerAssets = { base };
+    if (layer.variants?.up && decoded[layer.variants.up]) {
+      entry.up = decoded[layer.variants.up];
+    }
+    if (layer.variants?.down && decoded[layer.variants.down]) {
+      entry.down = decoded[layer.variants.down];
+    }
+    if (layer.weight && decoded[layer.weight]) {
+      entry.weight = decoded[layer.weight];
+    }
+    assets[layer.id] = entry;
+  }
+  return { pack: incoming.pack, assets };
+}
+
+window.addEventListener("message", (event: MessageEvent<unknown>) => {
+  const data = event.data as { type?: string; payload?: ActiveLayerPack } | null;
+  if (data?.type === "tickerscape:layer-pack" && data.payload) {
+    void decodeLayerPack(data.payload)
+      .then((renderable) => {
+        activeLayerPack = renderable;
+      })
+      .catch((err) => {
+        console.error("theme-frame: failed to decode layer pack", err);
+      });
+  }
+});
 
 const THEMES: Record<string, BuiltinTheme> = {
   "leek-field": {
@@ -76,6 +133,25 @@ const THEMES: Record<string, BuiltinTheme> = {
         params: { ...DEFAULT_INK_PARAMS, ...params },
         bloomPulse: pulse,
       }),
+  },
+  "layered-scene": {
+    eventSeconds: 1.5,
+    preload: async () => {
+      if (!activeLayerPack) {
+        activeLayerPack = createDemoLayerPack();
+      }
+    },
+    draw: (ctx, { params, timeSec, frozen }) => {
+      if (!activeLayerPack) return;
+      renderLayeredScene(
+        ctx,
+        activeLayerPack,
+        { ...DEFAULT_SCENE_PARAMS, ...params },
+        timeSec,
+        { x: 0, y: 0 },
+        frozen,
+      );
+    },
   },
 };
 

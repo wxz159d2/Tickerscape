@@ -508,6 +508,43 @@ pub async fn inspect_layer_pack(dir: PathBuf) -> Result<ImportReport, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Validates a Layer Studio folder, saves metadata-stripped PNGs + `layers.json`
+/// into the app data folder, and activates `layered-scene` as the live wallpaper.
+#[tauri::command]
+pub async fn apply_layer_pack(
+    app: AppHandle,
+    scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
+    dir: PathBuf,
+) -> Result<ImportReport, String> {
+    let data_dir = crate::app_data_dir(&app)?;
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        crate::layer_store::save_active(&data_dir, &dir)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if report.is_valid() {
+        crate::scenery::apply_theme(
+            app,
+            scenery,
+            store,
+            crate::scenery::LAYERED_SCENE_THEME.to_string(),
+        )?;
+    }
+    Ok(report)
+}
+
+/// Loads the saved active layer pack for delivery into the sandboxed wallpaper iframe.
+#[tauri::command]
+pub async fn get_active_layer_pack(
+    app: AppHandle,
+) -> Result<Option<crate::layer_store::ActiveLayerPack>, String> {
+    let data_dir = crate::app_data_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || crate::layer_store::load_active(&data_dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Full-screen and battery state, for the settings UI and auto-pause (F08).
 #[tauri::command]
 pub fn get_power_state() -> tickerscape_wallpaper::PowerState {

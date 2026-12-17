@@ -151,6 +151,12 @@ export interface WallpaperEnabledEvent {
   enabled: boolean;
 }
 
+export interface ActiveLayerPack {
+  pack: ImportReport["pack"];
+  /** Map from layer filename (e.g. `00-background.png`) to PNG `data:image/png;base64,...` URI. */
+  files: Record<string, string>;
+}
+
 export interface IpcCommands {
   app_info: { args: Record<string, never>; result: AppInfo };
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
@@ -178,4 +184,6 @@ export interface IpcCommands {
   get_power_state: { args: Record<string, never>; result: PowerState };
   get_health: { args: Record<string, never>; result: DataHealthEvent[] };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };
+  apply_layer_pack: { args: { dir: string }; result: ImportReport };
+  get_active_layer_pack: { args: Record<string, never>; result: ActiveLayerPack | null };
 }
