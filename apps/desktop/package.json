@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:theme-frame": "vite build --config vite.theme-frame.config.ts",
+    "build:theme-frame": "node scripts/build-theme-frames.mjs",
     "dev": "pnpm build:theme-frame && vite",
     "build": "pnpm build:theme-frame && vite build",
     "preview": "vite preview",

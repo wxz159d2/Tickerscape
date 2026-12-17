@@ -15,6 +15,7 @@ export default tseslint.config(
       ".claude/**",
       "docs/design-studies/**",
       "apps/desktop/public/theme-frame.js",
+      "apps/desktop/public/themes/**",
     ],
   },
   js.configs.recommended,
