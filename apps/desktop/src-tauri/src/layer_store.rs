@@ -50,13 +50,43 @@ fn save_active_with_rules(
         let _ = std::fs::remove_dir_all(&staging);
     }
     export_pack(&report, src_dir, &staging).map_err(|e| e.to_string())?;
-
-    if active.exists() {
-        std::fs::remove_dir_all(&active).map_err(|e| format!("cannot replace active pack: {e}"))?;
-    }
-    std::fs::rename(&staging, &active).map_err(|e| format!("cannot activate layer pack: {e}"))?;
+    swap_staging_into_active(&root, &staging, &active, |from, to| {
+        std::fs::rename(from, to)
+    })?;
 
     Ok(report)
+}
+
+/// Atomically swaps `staging` into `active` by moving any existing `active` to
+/// `backup` first. If activating `staging` fails (e.g. locked file on Windows),
+/// `backup` is restored so the user's previous layer pack is never lost.
+fn swap_staging_into_active<F>(
+    root: &Path,
+    staging: &Path,
+    active: &Path,
+    mut rename_fn: F,
+) -> Result<(), String>
+where
+    F: FnMut(&Path, &Path) -> std::io::Result<()>,
+{
+    let backup = root.join("backup");
+    if backup.exists() {
+        let _ = std::fs::remove_dir_all(&backup);
+    }
+    let had_active = active.exists();
+    if had_active {
+        rename_fn(active, &backup).map_err(|e| format!("cannot back up active pack: {e}"))?;
+    }
+    if let Err(err) = rename_fn(staging, active) {
+        if had_active {
+            let _ = std::fs::rename(&backup, active);
+        }
+        return Err(format!("cannot activate layer pack: {err}"));
+    }
+    if had_active {
+        let _ = std::fs::remove_dir_all(&backup);
+    }
+    Ok(())
 }
 
 /// Loads the saved active layer pack and encodes its referenced PNG files as
@@ -272,6 +302,40 @@ mod tests {
             .get("30-subject.png")
             .unwrap()
             .starts_with("data:image/png;base64,"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rolls_back_previous_active_pack_when_activation_fails() {
+        let base =
+            std::env::temp_dir().join(format!("tickerscape-layer-rollback-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("layer-pack");
+        let active = root.join("active");
+        let staging = root.join("staging");
+        std::fs::create_dir_all(&active).unwrap();
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::write(active.join("layers.json"), r#"{"old":true}"#).unwrap();
+        std::fs::write(staging.join("layers.json"), r#"{"new":true}"#).unwrap();
+
+        let mut calls = 0usize;
+        let res = swap_staging_into_active(&root, &staging, &active, |from, to| {
+            calls += 1;
+            if calls == 1 {
+                std::fs::rename(from, to)
+            } else {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "simulated lock",
+                ))
+            }
+        });
+        assert!(res.is_err());
+        assert_eq!(
+            std::fs::read_to_string(active.join("layers.json")).unwrap(),
+            r#"{"old":true}"#
+        );
 
         let _ = std::fs::remove_dir_all(&base);
     }

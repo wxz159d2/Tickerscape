@@ -30,3 +30,17 @@ type ThemeMessage =
 - 訊息中**不會**出現 API Key、標的代號、價格、使用者設定。
 - `t` 為毫秒時間戳，供主題做插值。
 - 待決：`params` 的推送頻率（暫定每秒 1 次，由主題自行插值到影格率）。
+
+## 內建 `layered-scene` 專用圖層包訊息
+
+僅限桌布視窗（`wallpaper.html`）對內建 `layered-scene` 的沙盒 iframe 傳遞已儲存的圖層包，第三方主題不會收到此訊息：
+
+```ts
+type LayerPackHostMessage = {
+  type: "tickerscape:layer-pack";
+  payload: ActiveLayerPack; // { pack: LayerPack, files: Record<string, string> }
+};
+```
+
+- **內容**：僅含 `layers.json` 結構與檔名對應之 PNG `data:image/png;base64,...` URI，**不得**包含本機資料夾路徑、使用者資訊或任何行情資料。
+- **送出時機**：於 iframe 載入完成後、`layered-scene` 回報 `ready` 之前送出。`layered-scene` 必須驗證 `event.source === window.parent` 並於圖層解碼縮放完成後才回報 `ready`；解碼失敗時不回報 `ready`，桌布視窗保留前一個主題。

@@ -28,14 +28,15 @@ const stage = new WallpaperStage(manifests, detectInitialLocale(), (themeId) =>
 
 async function showTheme(themeId: string, params: Record<string, number> = {}): Promise<void> {
   if (themeId === "layered-scene") {
-    try {
-      const activePack = await invoke<ActiveLayerPack | null>("get_active_layer_pack");
-      const msg = activePack ? { type: "tickerscape:layer-pack", payload: activePack } : undefined;
-      stage.show(themeId, params, msg);
-      return;
-    } catch (err) {
-      console.error("failed to load active layer pack:", err);
-    }
+    await stage.showAsync(
+      themeId,
+      async () => {
+        const activePack = await invoke<ActiveLayerPack | null>("get_active_layer_pack");
+        return activePack ? { type: "tickerscape:layer-pack", payload: activePack } : null;
+      },
+      params,
+    );
+    return;
   }
   stage.show(themeId, params);
 }

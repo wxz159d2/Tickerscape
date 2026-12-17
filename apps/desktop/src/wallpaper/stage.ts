@@ -43,6 +43,8 @@ export class WallpaperStage {
   private readonly createLayer: (themeId: string) => Layer;
   private active: { channel: ThemeChannel; layer: Layer }[] = [];
   private pause: PauseReason | null = null;
+  private requestSeq = 0;
+  private pendingParams: Record<string, number> = {};
 
   constructor(
     manifests: readonly ThemeManifest[],
@@ -55,6 +57,40 @@ export class WallpaperStage {
   }
 
   show(themeId: string, params: Record<string, number> = {}, extraMessage?: unknown): void {
+    this.requestSeq += 1;
+    this.showResolved(themeId, params, extraMessage);
+  }
+
+  /**
+   * Loads an async host payload (such as a saved LayerPack) before mounting the
+   * theme. Uses a monotonically increasing sequence number so slower loads never
+   * overwrite a newer theme selection, and merges any params arriving in flight.
+   */
+  async showAsync(
+    themeId: string,
+    loadExtra: () => Promise<unknown | null>,
+    params: Record<string, number> = {},
+  ): Promise<void> {
+    const seq = ++this.requestSeq;
+    this.pendingParams = { ...params };
+    let extra: unknown | null = null;
+    try {
+      extra = await loadExtra();
+    } catch (err) {
+      console.error(`failed to load payload for ${themeId}:`, err);
+      return;
+    }
+    if (seq !== this.requestSeq) return;
+    if (extra === null || extra === undefined) return;
+    const merged = { ...params, ...this.pendingParams };
+    this.showResolved(themeId, merged, extra);
+  }
+
+  private showResolved(
+    themeId: string,
+    params: Record<string, number>,
+    extraMessage?: unknown,
+  ): void {
     const manifest = this.manifests.get(themeId);
     if (!manifest) {
       console.error(`unknown theme ${themeId}`);
@@ -66,18 +102,19 @@ export class WallpaperStage {
       locale: this.locale,
       initialParams: params,
       onReady: () => {
-        if (extraMessage !== undefined) {
-          layer.postRaw?.(extraMessage);
-        }
         layer.reveal();
         setTimeout(() => this.removeBefore(channel), FADE_MS);
       },
     });
+    if (extraMessage !== undefined) {
+      layer.postRaw?.(extraMessage);
+    }
     channel.setExternalFpsCap(fpsCapFor(this.pause));
     this.active.push({ channel, layer });
   }
 
   applyFrame(frame: WallpaperFrame): void {
+    this.pendingParams = { ...this.pendingParams, ...frame.params };
     const channel = this.active.at(-1)?.channel;
     if (!channel) return;
     channel.sendParams(frame.params, frame.t);
@@ -107,11 +144,23 @@ export function createIframeLayer(doc: Document, themeId: string): Layer {
   iframe.style.inset = "0";
   iframe.style.opacity = "0";
   iframe.style.transition = `opacity ${FADE_MS}ms ease`;
+  let loaded = false;
+  const queuedRaw: unknown[] = [];
+  iframe.addEventListener("load", () => {
+    loaded = true;
+    for (const msg of queuedRaw.splice(0)) {
+      iframe.contentWindow?.postMessage(msg, "*");
+    }
+  });
   doc.body.append(iframe);
   return {
     transport: createIframeTransport(iframe),
     postRaw: (message: unknown) => {
-      iframe.contentWindow?.postMessage(message, "*");
+      if (loaded) {
+        iframe.contentWindow?.postMessage(message, "*");
+      } else {
+        queuedRaw.push(message);
+      }
     },
     reveal: () => {
       iframe.style.opacity = "1";

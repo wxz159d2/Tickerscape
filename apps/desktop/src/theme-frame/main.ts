@@ -14,7 +14,6 @@ import {
 } from "@tickerscape/theme-city-night";
 import { DEFAULT_INK_PARAMS, renderInkFlow } from "@tickerscape/theme-ink-flow";
 import {
-  createDemoLayerPack,
   DEFAULT_SCENE_PARAMS,
   renderLayeredScene,
   type LayerAssets,
@@ -44,28 +43,59 @@ interface BuiltinTheme {
   draw(ctx: CanvasRenderingContext2D, picture: Picture): void;
 }
 
-let activeLayerPack: RenderableLayerPack | null = null;
+/** Upper bound on total decoded RGBA bytes across all layers/variants in one window. */
+const MAX_DECODED_BYTES = 256 * 1024 * 1024;
 
-async function decodeDataUri(uri: string): Promise<HTMLImageElement> {
+let activeLayerPack: RenderableLayerPack | null = null;
+let resolvePendingPack: ((pack: RenderableLayerPack) => void) | null = null;
+let rejectPendingPack: ((err: Error) => void) | null = null;
+
+function targetDimensions(srcW: number, srcH: number): [number, number] {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const maxW = Math.max(Math.ceil(innerWidth * dpr), 1920);
+  const maxH = Math.max(Math.ceil(innerHeight * dpr), 1080);
+  const scale = Math.min(1, maxW / Math.max(1, srcW), maxH / Math.max(1, srcH));
+  return [Math.max(1, Math.round(srcW * scale)), Math.max(1, Math.round(srcH * scale))];
+}
+
+async function decodeDownscaledPng(
+  uri: string,
+  budget: { usedBytes: number },
+): Promise<CanvasImageSource> {
   const img = new Image();
   img.src = uri;
   await img.decode();
-  return img;
+  const [tw, th] = targetDimensions(img.naturalWidth, img.naturalHeight);
+  const needed = tw * th * 4;
+  if (budget.usedBytes + needed > MAX_DECODED_BYTES) {
+    throw new Error("layer pack exceeds decoded memory budget");
+  }
+  budget.usedBytes += needed;
+  if (tw === img.naturalWidth && th === img.naturalHeight) {
+    return img;
+  }
+  const off = document.createElement("canvas");
+  off.width = tw;
+  off.height = th;
+  const octx = off.getContext("2d");
+  if (!octx) return img;
+  octx.drawImage(img, 0, 0, tw, th);
+  return off;
 }
 
 async function decodeLayerPack(incoming: ActiveLayerPack): Promise<RenderableLayerPack> {
-  const decoded: Record<string, HTMLImageElement> = {};
-  await Promise.all(
-    Object.entries(incoming.files).map(async ([name, uri]) => {
-      if (uri.startsWith("data:image/png;base64,")) {
-        decoded[name] = await decodeDataUri(uri);
-      }
-    }),
-  );
+  const budget = { usedBytes: 0 };
+  const decoded: Record<string, CanvasImageSource> = {};
+  for (const [name, uri] of Object.entries(incoming.files)) {
+    if (!uri.startsWith("data:image/png;base64,")) continue;
+    decoded[name] = await decodeDownscaledPng(uri, budget);
+  }
   const assets: Record<string, LayerAssets> = {};
   for (const layer of incoming.pack.layers) {
     const base = decoded[layer.file];
-    if (!base) continue;
+    if (!base) {
+      throw new Error(`missing decoded base layer ${layer.file}`);
+    }
     const entry: LayerAssets = { base };
     if (layer.variants?.up && decoded[layer.variants.up]) {
       entry.up = decoded[layer.variants.up];
@@ -78,18 +108,37 @@ async function decodeLayerPack(incoming: ActiveLayerPack): Promise<RenderableLay
     }
     assets[layer.id] = entry;
   }
+  if (Object.keys(assets).length === 0) {
+    throw new Error("layer pack has no renderable layers");
+  }
   return { pack: incoming.pack, assets };
 }
 
+function waitForLayerPack(): Promise<RenderableLayerPack> {
+  if (activeLayerPack) return Promise.resolve(activeLayerPack);
+  return new Promise((resolve, reject) => {
+    resolvePendingPack = resolve;
+    rejectPendingPack = reject;
+  });
+}
+
 window.addEventListener("message", (event: MessageEvent<unknown>) => {
+  if (event.source !== window.parent) return;
   const data = event.data as { type?: string; payload?: ActiveLayerPack } | null;
   if (data?.type === "tickerscape:layer-pack" && data.payload) {
     void decodeLayerPack(data.payload)
       .then((renderable) => {
         activeLayerPack = renderable;
+        resolvePendingPack?.(renderable);
+        resolvePendingPack = null;
+        rejectPendingPack = null;
       })
       .catch((err) => {
         console.error("theme-frame: failed to decode layer pack", err);
+        const error = err instanceof Error ? err : new Error(String(err));
+        rejectPendingPack?.(error);
+        resolvePendingPack = null;
+        rejectPendingPack = null;
       });
   }
 });
@@ -136,10 +185,10 @@ const THEMES: Record<string, BuiltinTheme> = {
   },
   "layered-scene": {
     eventSeconds: 1.5,
+    // Wait until the parent window delivers and we decode the real layer pack
+    // before reporting `ready`; never flash or fall back to the demo pack.
     preload: async () => {
-      if (!activeLayerPack) {
-        activeLayerPack = createDemoLayerPack();
-      }
+      await waitForLayerPack();
     },
     draw: (ctx, { params, timeSec, frozen }) => {
       if (!activeLayerPack) return;
