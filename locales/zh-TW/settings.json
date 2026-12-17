@@ -136,5 +136,8 @@
   "settings.bindings.restoreDefaults": "還原預設",
   "settings.bindings.saved": "已儲存映射並即時套用至桌布。",
   "settings.bindings.restored": "已還原為預設映射。",
-  "settings.bindings.saveError": "無法儲存映射：{error}"
+  "settings.bindings.saveError": "無法儲存映射：{error}",
+  "settings.health.ok": "正常",
+  "settings.health.delayed": "延遲",
+  "settings.health.down": "中斷"
 }

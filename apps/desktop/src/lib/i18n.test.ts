@@ -10,6 +10,7 @@ import {
   formatPrice,
   LOCALES,
   localizeSymbol,
+  resolveInitialLocale,
   trimDecimalZeros,
 } from "./i18n.ts";
 
@@ -76,5 +77,16 @@ describe("desktop i18n", () => {
         expect(msg.length).toBeGreaterThan(5);
       }
     }
+  });
+
+  it("keeps saved locale on startup instead of overwriting with system locale", () => {
+    const kept = resolveInitialLocale("ja", "zh-TW");
+    expect(kept).toEqual({ locale: "ja", shouldPersist: false });
+
+    const fallback = resolveInitialLocale(null, "zh-TW");
+    expect(fallback).toEqual({ locale: "zh-TW", shouldPersist: true });
+
+    const invalid = resolveInitialLocale("fr-FR", "en");
+    expect(invalid).toEqual({ locale: "en", shouldPersist: true });
   });
 });

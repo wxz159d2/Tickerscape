@@ -136,5 +136,8 @@
   "settings.bindings.restoreDefaults": "恢复默认",
   "settings.bindings.saved": "已保存映射并即时应用至壁纸。",
   "settings.bindings.restored": "已恢复为默认映射。",
-  "settings.bindings.saveError": "无法保存映射：{error}"
+  "settings.bindings.saveError": "无法保存映射：{error}",
+  "settings.health.ok": "正常",
+  "settings.health.delayed": "延迟",
+  "settings.health.down": "中断"
 }

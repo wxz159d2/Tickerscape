@@ -11,6 +11,7 @@ use tickerscape_wallpaper::{attach, power_state, refresh_desktop, ScreenRect};
 use tokio::sync::Mutex;
 
 pub const PAUSE_EVENT: &str = "wallpaper://pause";
+pub const ENABLED_EVENT: &str = "wallpaper://enabled";
 const LABEL_PREFIX: &str = "wallpaper-";
 
 /// Held while windows open or close, so two quick clicks cannot overlap.
@@ -54,7 +55,9 @@ pub async fn apply_enabled(
         }
     }
     let res = store.update(|s| s.wallpaper_enabled = enabled);
-    crate::tray::sync_wallpaper_checked(app, is_open(app));
+    let actual = is_open(app);
+    crate::tray::sync_wallpaper_checked(app, actual);
+    let _ = app.emit(ENABLED_EVENT, serde_json::json!({ "enabled": actual }));
     res
 }
 

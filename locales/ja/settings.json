@@ -136,5 +136,8 @@
   "settings.bindings.restoreDefaults": "初期値に戻す",
   "settings.bindings.saved": "バインディングを保存し、壁紙へ即時反映しました。",
   "settings.bindings.restored": "初期設定のバインディングに戻しました。",
-  "settings.bindings.saveError": "バインディングを保存できませんでした：{error}"
+  "settings.bindings.saveError": "バインディングを保存できませんでした：{error}",
+  "settings.health.ok": "正常",
+  "settings.health.delayed": "遅延",
+  "settings.health.down": "切断"
 }

@@ -27,5 +27,9 @@
   "locale.en": "English",
   "locale.ja": "日本語",
   "locale.ko": "한국어",
-  "placeholder.comingSoon": "此页面将在后续里程碑中完善。"
+  "placeholder.comingSoon": "此页面将在后续里程碑中完善。",
+  "tray.tooltip": "桌面风景",
+  "tray.openSettings": "打开设置",
+  "tray.liveWallpaper": "动态壁纸",
+  "tray.quit": "退出"
 }
