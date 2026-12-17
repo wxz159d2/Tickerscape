@@ -11,6 +11,7 @@ pub mod shioaji;
 pub mod shioaji_service;
 mod sse;
 mod time;
+pub mod twse_openapi;
 
 use std::sync::Arc;
 use tickerscape_provider::ProviderAdapter;
@@ -24,5 +25,6 @@ pub fn all(shioaji: Arc<shioaji_service::Service>) -> Vec<Arc<dyn ProviderAdapte
         Arc::new(finnhub::Finnhub::new()),
         Arc::new(alpaca::Alpaca::new()),
         Arc::new(shioaji::Shioaji::new(shioaji::DEFAULT_BASE, shioaji)),
+        Arc::new(twse_openapi::TwseOpenApi::new()),
     ]
 }
