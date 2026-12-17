@@ -60,10 +60,10 @@ vec3 absorb(float z) {
   return exp(-z * vec3(0.20, 0.072, 0.058) * mix(2.1, 0.8, uClarity));
 }
 vec3 downLight() {
-  return mix(vec3(0.09, 0.22, 0.30), vec3(0.36, 0.76, 0.80), uLight) * 1.15;
+  return mix(vec3(0.06, 0.16, 0.26), vec3(0.48, 0.88, 0.90), uLight) * 1.18;
 }
 vec3 gradeWater(vec3 c) {
-  return c * mix(vec3(0.46, 0.56, 0.74), vec3(1.06, 1.22, 1.18), uLight);
+  return c * mix(vec3(0.32, 0.44, 0.66), vec3(1.14, 1.32, 1.24), uLight);
 }
 `;
 
@@ -93,9 +93,9 @@ void main() {
   float lum = dot(c, vec3(0.2, 0.6, 0.2));
   float lit = smoothstep(0.018, 0.11, lum);
   float k = caustic(world) * lit * exp(-z * 0.125) * smoothstep(35.0, 18.0, z);
-  c *= 0.84 + k * (0.32 + 1.05 * uLight) * (0.42 + uClarity * 0.58);
+  c *= 0.82 + k * (0.28 + 1.55 * uLight) * (0.38 + uClarity * 0.62);
 
-  float haze = (1.0 - exp(-z * 0.095)) * (1.0 - uClarity) * 0.78;
+  float haze = (1.0 - exp(-z * 0.105)) * (1.0 - uClarity) * 0.88;
   c = mix(c, water, haze);
   o = vec4(gradeWater(c), z);
   gl_FragDepth = toDepth(z);

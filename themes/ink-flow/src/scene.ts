@@ -26,26 +26,26 @@ export interface FlowFrame extends Flow {
 
 type MoodColors = readonly [Vec3, Vec3, Vec3];
 
-// Linear light: falling, flat, rising.
+// Linear light: falling (cool indigo/slate), flat (violet-blue), rising (warm golden-amber).
 const DEEP: MoodColors = [
-  [0.002, 0.006, 0.014],
+  [0.001, 0.004, 0.014],
   [0.003, 0.004, 0.011],
-  [0.009, 0.003, 0.006],
+  [0.014, 0.006, 0.004],
 ];
 const MAIN: MoodColors = [
-  [0.02, 0.24, 1.05],
+  [0.02, 0.18, 0.88],
   [0.15, 0.22, 0.82],
-  [0.88, 0.22, 0.045],
+  [1.05, 0.46, 0.06],
 ];
 const SIDE: MoodColors = [
-  [0.0, 0.68, 0.73],
+  [0.02, 0.48, 0.62],
   [0.6, 0.11, 0.6],
-  [0.84, 0.05, 0.26],
+  [0.95, 0.22, 0.14],
 ];
 const SPARK: MoodColors = [
-  [0.33, 0.6, 0.88],
+  [0.24, 0.52, 0.78],
   [0.66, 0.6, 0.82],
-  [0.9, 0.64, 0.32],
+  [1.15, 0.82, 0.34],
 ];
 
 const FLUID_HEIGHT = 200;
