@@ -189,6 +189,13 @@ fn state(hub: &DataHub, provider: &str) -> Option<ProviderHealthState> {
     all.iter().find(|e| e.provider == provider).map(|e| e.state)
 }
 
+/// Pretends the provider's last quote came at `time`.
+fn quoted_at(hub: &DataHub, provider: &str, time: i64) {
+    let stream = hub.streams.iter().find(|s| s.adapter.id() == provider);
+    let activity = &stream.unwrap().activity;
+    activity.last_quote_ms.store(time, Ordering::SeqCst);
+}
+
 #[tokio::test]
 async fn routes_by_exchange_and_fans_out() {
     let first = Fake::new("first", &["BINANCE"], 100, Mode::Works);
@@ -232,9 +239,17 @@ async fn backup_serves_until_the_first_choice_is_stable_again() {
     assert_eq!(served_by(&hub, BTC), "backup");
     assert_eq!(state(&hub, "main"), Some(ProviderHealthState::Down));
 
-    // Back again, by its own reconnecting. Its quotes wait meanwhile.
+    // Reachable again, but its quote feed is still dead.
     main.set(Mode::Works);
+    for i in 0..5 {
+        hub.check_health_and_reconcile(t + i * 15_000).await;
+    }
+    assert_eq!(served_by(&hub, BTC), "backup");
+
+    // Back again, by its own reconnecting. Its quotes wait meanwhile.
+    let t = t + 2 * MINUTE;
     main.speak().await;
+    quoted_at(&hub, "main", t);
     hub.check_health_and_reconcile(t + 1_000).await;
     hub.check_health_and_reconcile(t + 30_000).await;
     assert!(drain(&mut rx).is_empty());
@@ -245,6 +260,24 @@ async fn backup_serves_until_the_first_choice_is_stable_again() {
     assert_eq!(state(&hub, "main"), Some(ProviderHealthState::Ok));
     assert_eq!((main.subscribed(), backup.subscribed()), (1, 1));
     assert_eq!(hub.streams.len(), 1, "the backup has stopped");
+}
+
+#[tokio::test]
+async fn a_dead_feed_is_replaced_even_if_probes_succeed() {
+    let main = Fake::new("main", &["BINANCE"], 1, Mode::Works);
+    let backup = Fake::new("backup", &["BINANCE"], 2, Mode::Works);
+    let mut with_backup = hub(&[&main, &backup]);
+    let mut alone = hub(&[&main]);
+    for hub in [&mut with_backup, &mut alone] {
+        hub.set_watchlist(&[id(BTC)]).await;
+        settle().await;
+        let t = now_ms();
+        hub.check_health_and_reconcile(t + 4 * MINUTE).await;
+        assert_eq!(state(hub, "main"), Some(ProviderHealthState::Ok));
+        hub.check_health_and_reconcile(t + 6 * MINUTE).await;
+    }
+    assert_eq!(served_by(&with_backup, BTC), "backup");
+    assert_eq!(state(&alone, "main"), Some(ProviderHealthState::Ok));
 }
 
 #[tokio::test]

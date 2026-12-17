@@ -32,6 +32,9 @@ use tokio::sync::{broadcast, mpsc};
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A new stream sends its first quotes within this time, market open or not.
 const FIRST_QUOTE_MS: i64 = 30_000;
+/// Probes may reach a provider whose quote feed is dead. After this long without
+/// a quote in an open market, a backup is tried even if the probe succeeds.
+const DEAD_FEED_MS: i64 = 5 * 60_000;
 
 /// Why an asset is not being streamed.
 #[derive(Debug)]
@@ -440,19 +443,30 @@ impl DataHub {
             let Some(stream) = self.streams.iter().find(|s| s.adapter.id() == id) else {
                 continue;
             };
+            let has_backup = self.has_backup(stream);
+            let silent = stream.is_silent(now, self.quote_timeout_ms);
             let mut shared = self.out.lock();
             if shared.health.link(id) == Link::Up {
-                if !healthy && stream.is_silent(now, self.quote_timeout_ms) {
+                let dead = has_backup && stream.is_silent(now, DEAD_FEED_MS);
+                if (silent && !healthy) || dead {
                     self.out.report(shared.health.mark_down(id));
                 }
-            } else if shared.health.probed(id, healthy, now) {
-                // It has been quiet, so let it have the full time again.
-                stream.activity.last_quote_ms.store(now, Ordering::SeqCst);
+            } else if shared.health.probed(id, healthy && !silent, now) {
                 self.out
                     .report(shared.health.show(id, ProviderHealthState::Ok));
             }
         }
         self.reconcile().await;
+    }
+
+    /// Whether another provider could serve any of the stream's assets.
+    fn has_backup(&self, stream: &ActiveStream) -> bool {
+        let shared = self.out.lock();
+        stream.assets.iter().any(|asset| {
+            self.candidates(asset).any(|a| {
+                a.id() != stream.adapter.id() && shared.health.link(a.id()) != Link::Blocked
+            })
+        })
     }
 
     /// Runs all three stages in a row.
