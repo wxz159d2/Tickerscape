@@ -38,38 +38,52 @@ pub struct SessionInfo {
     pub holiday_data_available: bool,
 }
 
-/// Official TWSE / TPEx market holidays (2026–2027).
-/// Source: https://www.twse.com.tw/zh/trading/holiday.html
+/// Official TWSE / TPEx non-trading weekdays (2026–2027), including settlement-only
+/// days where market trading is closed. Excludes "first/last trading day" announcements.
+/// Source: https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=20260101&response=json
 const TWSE_HOLIDAYS: &[(i32, u8, u8)] = &[
-    // 2026
-    (2026, 1, 1),  // Founding Day
-    (2026, 2, 16), // Lunar New Year's Eve
-    (2026, 2, 17), // Lunar New Year
-    (2026, 2, 18), // Lunar New Year
-    (2026, 2, 19), // Lunar New Year
-    (2026, 2, 20), // Lunar New Year
-    (2026, 2, 27), // Peace Memorial Day (observed)
-    (2026, 4, 3),  // Children's Day (observed)
-    (2026, 4, 6),  // Tomb Sweeping Day (observed)
-    (2026, 5, 1),  // Labor Day
-    (2026, 6, 19), // Dragon Boat Festival
-    (2026, 9, 25), // Mid-Autumn Festival
-    (2026, 10, 9), // National Day (observed)
-    // 2027
+    // 2026 (18 non-trading weekdays)
+    (2026, 1, 1),   // Founding Day
+    (2026, 2, 12),  // Settlement-only (no trading)
+    (2026, 2, 13),  // Settlement-only (no trading)
+    (2026, 2, 16),  // Lunar New Year's Eve
+    (2026, 2, 17),  // Lunar New Year
+    (2026, 2, 18),  // Lunar New Year
+    (2026, 2, 19),  // Lunar New Year
+    (2026, 2, 20),  // Lunar New Year (observed)
+    (2026, 2, 27),  // Peace Memorial Day (observed)
+    (2026, 4, 3),   // Children's Day (observed)
+    (2026, 4, 6),   // Tomb Sweeping Day (observed)
+    (2026, 5, 1),   // Labor Day
+    (2026, 6, 19),  // Dragon Boat Festival
+    (2026, 9, 25),  // Mid-Autumn Festival
+    (2026, 9, 28),  // Confucius' Birthday / Teachers' Day
+    (2026, 10, 9),  // National Day (observed)
+    (2026, 10, 26), // Taiwan Retrocession Day (observed)
+    (2026, 12, 25), // Constitution Day
+    // 2027 (19 non-trading weekdays)
     (2027, 1, 1),   // Founding Day
+    (2027, 2, 2),   // Settlement-only (no trading)
+    (2027, 2, 3),   // Settlement-only (no trading)
+    (2027, 2, 4),   // Lunar New Year
     (2027, 2, 5),   // Lunar New Year's Eve
     (2027, 2, 8),   // Lunar New Year
-    (2027, 2, 9),   // Lunar New Year
-    (2027, 2, 10),  // Lunar New Year
+    (2027, 2, 9),   // Lunar New Year (observed)
+    (2027, 2, 10),  // Lunar New Year (observed)
     (2027, 3, 1),   // Peace Memorial Day (observed)
-    (2027, 4, 5),   // Children's & Tomb Sweeping Day
-    (2027, 5, 3),   // Labor Day (observed)
+    (2027, 4, 5),   // Tomb Sweeping Day
+    (2027, 4, 6),   // Children's Day (observed)
+    (2027, 4, 30),  // Labor Day (observed; 2027-05-03 is a regular trading day)
     (2027, 6, 9),   // Dragon Boat Festival
     (2027, 9, 15),  // Mid-Autumn Festival
+    (2027, 9, 28),  // Confucius' Birthday / Teachers' Day
     (2027, 10, 11), // National Day (observed)
+    (2027, 10, 25), // Taiwan Retrocession Day
+    (2027, 12, 24), // Constitution Day (observed)
+    (2027, 12, 31), // 2028 Founding Day (observed)
 ];
 
-/// Official NYSE / NASDAQ market holidays (2026–2027).
+/// Official NYSE / NASDAQ full-day market holidays (2026–2027).
 /// Source: https://www.nyse.com/markets/hours-calendars
 const US_HOLIDAYS: &[(i32, u8, u8)] = &[
     // 2026
@@ -94,6 +108,14 @@ const US_HOLIDAYS: &[(i32, u8, u8)] = &[
     (2027, 9, 6),   // Labor Day
     (2027, 11, 25), // Thanksgiving Day
     (2027, 12, 24), // Christmas Day (observed)
+];
+
+/// Official NYSE / NASDAQ 13:00 ET early-close trading days (2026–2027).
+/// Source: https://www.nyse.com/markets/hours-calendars
+const US_EARLY_CLOSES: &[(i32, u8, u8)] = &[
+    (2026, 11, 27), // Day after Thanksgiving (13:00 ET close)
+    (2026, 12, 24), // Christmas Eve (13:00 ET close)
+    (2027, 11, 26), // Day after Thanksgiving (13:00 ET close)
 ];
 
 /// Evaluates the trading session for `market` at `unix_ms` (UTC milliseconds).
@@ -152,11 +174,17 @@ fn us_equity_session(unix_secs: i64) -> SessionInfo {
         };
     }
     let mins = local.minutes_since_midnight();
-    let session = match mins {
-        240..570 => MarketSession::Pre,   // 04:00–09:30 ET
-        570..960 => MarketSession::Open,  // 09:30–16:00 ET
-        960..1200 => MarketSession::Post, // 16:00–20:00 ET
-        _ => MarketSession::Closed,
+    let early_close = covered && is_holiday(US_EARLY_CLOSES, local);
+    let close_min = if early_close { 780 } else { 960 }; // 13:00 ET vs 16:00 ET
+    let post_end_min = if early_close { 1020 } else { 1200 }; // 17:00 ET vs 20:00 ET
+    let session = if (240..570).contains(&mins) {
+        MarketSession::Pre // 04:00–09:30 ET
+    } else if (570..close_min).contains(&mins) {
+        MarketSession::Open // 09:30–16:00 ET (or 13:00 ET on early-close days)
+    } else if (close_min..post_end_min).contains(&mins) {
+        MarketSession::Post // 16:00–20:00 ET (or 13:00–17:00 ET on early-close days)
+    } else {
+        MarketSession::Closed
     };
     SessionInfo {
         session,
@@ -368,6 +396,84 @@ mod tests {
 
         // 2026-07-03 (Fri, Independence Day observed) -> Closed
         assert!(is_market_closed(Market::UsStock, utc_ms(2026, 7, 3, 15, 0)));
+    }
+
+    #[test]
+    fn twse_2026_2027_holidays_and_announced_trading_days_match_official_schedule() {
+        // Every listed TWSE holiday must be Closed at 10:00 TST (02:00 UTC)
+        for &(y, m, d) in TWSE_HOLIDAYS {
+            assert!(
+                is_market_closed(Market::TwStock, utc_ms(y, m, d, 2, 0)),
+                "TWSE {y}-{m:02}-{d:02} should be Closed"
+            );
+        }
+        // Key official trading days (first/last trading days + 2027-05-03) must be Open
+        for &(y, m, d) in &[
+            (2026, 1, 2),
+            (2026, 2, 11),
+            (2026, 2, 23),
+            (2027, 1, 4),
+            (2027, 2, 1),
+            (2027, 2, 11),
+            (2027, 5, 3),
+        ] {
+            assert_eq!(
+                market_session(Market::TwStock, utc_ms(y, m, d, 2, 0)).session,
+                MarketSession::Open,
+                "TWSE {y}-{m:02}-{d:02} should be Open"
+            );
+        }
+        // Explicitly verify previously missing days including 2026-12-25
+        for &(y, m, d) in &[
+            (2026, 2, 12),
+            (2026, 2, 13),
+            (2026, 9, 28),
+            (2026, 10, 26),
+            (2026, 12, 25),
+            (2027, 2, 2),
+            (2027, 2, 3),
+            (2027, 2, 4),
+            (2027, 4, 6),
+            (2027, 4, 30),
+            (2027, 9, 28),
+            (2027, 10, 25),
+            (2027, 12, 24),
+            (2027, 12, 31),
+        ] {
+            assert!(
+                is_market_closed(Market::TwStock, utc_ms(y, m, d, 2, 0)),
+                "TWSE {y}-{m:02}-{d:02} should be Closed"
+            );
+        }
+    }
+
+    #[test]
+    fn us_2026_2027_holidays_and_early_closes_match_nyse_schedule() {
+        for &(y, m, d) in US_HOLIDAYS {
+            assert!(
+                is_market_closed(Market::UsStock, utc_ms(y, m, d, 15, 0)),
+                "NYSE {y}-{m:02}-{d:02} should be Closed"
+            );
+        }
+        // All 3 early-close days fall in EST (UTC-5): 12:59 EST = 17:59 UTC (Open),
+        // 13:00 EST = 18:00 UTC (Post), 17:00 EST = 22:00 UTC (Closed).
+        for &(y, m, d) in &[(2026, 11, 27), (2026, 12, 24), (2027, 11, 26)] {
+            assert_eq!(
+                market_session(Market::UsStock, utc_ms(y, m, d, 17, 59)).session,
+                MarketSession::Open,
+                "NYSE {y}-{m:02}-{d:02} 12:59 EST should be Open"
+            );
+            assert_eq!(
+                market_session(Market::UsStock, utc_ms(y, m, d, 18, 0)).session,
+                MarketSession::Post,
+                "NYSE {y}-{m:02}-{d:02} 13:00 EST should be Post (early close)"
+            );
+            assert_eq!(
+                market_session(Market::UsStock, utc_ms(y, m, d, 22, 0)).session,
+                MarketSession::Closed,
+                "NYSE {y}-{m:02}-{d:02} 17:00 EST should be Closed"
+            );
+        }
     }
 
     #[test]
