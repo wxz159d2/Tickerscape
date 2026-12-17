@@ -25,6 +25,7 @@ import {
   renderLeekField,
 } from "@tickerscape/theme-leek-field";
 import { connectTheme } from "@tickerscape/theme-sdk";
+import { computeLayerDecodeSize } from "./layer-budget.ts";
 import { canvasSize, QualityGovernor } from "./quality.ts";
 
 interface Picture {
@@ -43,52 +44,45 @@ interface BuiltinTheme {
   draw(ctx: CanvasRenderingContext2D, picture: Picture): void;
 }
 
-/** Upper bound on total decoded RGBA bytes across all layers/variants in one window. */
-const MAX_DECODED_BYTES = 256 * 1024 * 1024;
-
 let activeLayerPack: RenderableLayerPack | null = null;
 let resolvePendingPack: ((pack: RenderableLayerPack) => void) | null = null;
 let rejectPendingPack: ((err: Error) => void) | null = null;
 
-function targetDimensions(srcW: number, srcH: number): [number, number] {
-  const dpr = Math.max(1, window.devicePixelRatio || 1);
-  const maxW = Math.max(Math.ceil(innerWidth * dpr), 1920);
-  const maxH = Math.max(Math.ceil(innerHeight * dpr), 1080);
-  const scale = Math.min(1, maxW / Math.max(1, srcW), maxH / Math.max(1, srcH));
-  return [Math.max(1, Math.round(srcW * scale)), Math.max(1, Math.round(srcH * scale))];
-}
-
-async function decodeDownscaledPng(
+async function decodeToSize(
   uri: string,
-  budget: { usedBytes: number },
+  targetW: number,
+  targetH: number,
 ): Promise<CanvasImageSource> {
   const img = new Image();
   img.src = uri;
   await img.decode();
-  const [tw, th] = targetDimensions(img.naturalWidth, img.naturalHeight);
-  const needed = tw * th * 4;
-  if (budget.usedBytes + needed > MAX_DECODED_BYTES) {
-    throw new Error("layer pack exceeds decoded memory budget");
-  }
-  budget.usedBytes += needed;
-  if (tw === img.naturalWidth && th === img.naturalHeight) {
+  if (targetW >= img.naturalWidth && targetH >= img.naturalHeight) {
     return img;
   }
   const off = document.createElement("canvas");
-  off.width = tw;
-  off.height = th;
+  off.width = targetW;
+  off.height = targetH;
   const octx = off.getContext("2d");
   if (!octx) return img;
-  octx.drawImage(img, 0, 0, tw, th);
+  octx.drawImage(img, 0, 0, targetW, targetH);
   return off;
 }
 
 async function decodeLayerPack(incoming: ActiveLayerPack): Promise<RenderableLayerPack> {
-  const budget = { usedBytes: 0 };
+  const validEntries = Object.entries(incoming.files).filter(([, uri]) =>
+    uri.startsWith("data:image/png;base64,"),
+  );
+  const [targetW, targetH] = computeLayerDecodeSize(
+    incoming.pack.canvas.width,
+    incoming.pack.canvas.height,
+    validEntries.length,
+    innerWidth,
+    innerHeight,
+    window.devicePixelRatio || 1,
+  );
   const decoded: Record<string, CanvasImageSource> = {};
-  for (const [name, uri] of Object.entries(incoming.files)) {
-    if (!uri.startsWith("data:image/png;base64,")) continue;
-    decoded[name] = await decodeDownscaledPng(uri, budget);
+  for (const [name, uri] of validEntries) {
+    decoded[name] = await decodeToSize(uri, targetW, targetH);
   }
   const assets: Record<string, LayerAssets> = {};
   for (const layer of incoming.pack.layers) {
@@ -135,6 +129,7 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
       })
       .catch((err) => {
         console.error("theme-frame: failed to decode layer pack", err);
+        window.parent.postMessage({ type: "tickerscape:layer-pack-error" }, "*");
         const error = err instanceof Error ? err : new Error(String(err));
         rejectPendingPack?.(error);
         resolvePendingPack = null;

@@ -20,6 +20,8 @@ export interface Layer {
   transport: MessageTransport;
   /** Optional channel for non-protocol host payloads (e.g. saved LayerPack PNGs). */
   postRaw?(message: unknown): void;
+  /** Optional listener invoked if the iframe reports a layer-pack decode failure. */
+  onError?(handler: () => void): () => void;
   reveal(): void;
   remove(): void;
 }
@@ -41,7 +43,7 @@ export class WallpaperStage {
   private readonly manifests: ReadonlyMap<string, ThemeManifest>;
   private readonly locale: Locale;
   private readonly createLayer: (themeId: string) => Layer;
-  private active: { channel: ThemeChannel; layer: Layer }[] = [];
+  private active: { channel: ThemeChannel; layer: Layer; offError?: () => void }[] = [];
   private pause: PauseReason | null = null;
   private requestSeq = 0;
   private pendingParams: Record<string, number> = {};
@@ -106,11 +108,31 @@ export class WallpaperStage {
         setTimeout(() => this.removeBefore(channel), FADE_MS);
       },
     });
+    const entry: { channel: ThemeChannel; layer: Layer; offError?: () => void } = {
+      channel,
+      layer,
+    };
+    entry.offError = layer.onError?.(() => {
+      this.removeEntry(entry);
+    });
     if (extraMessage !== undefined) {
       layer.postRaw?.(extraMessage);
     }
     channel.setExternalFpsCap(fpsCapFor(this.pause));
-    this.active.push({ channel, layer });
+    this.active.push(entry);
+  }
+
+  private removeEntry(target: {
+    channel: ThemeChannel;
+    layer: Layer;
+    offError?: () => void;
+  }): void {
+    const idx = this.active.indexOf(target);
+    if (idx === -1) return;
+    this.active.splice(idx, 1);
+    target.offError?.();
+    target.channel.dispose();
+    target.layer.remove();
   }
 
   applyFrame(frame: WallpaperFrame): void {
@@ -129,6 +151,7 @@ export class WallpaperStage {
   private removeBefore(channel: ThemeChannel): void {
     const index = this.active.findIndex((a) => a.channel === channel);
     for (const old of this.active.splice(0, Math.max(0, index))) {
+      old.offError?.();
       old.channel.dispose();
       old.layer.remove();
     }
@@ -161,6 +184,18 @@ export function createIframeLayer(doc: Document, themeId: string): Layer {
       } else {
         queuedRaw.push(message);
       }
+    },
+    onError: (handler: () => void) => {
+      const win = doc.defaultView;
+      if (!win) return () => {};
+      const listener = (event: MessageEvent<unknown>) => {
+        if (event.source !== iframe.contentWindow) return;
+        if ((event.data as { type?: string } | null)?.type === "tickerscape:layer-pack-error") {
+          handler();
+        }
+      };
+      win.addEventListener("message", listener);
+      return () => win.removeEventListener("message", listener);
     },
     reveal: () => {
       iframe.style.opacity = "1";
