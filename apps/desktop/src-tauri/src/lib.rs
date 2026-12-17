@@ -2,6 +2,7 @@
 
 mod commands;
 mod keys;
+mod layer_store;
 mod scenery;
 mod settings;
 mod tray;
@@ -28,6 +29,8 @@ pub fn run() {
             commands::list_providers,
             commands::get_health,
             commands::inspect_layer_pack,
+            commands::apply_layer_pack,
+            commands::get_active_layer_pack,
             commands::get_power_state,
             commands::test_provider,
             commands::save_api_key,
@@ -49,8 +52,13 @@ pub fn run() {
             wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {
-            let store = Store::open(&settings_dir(app.handle())?);
+            let config_dir = settings_dir(app.handle())?;
+            let store = Store::open(&config_dir);
             let saved = store.get();
+            let initial_theme = match saved.theme_id.as_deref() {
+                Some(scenery::LAYERED_SCENE_THEME) if !layer_store::has_active(&config_dir) => None,
+                _ => saved.theme_id.clone(),
+            };
             app.manage(store);
             app.manage(wallpaper::Switch::default());
             app.manage(Keys::new(keychain_service()));
@@ -62,7 +70,7 @@ pub fn run() {
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
             commands::start_health_forwarding(app.handle().clone(), hub.health());
-            app.manage(starting_scenery(saved.theme_id, &saved.bindings)?);
+            app.manage(starting_scenery(initial_theme, &saved.bindings)?);
             scenery::start(app.handle().clone(), hub.quotes());
             app.manage(Core {
                 hub: tokio::sync::Mutex::new(hub),
@@ -111,6 +119,10 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+pub(crate) fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    settings_dir(app).map_err(|e| e.to_string())
 }
 
 /// `TICKERSCAPE_CONFIG_DIR` keeps development and test runs away from real settings.
