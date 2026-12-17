@@ -132,5 +132,9 @@
   "settings.shioaji.error.download_failed": "下载失败，请检查网络连接后重试。",
   "settings.shioaji.error.checksum_mismatch": "下载文件的校验和不匹配，为确保安全已自动删除。",
   "settings.shioaji.error.disk_error": "磁盘写入或删除失败，请检查文件夹权限和可用空间。",
-  "settings.shioaji.error.generic": "服务操作失败，请稍后再试。"
+  "settings.shioaji.error.generic": "服务操作失败，请稍后再试。",
+  "settings.bindings.restoreDefaults": "恢复默认",
+  "settings.bindings.saved": "已保存映射并即时应用至壁纸。",
+  "settings.bindings.restored": "已恢复为默认映射。",
+  "settings.bindings.saveError": "无法保存映射：{error}"
 }

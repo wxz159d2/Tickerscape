@@ -1,10 +1,39 @@
 //! User settings that outlive the app, in one JSON file. Never holds API keys.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use tickerscape_bindings::Binding;
 
 const FILE: &str = "settings.json";
+
+/// Deserializes `bindings` per-theme so one corrupted entry (e.g. invalid `curve`
+/// or `smooth`) is dropped without resetting `watchlist`, `theme_id`, or other themes.
+fn deserialize_bindings_tolerant<'de, D>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Vec<Binding>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    let Some(map) = raw.as_object() else {
+        tracing::warn!("settings.bindings is not an object; ignoring damaged bindings");
+        return Ok(BTreeMap::new());
+    };
+    let mut out = BTreeMap::new();
+    for (theme_id, val) in map {
+        match serde_json::from_value::<Vec<Binding>>(val.clone()) {
+            Ok(list) => {
+                out.insert(theme_id.clone(), list);
+            }
+            Err(err) => {
+                tracing::warn!("ignoring damaged bindings for theme '{theme_id}': {err}");
+            }
+        }
+    }
+    Ok(out)
+}
 
 /// Missing fields get defaults, so older files keep working.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -14,6 +43,9 @@ pub struct Settings {
     /// `None` until the user applies a theme.
     pub theme_id: Option<String>,
     pub wallpaper_enabled: bool,
+    /// Per-theme custom binding overrides (`themeId -> Binding[]`).
+    #[serde(default, deserialize_with = "deserialize_bindings_tolerant")]
+    pub bindings: BTreeMap<String, Vec<Binding>>,
 }
 
 /// Settings state managed by Tauri. Saves on every change.
@@ -110,5 +142,32 @@ mod tests {
         let s = Store::open(dir.path()).get();
         assert_eq!(s.theme_id.as_deref(), Some("ink-flow"));
         assert!(s.watchlist.is_empty());
+    }
+
+    #[test]
+    fn damaged_bindings_in_one_theme_preserve_all_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(FILE);
+        std::fs::write(
+            &file,
+            r#"{
+              "watchlist": ["TWSE:2330"],
+              "themeId": "aquarium",
+              "wallpaperEnabled": true,
+              "bindings": {
+                "leek-field": [{"signal": "watchlist.change", "param": "growth", "curve": "not-a-curve"}],
+                "aquarium": [{"signal": "watchlist.change", "param": "buoyancy", "invert": true}]
+              }
+            }"#,
+        )
+        .unwrap();
+
+        let s = Store::open(dir.path()).get();
+        assert_eq!(s.watchlist, ["TWSE:2330"]);
+        assert_eq!(s.theme_id.as_deref(), Some("aquarium"));
+        assert!(s.wallpaper_enabled);
+        assert!(!s.bindings.contains_key("leek-field"));
+        assert_eq!(s.bindings["aquarium"].len(), 1);
+        assert!(s.bindings["aquarium"][0].invert);
     }
 }

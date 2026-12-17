@@ -21,7 +21,8 @@
 | `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題並存檔；不認得的代號回傳錯誤。桌布未開啟時只會記住選擇。`monitorId`（各螢幕不同主題）待 W09 |
 | `set_wallpaper_enabled` | `enabled: boolean` | `void` | 在所有螢幕開啟或關閉動態桌布並存檔，下次啟動會還原。目前只支援 Windows，其他平台回傳錯誤 `unsupported_platform` |
 | `get_wallpaper_state` | — | `{ enabled, themeId, params, pause }` | `enabled` 為桌布視窗是否開啟。桌布視窗載入時與設定介面都用它取得目前狀態 |
-| `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本 |
+| `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本；單一主題的映射損壞時忽略該主題並回退至預設值，不影響其他設定 |
+| `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |

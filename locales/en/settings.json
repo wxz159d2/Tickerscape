@@ -132,5 +132,9 @@
   "settings.shioaji.error.download_failed": "Download failed. Please check your network connection and try again.",
   "settings.shioaji.error.checksum_mismatch": "Downloaded file checksum did not match the expected hash and was deleted for safety.",
   "settings.shioaji.error.disk_error": "Could not write or remove the program file on disk. Check folder permissions and free space.",
-  "settings.shioaji.error.generic": "Service operation failed. Please try again."
+  "settings.shioaji.error.generic": "Service operation failed. Please try again.",
+  "settings.bindings.restoreDefaults": "Restore Defaults",
+  "settings.bindings.saved": "Bindings saved and applied to live wallpaper.",
+  "settings.bindings.restored": "Restored default bindings.",
+  "settings.bindings.saveError": "Could not save bindings: {error}"
 }
