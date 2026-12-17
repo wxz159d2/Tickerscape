@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 pub const FREEZE_EVENT: &str = "app://freeze";
-pub const DEFAULT_ACCELERATOR: &str = "Ctrl+Shift+B";
+pub const DEFAULT_ACCELERATOR: &str = "Ctrl+Alt+Shift+F9";
 
 pub const ERR_INVALID_HOTKEY: &str = "invalid_hotkey";
 pub const ERR_HOTKEY_CONFLICT: &str = "hotkey_conflict";
@@ -36,6 +36,7 @@ struct ActiveHotkey {
     accelerator: Option<String>,
     registered: Option<Shortcut>,
     conflict: bool,
+    suspended: bool,
 }
 
 /// Shared freeze + global shortcut state managed by Tauri.
@@ -232,13 +233,14 @@ pub fn set_boss_hotkey(
         }
         active.accelerator = None;
         active.conflict = false;
+        active.suspended = false;
         drop(active);
         return store.update(|s| s.boss_hotkey = Some(String::new()));
     }
 
     let next_shortcut = parse_accelerator(trimmed).map_err(str::to_string)?;
     let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
-    if active.registered == Some(next_shortcut) {
+    if active.registered == Some(next_shortcut) && !active.suspended {
         active.accelerator = Some(trimmed.to_string());
         active.conflict = false;
         drop(active);
@@ -251,13 +253,55 @@ pub fn set_boss_hotkey(
     }
 
     if let Some(prev) = active.registered.replace(next_shortcut) {
-        let _ = app.global_shortcut().unregister(prev);
+        if prev != next_shortcut {
+            let _ = app.global_shortcut().unregister(prev);
+        }
     }
     active.accelerator = Some(trimmed.to_string());
     active.conflict = false;
+    active.suspended = false;
     drop(active);
 
     store.update(|s| s.boss_hotkey = Some(trimmed.to_string()))
+}
+
+/// Temporarily unregisters/re-registers the active global shortcut while the UI
+/// is recording a new key combination so pressing the current shortcut is not intercepted.
+#[tauri::command]
+pub fn set_boss_hotkey_suspended(
+    app: AppHandle,
+    state: State<'_, HotkeyState>,
+    suspended: bool,
+) -> Result<(), String> {
+    let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
+    if active.suspended == suspended {
+        return Ok(());
+    }
+    if suspended {
+        if let Some(prev) = active.registered.take() {
+            let _ = app.global_shortcut().unregister(prev);
+        }
+        active.suspended = true;
+        return Ok(());
+    }
+
+    active.suspended = false;
+    if let Some(acc) = active.accelerator.clone() {
+        if let Ok(shortcut) = parse_accelerator(&acc) {
+            match app.global_shortcut().register(shortcut) {
+                Ok(()) => {
+                    active.registered = Some(shortcut);
+                    active.conflict = false;
+                }
+                Err(err) => {
+                    tracing::warn!("failed to re-register shortcut '{acc}': {err}");
+                    active.registered = None;
+                    active.conflict = true;
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

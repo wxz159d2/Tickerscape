@@ -112,6 +112,10 @@ export async function setBossHotkey(accelerator: string): Promise<void> {
   return invoke<void>("set_boss_hotkey", { accelerator });
 }
 
+export async function setBossHotkeySuspended(suspended: boolean): Promise<void> {
+  return invoke<void>("set_boss_hotkey_suspended", { suspended });
+}
+
 export async function setFreeze(on: boolean): Promise<void> {
   return invoke<void>("set_freeze", { on });
 }

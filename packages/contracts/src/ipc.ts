@@ -187,6 +187,7 @@ export interface IpcCommands {
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
   get_boss_hotkey: { args: Record<string, never>; result: BossHotkeyState };
   set_boss_hotkey: { args: { accelerator: string }; result: void };
+  set_boss_hotkey_suspended: { args: { suspended: boolean }; result: void };
   set_freeze: { args: { on: boolean }; result: void };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };

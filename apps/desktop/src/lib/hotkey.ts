@@ -78,6 +78,8 @@ export function formatAcceleratorFromEvent(
   return [...mods, key].join("+");
 }
 
+export const DEFAULT_BOSS_HOTKEY = "Ctrl+Alt+Shift+F9";
+
 /** Maps a `set_boss_hotkey` IPC error code to its `settings.json` locale message key. */
 export function hotkeyErrorKey(err: unknown): string {
   const code = err instanceof Error ? err.message : String(err);
@@ -85,4 +87,97 @@ export function hotkeyErrorKey(err: unknown): string {
   if (code === "invalid_hotkey") return "settings.stealth.hotkeyInvalid";
   if (code === "hotkey_unavailable") return "settings.stealth.hotkeyUnavailable";
   return "settings.stealth.hotkeyError";
+}
+
+export interface HotkeyRecorderDeps {
+  focusInput: () => void | Promise<void>;
+  setSuspended: (suspended: boolean) => void | Promise<void>;
+  save: (accelerator: string) => Promise<void>;
+  onStateChange: (state: {
+    recording: boolean;
+    draft: string;
+    active: string;
+    errorKey: string | null;
+  }) => void;
+}
+
+/**
+ * Coordinates shortcut recording lifecycle:
+ * - Starting recording suspends the OS hotkey and focuses the input so keydowns are captured.
+ * - Blurring the input or pressing Escape cancels recording and resumes the OS hotkey.
+ * - A failed save restores `draft` back to the actually active shortcut and resumes if needed.
+ */
+export function createHotkeyRecorder(initialActive: string, deps: HotkeyRecorderDeps) {
+  let recording = false;
+  let active = initialActive;
+  let draft = initialActive;
+
+  const notify = (errorKey: string | null = null) => {
+    deps.onStateChange({ recording, draft, active, errorKey });
+  };
+
+  return {
+    syncActive(nextActive: string) {
+      active = nextActive;
+      draft = nextActive;
+      notify();
+    },
+    setDraft(nextDraft: string) {
+      draft = nextDraft;
+      notify();
+    },
+    async startRecording() {
+      if (recording) return;
+      recording = true;
+      notify();
+      await deps.setSuspended(true);
+      await deps.focusInput();
+    },
+    async stopRecording() {
+      if (!recording) return;
+      recording = false;
+      draft = active;
+      notify();
+      await deps.setSuspended(false);
+    },
+    async commit(nextAccelerator: string): Promise<boolean> {
+      const trimmed = nextAccelerator.trim();
+      const wasRecording = recording;
+      recording = false;
+      draft = trimmed;
+      notify();
+      try {
+        await deps.save(trimmed);
+        active = trimmed;
+        draft = trimmed;
+        notify();
+        return true;
+      } catch (err) {
+        draft = active;
+        if (wasRecording) {
+          await deps.setSuspended(false);
+        }
+        notify(hotkeyErrorKey(err));
+        return false;
+      }
+    },
+    async handleKeydown(
+      e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "shiftKey" | "altKey" | "metaKey"> & {
+        preventDefault: () => void;
+      },
+    ): Promise<boolean> {
+      if (!recording) return false;
+      e.preventDefault();
+      if (e.key === "Escape") {
+        await this.stopRecording();
+        return true;
+      }
+      const formatted = formatAcceleratorFromEvent(e);
+      if (formatted) {
+        await this.commit(formatted);
+        return true;
+      }
+      return false;
+    },
+  };
 }

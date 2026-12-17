@@ -25,6 +25,7 @@
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `get_boss_hotkey` | — | `{ accelerator: string \| null, frozen: boolean, conflict: boolean }` | 讀取目前設定的全域靜止快捷鍵、靜止狀態，以及啟動註冊時是否與其他程式衝突 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | 註冊並存檔全域靜止快捷鍵（空字串表示停用）；失敗時回傳固定代碼 `invalid_hotkey`、`hotkey_conflict` 或 `hotkey_unavailable`，既有快捷鍵維持不變 |
+| `set_boss_hotkey_suspended` | `suspended: boolean` | `void` | 錄製新快捷鍵期間暫時停用／恢復已註冊的全域快捷鍵（不修改設定檔），避免按下既有快捷鍵時被系統攔截 |
 | `set_freeze` | `on: boolean` | `void` | 切換桌布與解碼小卡的靜止狀態，並立即對所有視窗送出 `app://freeze` 事件 |
 | `get_locale` | — | `string \| null` | 讀取已儲存的介面語系；尚未設定時為 `null`，由介面自行偵測系統語系 |
 | `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |

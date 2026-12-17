@@ -53,6 +53,7 @@ pub fn run() {
             tray::set_locale,
             hotkey::get_boss_hotkey,
             hotkey::set_boss_hotkey,
+            hotkey::set_boss_hotkey_suspended,
             hotkey::set_freeze,
             wallpaper::set_wallpaper_enabled,
         ])
