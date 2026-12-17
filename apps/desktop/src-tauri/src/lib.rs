@@ -1,6 +1,7 @@
 //! Tauri entry point. Commands follow docs/contracts/ipc.md.
 
 mod commands;
+mod hotkey;
 mod keys;
 mod layer_store;
 mod scenery;
@@ -24,6 +25,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_settings(app);
         }))
+        .plugin(hotkey::plugin())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_providers,
@@ -49,6 +51,10 @@ pub fn run() {
             scenery::reset_bindings,
             tray::get_locale,
             tray::set_locale,
+            hotkey::get_boss_hotkey,
+            hotkey::set_boss_hotkey,
+            hotkey::set_boss_hotkey_suspended,
+            hotkey::set_freeze,
             wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {
@@ -60,6 +66,7 @@ pub fn run() {
                 _ => saved.theme_id.clone(),
             };
             app.manage(store);
+            app.manage(hotkey::HotkeyState::default());
             app.manage(wallpaper::Switch::default());
             app.manage(Keys::new(keychain_service()));
             let mut hub = DataHub::new();
@@ -79,6 +86,7 @@ pub fn run() {
             start_watchlist(app.handle().clone(), saved.watchlist);
             commands::start_health_watchdog(app.handle().clone());
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
+            hotkey::setup(app.handle(), saved.boss_hotkey.as_deref());
             tray::setup(
                 app.handle(),
                 wallpaper::is_open(app.handle()),
@@ -111,6 +119,7 @@ pub fn run() {
             api.prevent_exit();
         }
         RunEvent::Exit => {
+            hotkey::teardown(handle);
             if let Some(shioaji) = handle.try_state::<Arc<Service>>() {
                 shioaji.stop();
             }

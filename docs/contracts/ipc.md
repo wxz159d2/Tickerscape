@@ -20,10 +20,13 @@
 | `list_themes` | — | `string[]` | 目前可套用的主題代號 |
 | `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題並存檔；不認得的代號回傳錯誤。桌布未開啟時只會記住選擇。`monitorId`（各螢幕不同主題）待 W09 |
 | `set_wallpaper_enabled` | `enabled: boolean` | `void` | 在所有螢幕開啟或關閉動態桌布並存檔，下次啟動會還原。目前只支援 Windows，其他平台回傳錯誤 `unsupported_platform` |
-| `get_wallpaper_state` | — | `{ enabled, themeId, params, pause }` | `enabled` 為桌布視窗是否開啟。桌布視窗載入時與設定介面都用它取得目前狀態 |
+| `get_wallpaper_state` | — | `{ enabled, themeId, params, pause, frozen }` | `enabled` 為桌布視窗是否開啟、`frozen` 為目前是否處於靜止狀態。桌布視窗載入時與設定介面都用它取得目前狀態 |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本；單一主題的映射損壞時忽略該主題並回退至預設值，不影響其他設定 |
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
-| `set_boss_hotkey` | `accelerator: string` | `void` | |
+| `get_boss_hotkey` | — | `{ accelerator: string \| null, frozen: boolean, conflict: boolean }` | 讀取目前設定的全域靜止快捷鍵、靜止狀態，以及啟動註冊時是否與其他程式衝突 |
+| `set_boss_hotkey` | `accelerator: string` | `void` | 註冊並存檔全域靜止快捷鍵（空字串表示停用）；失敗時回傳固定代碼 `invalid_hotkey`、`hotkey_conflict` 或 `hotkey_unavailable`，既有快捷鍵維持不變 |
+| `set_boss_hotkey_suspended` | `suspended: boolean` | `void` | 錄製新快捷鍵期間暫時停用／恢復已註冊的全域快捷鍵（不修改設定檔），避免按下既有快捷鍵時被系統攔截 |
+| `set_freeze` | `on: boolean` | `void` | 切換桌布與解碼小卡的靜止狀態，並立即對所有視窗送出 `app://freeze` 事件 |
 | `get_locale` | — | `string \| null` | 讀取已儲存的介面語系；尚未設定時為 `null`，由介面自行偵測系統語系 |
 | `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
@@ -97,7 +100,7 @@
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
 | `data://quote` | `{ asset, price, changePct, volume, ts, delayed }`（`price` 為字串以保留精度） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
 | `service://shioaji-download` | `{ receivedBytes, totalBytes }` | 安裝永豐程式的下載進度，約每 1% 一次 |
-| `app://freeze` | `{ on }` | 老闆鍵狀態 |
+| `app://freeze` | `{ on }` | 靜止畫面切換狀態（由全域快捷鍵或設定按鈕觸發，100 毫秒內送達桌布與設定視窗） |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
 | `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |
 | `wallpaper://enabled` | `{ enabled: boolean }` | 動態桌布開關狀態變更時送出（由介面或系統匣觸發），讓設定介面與系統匣勾選保持同步 |

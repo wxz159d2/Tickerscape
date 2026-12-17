@@ -45,6 +45,7 @@ export class WallpaperStage {
   private readonly createLayer: (themeId: string) => Layer;
   private active: { channel: ThemeChannel; layer: Layer; offError?: () => void }[] = [];
   private pause: PauseReason | null = null;
+  private frozen = false;
   private requestSeq = 0;
   private pendingParams: Record<string, number> = {};
 
@@ -119,6 +120,9 @@ export class WallpaperStage {
       layer.postRaw?.(extraMessage);
     }
     channel.setExternalFpsCap(fpsCapFor(this.pause));
+    if (this.frozen) {
+      channel.setFreeze(true);
+    }
     this.active.push(entry);
   }
 
@@ -146,6 +150,11 @@ export class WallpaperStage {
   setPause(pause: PauseReason | null): void {
     this.pause = pause;
     for (const { channel } of this.active) channel.setExternalFpsCap(fpsCapFor(pause));
+  }
+
+  setFreeze(on: boolean): void {
+    this.frozen = on;
+    for (const { channel } of this.active) channel.setFreeze(on);
   }
 
   private removeBefore(channel: ThemeChannel): void {

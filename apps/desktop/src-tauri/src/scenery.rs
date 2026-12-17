@@ -247,6 +247,7 @@ pub struct WallpaperState {
     theme_id: &'static str,
     params: BTreeMap<String, f64>,
     pause: Option<tickerscape_wallpaper::PauseReason>,
+    frozen: bool,
 }
 
 fn emit_to_wallpapers<P: Serialize + Clone>(app: &AppHandle, event: &str, payload: P) {
@@ -383,7 +384,11 @@ fn reset_bindings_inner(
 
 /// What a wallpaper window needs when it loads, and what the settings UI shows.
 #[tauri::command]
-pub fn get_wallpaper_state(app: AppHandle, scenery: State<'_, Scenery>) -> WallpaperState {
+pub fn get_wallpaper_state(
+    app: AppHandle,
+    scenery: State<'_, Scenery>,
+    hotkey: State<'_, crate::hotkey::HotkeyState>,
+) -> WallpaperState {
     let enabled = wallpaper::is_open(&app);
     let inner = scenery.lock();
     WallpaperState {
@@ -391,6 +396,7 @@ pub fn get_wallpaper_state(app: AppHandle, scenery: State<'_, Scenery>) -> Wallp
         theme_id: inner.theme_id,
         params: inner.params.clone(),
         pause: tickerscape_wallpaper::power_state().pause_reason(),
+        frozen: hotkey.is_frozen(),
     }
 }
 
