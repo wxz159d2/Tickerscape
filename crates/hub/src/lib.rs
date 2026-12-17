@@ -32,6 +32,9 @@ use tokio::sync::{broadcast, mpsc};
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A new stream sends its first quotes within this time, market open or not.
 const FIRST_QUOTE_MS: i64 = 30_000;
+/// Probes may reach a provider whose quote feed is dead. After this long without
+/// a quote in an open market, a backup is tried even if the probe succeeds.
+const DEAD_FEED_MS: i64 = 5 * 60_000;
 
 /// Why an asset is not being streamed.
 #[derive(Debug)]
@@ -60,14 +63,33 @@ struct ActiveStream {
 }
 
 impl ActiveStream {
-    /// Whether quotes are overdue. A closed market has none to send.
-    fn is_silent(&self, now: i64, timeout_ms: i64) -> bool {
-        let waiting = now - self.activity.last_quote_ms.load(Ordering::SeqCst);
-        if !self.activity.has_quoted.load(Ordering::SeqCst) {
-            return waiting >= timeout_ms.min(FIRST_QUOTE_MS);
-        }
+    fn waiting_ms(&self, now: i64) -> i64 {
+        now - self.activity.last_quote_ms.load(Ordering::SeqCst)
+    }
+
+    fn market_is_open(&self, now: i64) -> bool {
         let market = self.adapter.markets().first();
-        waiting >= timeout_ms && !market.is_some_and(|m| is_market_closed(*m, now))
+        !market.is_some_and(|m| is_market_closed(*m, now))
+    }
+
+    /// Whether quotes are overdue, so a probe should tell if it still works.
+    /// A closed market has none to send, except the first ones.
+    fn is_silent(&self, now: i64, timeout_ms: i64) -> bool {
+        if !self.activity.has_quoted.load(Ordering::SeqCst) {
+            return self.waiting_ms(now) >= timeout_ms.min(FIRST_QUOTE_MS);
+        }
+        self.waiting_ms(now) >= timeout_ms && self.market_is_open(now)
+    }
+
+    /// Whether quotes should arrive all the time. Delayed ones, such as closing
+    /// prices, come rarely, so silence says nothing about their feed.
+    fn is_live(&self) -> bool {
+        !self.adapter.license().delayed
+    }
+
+    /// Whether to give up on it whatever the probe says.
+    fn is_dead(&self, now: i64) -> bool {
+        self.is_live() && self.waiting_ms(now) >= DEAD_FEED_MS && self.market_is_open(now)
     }
 }
 
@@ -440,19 +462,33 @@ impl DataHub {
             let Some(stream) = self.streams.iter().find(|s| s.adapter.id() == id) else {
                 continue;
             };
+            let has_backup = self.has_backup(stream);
+            let silent = stream.is_silent(now, self.quote_timeout_ms);
             let mut shared = self.out.lock();
             if shared.health.link(id) == Link::Up {
-                if !healthy && stream.is_silent(now, self.quote_timeout_ms) {
+                let dead = has_backup && stream.is_dead(now);
+                if (silent && !healthy) || dead {
                     self.out.report(shared.health.mark_down(id));
                 }
-            } else if shared.health.probed(id, healthy, now) {
-                // It has been quiet, so let it have the full time again.
-                stream.activity.last_quote_ms.store(now, Ordering::SeqCst);
+            } else if shared
+                .health
+                .probed(id, healthy && !(silent && stream.is_live()), now)
+            {
                 self.out
                     .report(shared.health.show(id, ProviderHealthState::Ok));
             }
         }
         self.reconcile().await;
+    }
+
+    /// Whether another provider could serve any of the stream's assets.
+    fn has_backup(&self, stream: &ActiveStream) -> bool {
+        let shared = self.out.lock();
+        stream.assets.iter().any(|asset| {
+            self.candidates(asset).any(|a| {
+                a.id() != stream.adapter.id() && shared.health.link(a.id()) != Link::Blocked
+            })
+        })
     }
 
     /// Runs all three stages in a row.
