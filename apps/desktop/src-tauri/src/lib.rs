@@ -37,6 +37,8 @@ pub fn run() {
             scenery::list_themes,
             scenery::apply_theme,
             scenery::get_wallpaper_state,
+            scenery::get_bindings,
+            scenery::set_bindings,
             wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {
@@ -52,7 +54,7 @@ pub fn run() {
                 hub.register(adapter);
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
-            app.manage(starting_scenery(saved.theme_id)?);
+            app.manage(starting_scenery(saved.theme_id, &saved.bindings)?);
             scenery::start(app.handle().clone(), hub.quotes());
             app.manage(Core {
                 hub: tokio::sync::Mutex::new(hub),
@@ -124,12 +126,22 @@ fn keychain_service() -> &'static str {
 
 /// `TICKERSCAPE_THEME` picks a theme for one run. A saved theme that no longer
 /// exists falls back to the default.
-fn starting_scenery(saved: Option<String>) -> Result<Scenery, String> {
+fn starting_scenery(
+    saved: Option<String>,
+    saved_bindings: &std::collections::BTreeMap<String, Vec<tickerscape_bindings::Binding>>,
+) -> Result<Scenery, String> {
     if let Ok(theme) = std::env::var("TICKERSCAPE_THEME") {
-        return Scenery::new(&theme);
+        let custom = saved_bindings.get(&theme).map(Vec::as_slice);
+        return Scenery::new_with_bindings(&theme, custom);
     }
-    Scenery::new(saved.as_deref().unwrap_or(scenery::DEFAULT_THEME))
-        .or_else(|_| Scenery::new(scenery::DEFAULT_THEME))
+    let id = saved.as_deref().unwrap_or(scenery::DEFAULT_THEME);
+    let custom = saved_bindings.get(id).map(Vec::as_slice);
+    Scenery::new_with_bindings(id, custom).or_else(|_| {
+        let def_custom = saved_bindings
+            .get(scenery::DEFAULT_THEME)
+            .map(Vec::as_slice);
+        Scenery::new_with_bindings(scenery::DEFAULT_THEME, def_custom)
+    })
 }
 
 /// Loads saved keys and streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`

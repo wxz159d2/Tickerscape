@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppInfo,
   AssetInfo,
+  Binding,
   DataQuoteEvent,
   ImportReport,
   PowerState,
@@ -89,6 +90,14 @@ export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
 
 export async function getWallpaperState(): Promise<WallpaperState> {
   return invoke<WallpaperState>("get_wallpaper_state");
+}
+
+export async function getBindings(themeId: string): Promise<Binding[]> {
+  return invoke<Binding[]>("get_bindings", { themeId });
+}
+
+export async function setBindings(themeId: string, bindings: Binding[]): Promise<void> {
+  return invoke<void>("set_bindings", { themeId, bindings });
 }
 
 export async function getPowerState(): Promise<PowerState> {

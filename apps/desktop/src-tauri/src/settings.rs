@@ -1,8 +1,10 @@
 //! User settings that outlive the app, in one JSON file. Never holds API keys.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use tickerscape_bindings::Binding;
 
 const FILE: &str = "settings.json";
 
@@ -14,6 +16,8 @@ pub struct Settings {
     /// `None` until the user applies a theme.
     pub theme_id: Option<String>,
     pub wallpaper_enabled: bool,
+    /// Per-theme custom binding overrides (`themeId -> Binding[]`).
+    pub bindings: BTreeMap<String, Vec<Binding>>,
 }
 
 /// Settings state managed by Tauri. Saves on every change.

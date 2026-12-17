@@ -6,11 +6,11 @@
 use crate::settings::Store;
 use crate::wallpaper;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
-use tickerscape_bindings::{BindingEngine, Codebook, Frame};
+use tickerscape_bindings::{Binding, BindingEngine, Codebook, Frame};
 use tickerscape_provider::{AssetId, Market, Quote};
 use tickerscape_signals::{Config, SignalEngine};
 use tokio::sync::broadcast::{error::RecvError, Receiver};
@@ -59,14 +59,76 @@ struct ManifestParam {
     name: String,
 }
 
-fn load_engine(theme_id: &str) -> Result<(&'static str, BindingEngine), String> {
-    let theme = THEMES
+fn find_theme(theme_id: &str) -> Result<&'static BuiltinTheme, String> {
+    THEMES
         .iter()
         .find(|t| t.id == theme_id)
-        .ok_or_else(|| format!("unknown theme {theme_id}"))?;
+        .ok_or_else(|| format!("unknown theme {theme_id}"))
+}
+
+fn declared_params(theme: &BuiltinTheme) -> Result<BTreeSet<String>, String> {
     let manifest: Manifest = serde_json::from_str(theme.manifest).map_err(|e| e.to_string())?;
+    Ok(manifest.params.into_iter().map(|p| p.name).collect())
+}
+
+/// Validates user-supplied bindings against a theme's declared manifest params.
+pub fn validate_bindings(theme_id: &str, bindings: &[Binding]) -> Result<(), String> {
+    let theme = find_theme(theme_id)?;
+    let declared = declared_params(theme)?;
+    for b in bindings {
+        if b.signal.trim().is_empty() {
+            return Err("binding signal cannot be empty".into());
+        }
+        if b.param.trim().is_empty() || !declared.contains(&b.param) {
+            return Err(format!(
+                "unknown param '{}' for theme '{theme_id}'",
+                b.param
+            ));
+        }
+        if let Some([lo, hi]) = b.range {
+            if !lo.is_finite() || !hi.is_finite() || lo >= hi {
+                return Err(format!("invalid range for param '{}'", b.param));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Returns the default bindings shipped with a built-in theme.
+pub fn default_bindings(theme_id: &str) -> Result<Vec<Binding>, String> {
+    let theme = find_theme(theme_id)?;
     let codebook = Codebook::from_json(theme.bindings).map_err(|e| e.to_string())?;
-    let declared = manifest.params.into_iter().map(|p| p.name);
+    Ok(codebook.bindings)
+}
+
+/// Loads saved bindings for `theme_id` if valid, otherwise falls back to defaults.
+pub fn resolve_bindings(
+    saved: &BTreeMap<String, Vec<Binding>>,
+    theme_id: &str,
+) -> Result<Vec<Binding>, String> {
+    if let Some(custom) = saved.get(theme_id) {
+        if validate_bindings(theme_id, custom).is_ok() {
+            return Ok(custom.clone());
+        }
+        tracing::warn!("saved bindings for {theme_id} are invalid; falling back to defaults");
+    }
+    default_bindings(theme_id)
+}
+
+fn load_engine(
+    theme_id: &str,
+    custom_bindings: Option<&[Binding]>,
+) -> Result<(&'static str, BindingEngine), String> {
+    let theme = find_theme(theme_id)?;
+    let declared = declared_params(theme)?;
+    let mut codebook = Codebook::from_json(theme.bindings).map_err(|e| e.to_string())?;
+    if let Some(custom) = custom_bindings {
+        if validate_bindings(theme_id, custom).is_ok() {
+            codebook.bindings = custom.to_vec();
+        } else {
+            tracing::warn!("ignoring invalid custom bindings for {theme_id}; using defaults");
+        }
+    }
     Ok((theme.id, BindingEngine::new(codebook, declared)))
 }
 
@@ -82,8 +144,16 @@ struct Inner {
 pub struct Scenery(Mutex<Inner>);
 
 impl Scenery {
+    #[cfg(test)]
     pub fn new(theme_id: &str) -> Result<Self, String> {
-        let (theme_id, bindings) = load_engine(theme_id)?;
+        Self::new_with_bindings(theme_id, None)
+    }
+
+    pub fn new_with_bindings(
+        theme_id: &str,
+        custom_bindings: Option<&[Binding]>,
+    ) -> Result<Self, String> {
+        let (theme_id, bindings) = load_engine(theme_id, custom_bindings)?;
         Ok(Self(Mutex::new(Inner {
             signals: SignalEngine::new(Config::default()),
             theme_id,
@@ -112,13 +182,37 @@ impl Scenery {
         frame
     }
 
-    fn apply_theme(&self, theme_id: &str) -> Result<&'static str, String> {
-        let (theme_id, bindings) = load_engine(theme_id)?;
+    fn apply_theme(
+        &self,
+        theme_id: &str,
+        custom_bindings: Option<&[Binding]>,
+    ) -> Result<&'static str, String> {
+        let (theme_id, bindings) = load_engine(theme_id, custom_bindings)?;
         let mut inner = self.lock();
         inner.theme_id = theme_id;
         inner.bindings = bindings;
         inner.params.clear();
         Ok(theme_id)
+    }
+
+    /// Hot-swaps bindings if `theme_id` is currently active and returns an immediate frame.
+    fn reload_active_bindings(
+        &self,
+        theme_id: &str,
+        bindings: &[Binding],
+        now: i64,
+    ) -> Result<Option<Frame>, String> {
+        let mut inner = self.lock();
+        if inner.theme_id != theme_id {
+            return Ok(None);
+        }
+        let (_, engine) = load_engine(theme_id, Some(bindings))?;
+        inner.bindings = engine;
+        inner.params.clear();
+        let signals = inner.signals.compute(now);
+        let frame = inner.bindings.tick(&signals, now);
+        inner.params.clone_from(&frame.params);
+        Ok(Some(frame))
     }
 }
 
@@ -207,9 +301,46 @@ pub fn apply_theme(
     store: State<'_, Store>,
     theme_id: String,
 ) -> Result<(), String> {
-    let theme_id = scenery.apply_theme(&theme_id)?;
+    let saved = store.get();
+    let custom = saved.bindings.get(&theme_id).map(Vec::as_slice);
+    let theme_id = scenery.apply_theme(&theme_id, custom)?;
     emit_to_wallpapers(&app, THEME_EVENT, ThemePayload { theme_id });
     store.update(|s| s.theme_id = Some(theme_id.into()))
+}
+
+/// Returns the user's saved bindings for `theme_id`, falling back to defaults if
+/// none are saved or if the stored entry is damaged.
+#[tauri::command]
+pub fn get_bindings(store: State<'_, Store>, theme_id: String) -> Result<Vec<Binding>, String> {
+    resolve_bindings(&store.get().bindings, &theme_id)
+}
+
+/// Validates and atomically persists custom bindings for `theme_id`.
+/// If `theme_id` is active, immediately updates the live wallpaper frame.
+#[tauri::command]
+pub fn set_bindings(
+    app: AppHandle,
+    scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
+    theme_id: String,
+    bindings: Vec<Binding>,
+) -> Result<(), String> {
+    validate_bindings(&theme_id, &bindings)?;
+    let defaults = default_bindings(&theme_id)?;
+    let is_default = bindings == defaults;
+    let t = now_ms();
+    if let Some(frame) = scenery.reload_active_bindings(&theme_id, &bindings, t)? {
+        if !frame.params.is_empty() || !frame.events.is_empty() {
+            emit_to_wallpapers(&app, FRAME_EVENT, FramePayload { t, frame });
+        }
+    }
+    store.update(|s| {
+        if is_default {
+            s.bindings.remove(&theme_id);
+        } else {
+            s.bindings.insert(theme_id, bindings);
+        }
+    })
 }
 
 /// What a wallpaper window needs when it loads, and what the settings UI shows.
@@ -244,11 +375,11 @@ mod tests {
     #[test]
     fn every_builtin_theme_binds_only_declared_params() {
         for t in &THEMES {
-            let (_, engine) = load_engine(t.id).unwrap();
+            let (_, engine) = load_engine(t.id, None).unwrap();
             assert!(engine.undeclared_params().is_empty(), "{}", t.id);
             assert!(!engine.codebook().bindings.is_empty(), "{}", t.id);
         }
-        assert!(load_engine("nope").is_err());
+        assert!(load_engine("nope", None).is_err());
     }
 
     #[test]
@@ -281,13 +412,64 @@ mod tests {
         s.set_watchlist(vec![("TWSE:2330".parse().unwrap(), Market::TwStock)]);
         s.ingest(quote("TWSE:2330", 5.0));
         s.tick(2_000);
-        assert_eq!(s.apply_theme("aquarium"), Ok("aquarium"));
+        assert_eq!(s.apply_theme("aquarium", None), Ok("aquarium"));
         assert!(s.lock().params.is_empty());
         let f = s.tick(3_000);
         assert!((f.params["buoyancy"] - 1.0).abs() < 1e-9);
         assert!(!f.params.contains_key("growth"));
-        assert!(s.apply_theme("nope").is_err());
+        assert!(s.apply_theme("nope", None).is_err());
         assert_eq!(s.lock().theme_id, "aquarium");
+    }
+
+    #[test]
+    fn validates_bindings_rejects_unknown_params_and_falls_back_when_damaged() {
+        let defaults = default_bindings("leek-field").unwrap();
+        assert!(validate_bindings("leek-field", &defaults).is_ok());
+
+        // Reject unknown theme
+        assert!(validate_bindings("nonexistent", &defaults).is_err());
+
+        // Reject undeclared param
+        let mut bad_param = defaults.clone();
+        bad_param[0].param = "does_not_exist".into();
+        assert!(validate_bindings("leek-field", &bad_param).is_err());
+
+        // Reject empty signal
+        let mut empty_sig = defaults.clone();
+        empty_sig[0].signal = "   ".into();
+        assert!(validate_bindings("leek-field", &empty_sig).is_err());
+
+        // Reject invalid range (lo >= hi)
+        let mut bad_range = defaults.clone();
+        bad_range[0].range = Some([5.0, 2.0]);
+        assert!(validate_bindings("leek-field", &bad_range).is_err());
+
+        // Damaged saved bindings fall back cleanly to defaults
+        let mut saved = BTreeMap::new();
+        saved.insert("leek-field".into(), bad_param);
+        assert_eq!(resolve_bindings(&saved, "leek-field").unwrap(), defaults);
+    }
+
+    #[test]
+    fn reloading_active_bindings_immediately_reflects_in_next_frame() {
+        let s = Scenery::new("leek-field").unwrap();
+        s.set_watchlist(vec![("TWSE:2330".parse().unwrap(), Market::TwStock)]);
+        s.ingest(quote("TWSE:2330", 4.0));
+        let before = s.tick(2_000);
+        assert!(before.params["growth"] > 0.8);
+
+        // Invert `growth` binding -> frame should immediately flip to low growth
+        let mut custom = default_bindings("leek-field").unwrap();
+        for b in &mut custom {
+            if b.param == "growth" {
+                b.invert = true;
+            }
+        }
+        let after = s
+            .reload_active_bindings("leek-field", &custom, 3_000)
+            .unwrap()
+            .expect("active theme should emit immediate frame");
+        assert!(after.params["growth"] < 0.2);
     }
 
     #[test]
