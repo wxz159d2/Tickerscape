@@ -640,4 +640,60 @@ mod tests {
         h2.abort();
         h3.abort();
     }
+
+    #[tokio::test]
+    async fn falls_back_from_uninstalled_shioaji_to_twse_openapi_eod() {
+        let (twse_url, h1) = serve_json(
+            "200 OK",
+            r#"[{"Date":"1151216","Code":"2330","Name":"台積電","ClosingPrice":"1050.00","Change":"+50.00","TradeVolume":"30000000"}]"#,
+        )
+        .await;
+        let (tpex_url, h2) = serve_json(
+            "200 OK",
+            r#"[{"Date":"1151216","SecuritiesCompanyCode":"8069","CompanyName":"元太","Close":"280.00","Change":"-7.00","TradingShares":"5000000"}]"#,
+        )
+        .await;
+
+        let empty_dir =
+            std::env::temp_dir().join(format!("tickerscape-twse-fallback-{}", std::process::id()));
+        let service = Arc::new(crate::shioaji_service::Service::new(empty_dir));
+        let shioaji = Arc::new(crate::shioaji::Shioaji::new("http://127.0.0.1:1", service));
+        // Saved key but service not installed -> Shioaji returns ServiceNotInstalled,
+        // and DataHub (#55) automatically falls back to TwseOpenApi EOD.
+        shioaji.set_key(Some(Secret::new("demo_key:demo_secret")));
+
+        let twse = Arc::new(TwseOpenApi::with_endpoints(
+            twse_url,
+            tpex_url,
+            Duration::from_secs(60),
+        ));
+
+        let mut hub = tickerscape_hub::DataHub::new();
+        hub.register(shioaji);
+        hub.register(twse);
+
+        let mut quotes = hub.quotes();
+        let errors = hub
+            .set_watchlist(&["TWSE:2330".parse().unwrap(), "TPEX:8069".parse().unwrap()])
+            .await;
+        assert!(errors.is_empty(), "unexpected watch errors: {errors:?}");
+
+        let q1 = tokio::time::timeout(Duration::from_secs(3), quotes.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let q2 = tokio::time::timeout(Duration::from_secs(3), quotes.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let ids: HashSet<String> = [q1.asset.to_string(), q2.asset.to_string()]
+            .into_iter()
+            .collect();
+        assert!(ids.contains("TWSE:2330"));
+        assert!(ids.contains("TPEX:8069"));
+        assert!(q1.delayed && q2.delayed);
+
+        h1.abort();
+        h2.abort();
+    }
 }
