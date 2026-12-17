@@ -140,4 +140,20 @@ describe("WallpaperStage", () => {
     expect(layers.map((l) => l.themeId)).toEqual(["a"]);
     expect(layers[0]!.removed).toBe(false);
   });
+
+  it("forwards freeze immediately to active and newly mounted themes", () => {
+    const { stage, layers } = setup();
+    stage.show("a");
+    layers[0]!.ready();
+    stage.setFreeze(true);
+    expect(layers[0]!.sent.at(-1)).toEqual({ type: "freeze", on: true });
+
+    // A theme mounted while frozen receives freeze=true right after init/session.
+    stage.show("b");
+    layers[1]!.ready();
+    expect(layers[1]!.sent.some((m) => m.type === "freeze" && m.on)).toBe(true);
+
+    stage.setFreeze(false);
+    expect(layers[1]!.sent.at(-1)).toEqual({ type: "freeze", on: false });
+  });
 });

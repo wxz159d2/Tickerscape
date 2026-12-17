@@ -108,6 +108,13 @@ export interface WallpaperState {
   themeId: string;
   params: Record<string, number>;
   pause: PauseReason;
+  frozen: boolean;
+}
+
+export interface BossHotkeyState {
+  accelerator: string | null;
+  frozen: boolean;
+  conflict: boolean;
 }
 
 export interface PowerState {
@@ -178,6 +185,9 @@ export interface IpcCommands {
   get_locale: { args: Record<string, never>; result: string | null };
   set_locale: { args: { locale: string }; result: void };
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
+  get_boss_hotkey: { args: Record<string, never>; result: BossHotkeyState };
+  set_boss_hotkey: { args: { accelerator: string }; result: void };
+  set_freeze: { args: { on: boolean }; result: void };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
   reset_bindings: { args: { themeId: string }; result: Binding[] };

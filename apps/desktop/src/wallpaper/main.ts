@@ -19,6 +19,7 @@ interface WallpaperState {
   themeId: string;
   params: Record<string, number>;
   pause: PauseReason | null;
+  frozen: boolean;
 }
 
 const manifests = [leekField, cityNight, aquarium, inkFlow, layeredScene] as ThemeManifest[];
@@ -48,7 +49,9 @@ await Promise.all([
     void showTheme(e.payload.themeId);
   }),
   listen<PauseReason | null>("wallpaper://pause", (e) => stage.setPause(e.payload)),
+  listen<{ on: boolean }>("app://freeze", (e) => stage.setFreeze(e.payload.on)),
 ]);
 const state = await invoke<WallpaperState>("get_wallpaper_state");
 stage.setPause(state.pause);
+stage.setFreeze(state.frozen);
 await showTheme(state.themeId, state.params);

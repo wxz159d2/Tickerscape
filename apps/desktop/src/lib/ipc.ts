@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AppFreezeEvent,
   AppInfo,
   AssetInfo,
   Binding,
+  BossHotkeyState,
   DataHealthEvent,
   DataQuoteEvent,
   ImportReport,
@@ -102,6 +104,18 @@ export async function getWallpaperState(): Promise<WallpaperState> {
   return invoke<WallpaperState>("get_wallpaper_state");
 }
 
+export async function getBossHotkey(): Promise<BossHotkeyState> {
+  return invoke<BossHotkeyState>("get_boss_hotkey");
+}
+
+export async function setBossHotkey(accelerator: string): Promise<void> {
+  return invoke<void>("set_boss_hotkey", { accelerator });
+}
+
+export async function setFreeze(on: boolean): Promise<void> {
+  return invoke<void>("set_freeze", { on });
+}
+
 export async function getBindings(themeId: string): Promise<Binding[]> {
   return invoke<Binding[]>("get_bindings", { themeId });
 }
@@ -156,6 +170,14 @@ export async function listenWallpaperEnabled(
   handler: (event: WallpaperEnabledEvent) => void,
 ): Promise<UnlistenFn> {
   return listen<WallpaperEnabledEvent>("wallpaper://enabled", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenFreeze(
+  handler: (event: AppFreezeEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<AppFreezeEvent>("app://freeze", (event) => {
     handler(event.payload);
   });
 }
