@@ -5,6 +5,7 @@
 pub mod alpaca;
 pub mod binance;
 pub mod coinbase;
+pub mod coinmarketcap;
 pub mod finnhub;
 pub mod gold_api;
 pub mod shioaji;
@@ -21,6 +22,7 @@ pub fn all(shioaji: Arc<shioaji_service::Service>) -> Vec<Arc<dyn ProviderAdapte
     vec![
         Arc::new(binance::Binance::new()),
         Arc::new(coinbase::Coinbase::new()),
+        Arc::new(coinmarketcap::CoinMarketCap::new()),
         Arc::new(gold_api::GoldApi::new()),
         Arc::new(finnhub::Finnhub::new()),
         Arc::new(alpaca::Alpaca::new()),
