@@ -63,83 +63,95 @@ void main() {
     1.0
   );
 
-  // Spatial traveling wind bend for pine crowns (fixed roots, swaying tips; no rigid rotation)
+  // Edge-safe micro-sway for pine crowns: clamped strictly inside swayMask so sky never smears
   vec2 sampleUv = uv;
-  if (swayMask > 0.005 && waterMask < 0.5) {
-    float gustWave = sin(uv.x * 9.5 - uWindPhase * 3.6 + uv.y * 2.4) * 0.65
-                   + sin(uv.x * 19.0 - uWindPhase * 6.0) * 0.35;
-    float bendX = (uWind.x * 0.0052 + gustWave * 0.0062 * length(uWind)) * swayMask;
-    float bendY = sin(uv.x * 11.0 - uWindPhase * 4.2) * 0.0018 * swayMask * length(uWind);
-    sampleUv = clamp(uv - vec2(bendX, bendY), vec2(0.001), vec2(0.999));
+  if (swayMask > 0.01 && waterMask < 0.5) {
+    float gustWave = sin(uv.x * 8.5 - uWindPhase * 3.1 + uv.y * 2.2) * 0.65
+                   + sin(uv.x * 16.5 - uWindPhase * 5.2) * 0.35;
+    float wLen = min(length(uWind), 1.4);
+    float bendX = (uWind.x * 0.0014 + gustWave * 0.0018 * wLen) * swayMask;
+    float bendY = sin(uv.x * 10.0 - uWindPhase * 3.6) * 0.0007 * swayMask * wLen;
+    vec2 cand = clamp(uv - vec2(bendX, bendY), vec2(0.001), vec2(0.999));
+    float candSway = texture(uMasks, cand).b;
+    float safe = smoothstep(0.08, 0.45, candSway) * smoothstep(0.08, 0.45, swayMask);
+    sampleUv = mix(uv, cand, safe);
   }
 
   vec3 col = texture(uPlate, sampleUv).rgb;
 
   // Causal drifting moonlight cloud-shadow mottling across mountains & shoreline
   float moonShift = tsFbm(vec2(uv.x * 4.2 - uWindPhase * 0.38, uv.y * 3.0 + uTime * 0.04));
-  float lightMod = mix(0.88, 1.14, moonShift);
-  col *= mix(1.0, lightMod, (1.0 - skyMask) * 0.65);
+  float lightMod = mix(0.84, 1.18, moonShift);
+  col *= mix(1.0, lightMod, (1.0 - skyMask) * 0.68);
 
-  // Mood grading: crash = cool overcast slate, flat = balanced night, rally = clear deep indigo + warm moon
-  vec3 coldTint = vec3(0.76, 0.88, 1.12);
-  vec3 neutralTint = vec3(1.0, 1.0, 1.0);
-  vec3 warmTint = vec3(1.12, 1.04, 0.94);
+  // Strong mood grading: crash = brooding stormy slate-blue, flat = balanced night, rally = clear deep indigo + warm moon
+  vec3 coldTint = vec3(0.58, 0.74, 1.12);
+  vec3 neutralTint = vec3(0.96, 0.99, 1.04);
+  vec3 warmTint = vec3(1.22, 1.08, 0.90);
   vec3 moodTint = uClarity < 0.5
     ? mix(coldTint, neutralTint, uClarity * 2.0)
     : mix(neutralTint, warmTint, (uClarity - 0.5) * 2.0);
-  col *= mix(vec3(1.0), moodTint, 0.55 + skyMask * 0.35);
-  col *= mix(0.74, 1.12, uClarity);
+  col *= mix(vec3(1.0), moodTint, 0.65 + skyMask * 0.35);
+  col *= mix(0.62, 1.18, uClarity);
 
   if (skyMask > 0.01) {
-    // 1. Drifting night clouds (thicker when clarity is low / mist is high)
-    float cloudCover = clamp((1.0 - uClarity) * 0.78 + uMist * 0.42, 0.06, 0.92);
-    float c1 = tsAdvectedFog(uv, 0.74, 0.24, vec2(uWindPhase * 0.14, 0.0), 4.2, cloudCover);
-    float c2 = tsAdvectedFog(uv, 0.62, 0.18, vec2(uWindPhase * 0.22 + 3.1, 0.0), 6.5, cloudCover * 0.7);
-    float cloudDensity = clamp((c1 + c2) * skyMask, 0.0, 0.88);
-    float skyOpen = 1.0 - cloudDensity * 0.78;
+    // 1. Drifting night clouds (heavy storm deck on crash, parting crystal clear on rally)
+    float cloudCover = clamp((1.0 - uClarity) * 0.92 + uMist * 0.38, 0.04, 0.96);
+    float c1 = tsAdvectedFog(uv, 0.74, 0.26, vec2(uWindPhase * 0.14, 0.0), 4.0, cloudCover);
+    float c2 = tsAdvectedFog(uv, 0.60, 0.20, vec2(uWindPhase * 0.22 + 3.1, 0.0), 6.2, cloudCover * 0.78);
+    float cloudDensity = clamp((c1 + c2) * skyMask, 0.0, 0.92);
+    float skyOpen = 1.0 - cloudDensity * 0.84;
 
     // 2. Flowing Milky Way luminescence along diagonal band (0.42, 0.56) -> (0.76, 0.99)
     vec2 mwOrigin = vec2(0.56, 0.78);
     vec2 mwRel = uv - mwOrigin;
     float cs = 0.68, sn = 0.73;
     vec2 mwCoord = vec2(mwRel.x * cs + mwRel.y * sn, -mwRel.x * sn + mwRel.y * cs);
-    float bandEnv = exp(-(mwCoord.y * mwCoord.y) / 0.018) * smoothstep(-0.34, 0.28, mwCoord.x);
+    float bandEnv = exp(-(mwCoord.y * mwCoord.y) / 0.020) * smoothstep(-0.34, 0.28, mwCoord.x);
     float mwFlow = tsFbm(vec2(mwCoord.x * 7.0 - uTime * 0.055, mwCoord.y * 14.0 + uTime * 0.02));
     float mwDetail = tsFbm(vec2(mwCoord.x * 15.0 - uTime * 0.09, mwCoord.y * 22.0));
-    vec3 mwColor = mix(vec3(0.28, 0.42, 0.78), vec3(0.62, 0.56, 0.92), mwDetail);
-    float mwAmp = (0.14 + uStarlight * 0.34) * skyOpen * skyMask;
-    col += mwColor * bandEnv * smoothstep(0.32, 0.82, mwFlow) * mwAmp;
+    vec3 mwColor = mix(vec3(0.30, 0.48, 0.86), vec3(0.76, 0.66, 0.96), mwDetail);
+    float mwAmp = (0.14 + uStarlight * 0.44) * mix(0.35, 1.25, uClarity) * skyOpen * skyMask;
+    col += mwColor * bandEnv * smoothstep(0.30, 0.82, mwFlow) * mwAmp;
 
     // 3. Procedural multi-scale twinkling stars (keep upper third calm & readable)
-    float density = mix(0.06, 0.26, uStarlight);
+    float density = mix(0.05, 0.30, uStarlight);
     float s1 = starLayer(uv, 46.0, uTime, density);
-    float s2 = starLayer(uv + 0.37, 82.0, uTime * 1.15, density * 0.75);
-    float s3 = starLayer(uv + 0.71, 128.0, uTime * 0.85, density * 0.45);
-    vec3 starCol = mix(vec3(0.78, 0.88, 1.0), vec3(1.0, 0.93, 0.78), uClarity);
-    col += starCol * (s1 * 0.65 + s2 * 0.45 + s3 * 0.28) * skyOpen * skyMask * 0.75;
+    float s2 = starLayer(uv + 0.37, 82.0, uTime * 1.15, density * 0.78);
+    float s3 = starLayer(uv + 0.71, 128.0, uTime * 0.85, density * 0.48);
+    vec3 starCol = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.92, 0.74), uClarity);
+    col += starCol * (s1 * 0.72 + s2 * 0.48 + s3 * 0.30) * skyOpen * skyMask * mix(0.45, 1.05, uClarity);
 
-    // 4. Subtle moonlight halo breathing around crescent moon (0.36, 0.855)
+    // 4. Moonlight halo breathing around crescent moon (0.36, 0.855)
     vec2 md = (uv - vec2(0.36, 0.855)) * vec2(1.777, 1.0);
     float moonDist = length(md);
     float moonBreath = 0.92 + 0.08 * sin(uTime * 0.75);
-    vec3 moonCol = mix(vec3(0.45, 0.62, 0.88), vec3(0.95, 0.88, 0.72), uClarity);
-    col += moonCol * exp(-moonDist * 5.8) * (0.14 + uClarity * 0.16) * moonBreath * skyMask;
+    vec3 moonCol = mix(vec3(0.42, 0.62, 0.92), vec3(1.0, 0.88, 0.64), uClarity);
+    col += moonCol * exp(-moonDist * 5.2) * (0.10 + uClarity * 0.28) * moonBreath * (0.35 + 0.65 * skyOpen) * skyMask;
 
-    // 5. Bonus: soft ethereal aurora ribbons on high clarity (rally)
-    float auroraAmt = smoothstep(0.62, 0.95, uClarity) * skyOpen * skyMask;
+    // 5. Flowing multi-ribbon Aurora Borealis on rally (automatically reflected in lake!)
+    float auroraAmt = smoothstep(0.50, 0.92, uClarity) * skyOpen * skyMask;
     if (auroraAmt > 0.01) {
-      float wave = sin(uv.x * 5.5 + uTime * 0.28 + tsFbm(vec2(uv.x * 3.0 - uTime * 0.08, 1.2)) * 2.4);
-      float ribbonY = 0.70 + wave * 0.055;
-      float curtain = smoothstep(ribbonY - 0.02, ribbonY + 0.015, uv.y)
-                    * exp(-max(0.0, uv.y - ribbonY) * 9.5);
-      float shimmer = 0.55 + 0.45 * sin(uv.x * 26.0 - uTime * 1.1 + wave * 3.0);
-      vec3 aurCol = mix(vec3(0.14, 0.78, 0.58), vec3(0.42, 0.32, 0.85), clamp((uv.y - ribbonY) * 7.0, 0.0, 1.0));
-      col += aurCol * curtain * shimmer * auroraAmt * 0.28;
+      float wave1 = sin(uv.x * 5.2 + uTime * 0.28 + tsFbm(vec2(uv.x * 2.8 - uTime * 0.07, 1.2)) * 2.5);
+      float ribbonY1 = 0.68 + wave1 * 0.060;
+      float curtain1 = smoothstep(ribbonY1 - 0.024, ribbonY1 + 0.018, uv.y)
+                     * exp(-max(0.0, uv.y - ribbonY1) * 7.8);
+      float shimmer1 = 0.52 + 0.48 * sin(uv.x * 24.0 - uTime * 1.05 + wave1 * 3.0);
+      vec3 aurCol1 = mix(vec3(0.14, 0.86, 0.64), vec3(0.48, 0.34, 0.92), clamp((uv.y - ribbonY1) * 6.5, 0.0, 1.0));
+
+      float wave2 = sin(uv.x * 4.0 - uTime * 0.22 + tsFbm(vec2(uv.x * 3.4 + uTime * 0.05, 4.7)) * 2.1);
+      float ribbonY2 = 0.77 + wave2 * 0.045;
+      float curtain2 = smoothstep(ribbonY2 - 0.02, ribbonY2 + 0.016, uv.y)
+                     * exp(-max(0.0, uv.y - ribbonY2) * 9.0);
+      float shimmer2 = 0.5 + 0.5 * sin(uv.x * 19.0 + uTime * 0.85 - wave2 * 2.4);
+      vec3 aurCol2 = mix(vec3(0.24, 0.78, 0.82), vec3(0.76, 0.42, 0.88), clamp((uv.y - ribbonY2) * 7.0, 0.0, 1.0));
+
+      col += (aurCol1 * curtain1 * shimmer1 * 0.46 + aurCol2 * curtain2 * shimmer2 * 0.28) * auroraAmt;
     }
 
     // 6. Composite night clouds over sky
-    vec3 cloudCol = mix(vec3(0.055, 0.085, 0.145), vec3(0.11, 0.13, 0.19), uClarity);
-    col = mix(col, cloudCol, cloudDensity * 0.72);
+    vec3 cloudCol = mix(vec3(0.045, 0.075, 0.135), vec3(0.11, 0.13, 0.19), uClarity);
+    col = mix(col, cloudCol, cloudDensity * mix(0.86, 0.58, uClarity));
 
     // 7. Live shooting stars & meteor_shower streaks (automatically reflected in lake!)
     for (int i = 0; i < 8; i++) {
@@ -247,12 +259,17 @@ void main() {
   float waterMask = masks.g;
   float swayMask = masks.b;
 
-  // Slight wind sway on foreground reeds (outside waterMask)
+  // Edge-safe micro-sway on foreground reeds (strictly inside swayMask, never pulling lake water)
   vec2 landUv = puv;
-  if (swayMask > 0.01 && puv.y < 0.38) {
-    float reedWave = sin(puv.x * 16.0 - uWindPhase * 4.4 + puv.y * 5.0) * 0.65
-                   + sin(puv.x * 29.0 - uWindPhase * 7.1) * 0.35;
-    landUv.x -= (uWind.x * 0.0055 + reedWave * 0.0072 * length(uWind)) * swayMask;
+  if (swayMask > 0.01 && puv.y < 0.38 && waterMask < 0.5) {
+    float reedWave = sin(puv.x * 14.0 - uWindPhase * 3.8 + puv.y * 4.5) * 0.65
+                   + sin(puv.x * 26.0 - uWindPhase * 6.2) * 0.35;
+    float wLen = min(length(uWind), 1.4);
+    float dx = (uWind.x * 0.0014 + reedWave * 0.0018 * wLen) * swayMask;
+    vec2 cand = clamp(vec2(puv.x - dx, puv.y), vec2(0.001), vec2(0.999));
+    vec4 candM = texture(uMasks, cand);
+    float safe = smoothstep(0.08, 0.45, candM.b) * (1.0 - smoothstep(0.1, 0.45, candM.g));
+    landUv = mix(puv, cand, safe);
   }
 
   vec3 col = texture(uUpper, clamp(landUv, 0.001, 0.999)).rgb;
@@ -284,9 +301,9 @@ void main() {
     vec3 waterCol = tsWaterReflect(uUpper, puv, HORIZON_Y, normal, deepWater, uClarity);
 
     // Moonlight specular glint column under moon (x = 0.36)
-    float moonSparkle = tsWaterGlint(puv, 0.36, HORIZON_Y, normal, mix(4.0, 9.0, uClarity));
-    vec3 moonGlintCol = mix(vec3(0.55, 0.72, 0.96), vec3(1.0, 0.92, 0.74), uClarity);
-    waterCol += moonGlintCol * moonSparkle * (0.28 + uClarity * 0.42);
+    float moonSparkle = tsWaterGlint(puv, 0.36, HORIZON_Y, normal, mix(3.5, 9.5, uClarity));
+    vec3 moonGlintCol = mix(vec3(0.45, 0.66, 0.96), vec3(1.0, 0.88, 0.62), uClarity);
+    waterCol += moonGlintCol * moonSparkle * (0.16 + uClarity * 0.62);
 
     // Causal warm lantern shimmer column under cabin lantern (x = 0.673), synced to uLanternGlow
     float lanternShimmer = tsWaterGlint(puv, 0.673, HORIZON_Y, normal, 7.0);
@@ -339,10 +356,10 @@ void main() {
       )) / vec2(14.0, 9.0);
       float fd = length((puv - center) * vec2(1.777, 1.0));
       float pulseGlow = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (1.4 + h2 * 2.1) + h1 * 31.0), 2.0);
-      vec3 flyCol = mix(vec3(0.45, 0.85, 0.95), vec3(1.0, 0.88, 0.48), uClarity);
+      vec3 flyCol = mix(vec3(0.36, 0.80, 0.98), vec3(1.0, 0.84, 0.38), uClarity);
       // The window keeps the glow inside its own cell, so it is never cut off.
-      float spark = (exp(-fd * 620.0) * 1.1 + exp(-fd * 190.0) * 0.16) * smoothstep(0.0165, 0.005, fd);
-      col += flyCol * spark * pulseGlow * (1.0 - waterMask);
+      float spark = (exp(-fd * 620.0) * 1.15 + exp(-fd * 180.0) * 0.22) * smoothstep(0.0165, 0.005, fd);
+      col += flyCol * spark * pulseGlow * mix(0.35, 1.35, uClarity) * (1.0 - waterMask);
     }
   }
 

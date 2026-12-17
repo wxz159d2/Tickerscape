@@ -27,19 +27,13 @@ vec2 turn(vec2 q, vec2 c, float a) {
   return c + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
 }
 
-// Where in the painting the fox at q comes from.
-vec2 foxSource(vec2 q) {
-  vec2 chest = q - vec2(520.0, 560.0), belly = q - vec2(420.0, 560.0);
+// Subtle interior-only fox breathing (no silhouette-smearing head/ear/tail UV warp).
+vec2 foxSource(vec2 q, float nearMask) {
+  vec2 chest = q - vec2(520.0, 560.0), belly = q - vec2(435.0, 565.0);
   vec2 s = q;
-  s -= chest / vec2(60.0, 70.0) * 2.0 * uFox.x * blob(chest, vec2(62.0, 78.0));
-  s -= vec2(0.0, belly.y) / 60.0 * 1.6 * uFox.x * blob(belly, vec2(90.0, 62.0));
-  float head = smoothstep(1.0, 0.35, length((q - vec2(586.0, 446.0)) / vec2(105.0, 92.0)));
-  s = mix(s, turn(s, vec2(556.0, 500.0), uFox.y), head);
-  vec2 el = q - vec2(533.0, 412.0), er = q - vec2(591.0, 404.0);
-  s += vec2(5.0, -2.0) * uEars.x * blob(el, vec2(17.0, 24.0));
-  s += vec2(5.0, -2.0) * uEars.y * blob(er, vec2(12.0, 18.0));
-  float tail = smoothstep(350.0, 240.0, q.x) * smoothstep(570.0, 610.0, q.y) * smoothstep(225.0, 245.0, q.x) * smoothstep(730.0, 690.0, q.y);
-  s.y += uFox.w * 8.0 * tail;
+  float interior = smoothstep(0.78, 0.98, nearMask);
+  s -= chest / vec2(78.0, 88.0) * 0.95 * uFox.x * blob(chest, vec2(52.0, 64.0)) * interior;
+  s -= vec2(0.0, belly.y) / 80.0 * 0.85 * uFox.x * blob(belly, vec2(72.0, 52.0)) * interior;
   return s;
 }
 
@@ -60,24 +54,27 @@ void main() {
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
   float water = m.r, near = m.b;
 
-  // Leaves hang from branches: one gust passes through them, with small shivers on top.
-  float gust = sin(q.x * 0.006 - uPhase * 1.9 + q.y * 0.002) * 0.6 + sin(q.x * 0.017 - uPhase * 3.1) * 0.4;
-  float shiver = tsValueNoise(q * 0.028 + vec2(uPhase * 2.2, 0.0)) - 0.5;
-  vec2 src = q - vec2(uWind * (1.0 + gust) * 9.0 + shiver * 5.0 * uWind, gust * uWind * 2.5) * m.g;
-  src = foxSource(src);
+  // Edge-safe micro-rustle for hanging leaves: clamped inside m.g so sky/water never bleed into foliage
+  float gust = sin(q.x * 0.006 - uPhase * 1.8 + q.y * 0.002) * 0.6 + sin(q.x * 0.017 - uPhase * 3.0) * 0.4;
+  float shiver = tsValueNoise(q * 0.028 + vec2(uPhase * 2.0, 0.0)) - 0.5;
+  vec2 leafCand = q - vec2(uWind * (1.0 + gust) * 2.2 + shiver * 1.1 * uWind, gust * uWind * 0.8) * m.g;
+  float candLeaf = texture(uMasks, tsTexel(leafCand)).g;
+  vec2 src = mix(q, leafCand, smoothstep(0.12, 0.55, candLeaf) * smoothstep(0.12, 0.55, m.g));
+  src = foxSource(src, near);
 
-  // Lily pads ride on the slow swell.
-  float pads = smoothstep(560.0, 600.0, q.y) * smoothstep(900.0, 1000.0, q.x) * (1.0 - near * 0.8);
-  src += vec2(sin(uTime * 0.6 + q.y * 0.02), sin(uTime * 0.85 + q.x * 0.013)) * vec2(1.6, 1.3) * pads * smoothstep(540.0, 800.0, q.y);
+  // Lily pads: ultra-gentle swell drift clamped off open water edges
+  float pads = smoothstep(560.0, 600.0, q.y) * smoothstep(900.0, 1000.0, q.x) * (1.0 - near * 0.8) * (1.0 - water);
+  vec2 padCand = src + vec2(sin(uTime * 0.6 + q.y * 0.02), sin(uTime * 0.85 + q.x * 0.013)) * vec2(0.75, 0.55) * pads * smoothstep(540.0, 800.0, q.y);
+  src = mix(src, padCand, (1.0 - texture(uMasks, tsTexel(padCand)).r) * pads);
 
-  // Opening lilies grow a little from their centre.
+  // Opening lilies: subtle core pulse + radiant bloom light halo
   float bloom = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 l = uLilies[i];
     if (l.w <= 0.0) continue;
     vec2 d = q - l.xy;
-    src -= d * 0.26 * l.w * smoothstep(1.9, 0.7, length(d) / l.z);
-    bloom += l.w * (blob(d, vec2(l.z * 0.9)) * 1.4 + 0.5 * blob(d, vec2(l.z * 3.4, l.z * 2.2)));
+    src -= d * 0.065 * l.w * smoothstep(1.6, 0.6, length(d) / l.z);
+    bloom += l.w * (blob(d, vec2(l.z * 0.95)) * 1.65 + 0.65 * blob(d, vec2(l.z * 3.6, l.z * 2.4)));
   }
 
   vec2 slope = vec2(0.0);
@@ -110,10 +107,10 @@ void main() {
     c *= 1.0 - 0.8 * eye * exp(-pow((e.y - lid) / 1.3, 2.0)) * smoothstep(0.2, 0.6, uFox.z);
   }
 
-  vec3 night = mix(vec3(0.62, 0.80, 1.12), vec3(1.0), smoothstep(0.0, 0.5, uWarmth));
-  night = mix(night, vec3(1.22, 1.10, 0.94), smoothstep(0.5, 1.0, uWarmth));
+  vec3 night = mix(vec3(0.46, 0.70, 1.14), vec3(1.0), smoothstep(0.0, 0.5, uWarmth));
+  night = mix(night, vec3(1.30, 1.12, 0.84), smoothstep(0.5, 1.0, uWarmth));
   float cloud = tsFbm(vec2(q.x * 0.0021 - uPhase * 0.16, q.y * 0.0035 + uTime * 0.012));
-  float veil = smoothstep(0.62 - 0.4 * (1.0 - uWarmth), 0.95, cloud + 0.12);
+  float veil = smoothstep(0.58 - 0.48 * (1.0 - uWarmth), 0.92, cloud + 0.14);
 
   if (near < 0.2) {
     // Painted stars: take out the steady light, put back a twinkling one.
@@ -125,44 +122,51 @@ void main() {
     vec3 cloudy = soft * 1.25 + vec3(0.010, 0.016, 0.026);
     c = mix(c, cloudy, veil * 0.75 * (1.0 - near * 5.0));
   }
-  // Moonlight: a halo in thin cloud, and patches of light moving over the wood.
-  float moon = 1.0 - veil * 0.6;
-  c += vec3(0.30, 0.36, 0.34) * exp(-length(q - vec2(955.0, 118.0)) / 95.0) * (0.10 + 0.22 * cloud) * moon * (1.0 - near);
-  c *= mix(1.0, 0.76 + 0.5 * tsFbm(q * 0.0034 - vec2(uPhase * 0.2, 0.0)), smoothstep(0.15, 0.4, near) * 0.75);
+  // Moonlight: a halo in thin cloud, and living dappled light sweeping across leaves & fur.
+  float moon = 1.0 - veil * 0.72;
+  vec3 moonTone = mix(vec3(0.24, 0.36, 0.46), vec3(0.46, 0.40, 0.28), uWarmth);
+  c += moonTone * exp(-length(q - vec2(955.0, 118.0)) / 108.0) * (0.12 + 0.26 * cloud) * moon * (1.0 - near);
+  float dapple = 0.72 + 0.56 * tsFbm(q * 0.0036 - vec2(uPhase * 0.24, uTime * 0.02));
+  c *= mix(1.0, dapple, smoothstep(0.15, 0.4, near) * 0.78);
+  // Subtle wind-shimmer sheen across hanging leaves (motion via light, not edge-smearing warp)
+  c *= 1.0 + m.g * (0.10 + 0.14 * gust) * uWind * moon;
 
   if (water > 0.01) {
-    c *= clamp(1.0 + slope.y * 0.16 * water, 0.6, 1.5);
-    float path = exp(-pow((q.x - 958.0 + slope.x * 26.0) / mix(34.0, 78.0, t), 2.0));
-    float glint = smoothstep(0.35, 1.25, slope.y + 0.25) * path;
-    c += vec3(0.62, 0.74, 0.70) * glint * 0.26 * moon * water;
+    c *= clamp(1.0 + slope.y * 0.18 * water, 0.58, 1.55);
+    float path = exp(-pow((q.x - 958.0 + slope.x * 26.0) / mix(34.0, 82.0, t), 2.0));
+    float glint = smoothstep(0.32, 1.22, slope.y + 0.25) * path;
+    vec3 glintCol = mix(vec3(0.46, 0.68, 0.86), vec3(0.96, 0.82, 0.54), uWarmth);
+    c += glintCol * glint * mix(0.16, 0.44, uWarmth) * moon * water;
   }
 
   // Firefly light falls on leaves, fur and wood, and runs across the water.
+  // Mood smoothly shifts firefly illumination from cool teal (crash) to warm amber-gold (rally).
   vec3 light = vec3(0.0);
   for (int i = 0; i < 14; i++) {
     vec4 l = uLights[i];
     float on = abs(l.z);
-    vec3 tint = l.z > 0.0 ? AMBER : TEAL;
-    float size = (l.w - 505.0) * 0.17 + 12.0;
+    vec3 baseTint = l.z > 0.0 ? AMBER : TEAL;
+    vec3 tint = mix(mix(TEAL, baseTint, 0.45), mix(baseTint, AMBER, 0.72), uWarmth);
+    float size = (l.w - 505.0) * 0.18 + 14.0;
     vec2 d = q - l.xy;
-    light += tint * on * exp(-dot(d, d) / (size * size * 2.2));
+    light += tint * on * exp(-dot(d, d) / (size * size * 2.4));
     vec2 r = q - vec2(l.x + slope.x * 8.0, l.w);
-    light += tint * on * water * 0.8 * exp(-pow(r.x / (size * 0.55), 2.0) - pow(r.y / (size * 1.5), 2.0)) * clamp(0.5 + slope.y, 0.0, 1.4);
+    light += tint * on * water * 0.9 * exp(-pow(r.x / (size * 0.58), 2.0) - pow(r.y / (size * 1.55), 2.0)) * clamp(0.5 + slope.y, 0.0, 1.45);
   }
-  light = light / (1.0 + dot(light, vec3(0.33)) * 0.7);
-  c += c * light * 1.9 + light * 0.012;
-  c += vec3(0.36, 0.52, 0.95) * bloom * 0.32 + c * bloom * 1.5;
+  light = light / (1.0 + dot(light, vec3(0.33)) * 0.65);
+  c += c * light * mix(1.4, 2.4, uWarmth) + light * mix(0.010, 0.022, uWarmth);
+  c += mix(vec3(0.32, 0.58, 0.95), vec3(0.96, 0.78, 0.46), uWarmth) * bloom * 0.38 + c * bloom * 1.65;
 
-  // Mist lies on the far water and drifts between the trunks, behind the fox.
+  // Mist lies on the far water and drifts between the trunks, behind the fox (denser on crash).
   vec2 flow = vec2(uPhase * 0.55, uTime * 0.02);
   vec2 fq = q * vec2(0.0034, 0.0105);
   float wisp = tsFbm(fq - flow + tsFbm(fq * 1.9 + flow * 0.4) * 0.9);
-  float bank = blob(q - vec2(q.x, 500.0), vec2(1.0, 62.0)) + 0.35 * blob(q - vec2(q.x, 610.0), vec2(1.0, 70.0)) * water;
-  float fog = smoothstep(0.34, 0.85, wisp) * bank * (0.45 + 1.0 * uMist) * smoothstep(1.0, 0.55, near);
-  vec3 fogColour = vec3(0.095, 0.155, 0.185) * (0.75 + 0.6 * wisp) * moon + light * 0.035;
-  c = mix(c, fogColour, clamp(fog, 0.0, 0.86));
+  float bank = blob(q - vec2(q.x, 500.0), vec2(1.0, 68.0)) + 0.42 * blob(q - vec2(q.x, 610.0), vec2(1.0, 78.0)) * water;
+  float fog = smoothstep(0.30, 0.84, wisp) * bank * (0.35 + (1.0 - uWarmth) * 0.55 + 1.0 * uMist) * smoothstep(1.0, 0.55, near);
+  vec3 fogColour = mix(vec3(0.075, 0.140, 0.210), vec3(0.145, 0.175, 0.165), uWarmth) * (0.75 + 0.6 * wisp) * moon + light * 0.045;
+  c = mix(c, fogColour, clamp(fog, 0.0, 0.90));
 
-  c *= night * mix(0.80, 1.10, uWarmth);
+  c *= night * mix(0.68, 1.18, uWarmth);
   o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.14)), gl_FragCoord.xy, uTime), 1.0);
 }
 `;
@@ -220,8 +224,11 @@ void main() {
   float r = length(p);
   float core = smoothstep(0.17, 0.05, r);
   float halo = pow(max(0.0, 1.0 - r), 3.2) * 0.62;
-  vec3 tint = vLook.w > 0.75 ? AMBER : vLook.w > 0.25 ? vec3(0.55, 0.72, 1.0) : TEAL;
-  vec3 c = (mix(tint, vec3(1.0), 0.72) * core * 1.1 + tint * halo) * strength;
+  vec3 baseTint = vLook.w > 0.75 ? AMBER : vLook.w > 0.25 ? vec3(0.55, 0.72, 1.0) : TEAL;
+  vec3 tint = vLook.w > 0.25 && vLook.w <= 0.75
+    ? baseTint
+    : mix(mix(TEAL, baseTint, 0.45), mix(baseTint, AMBER, 0.72), uWarmth);
+  vec3 c = (mix(tint, vec3(1.0), 0.72) * core * 1.15 + tint * halo * 1.15) * strength * mix(0.75, 1.25, uWarmth);
   if (vPlace.w < 0.5 && vPlace.z > 26.0) {
     // The nearest ones show beating wings.
     float beat = 0.5 + 0.5 * sin(uTime * 46.0 + vLook.x);
