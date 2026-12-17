@@ -18,6 +18,7 @@ use tokio::sync::broadcast::{error::RecvError, Receiver};
 pub const FRAME_EVENT: &str = "wallpaper://frame";
 pub const THEME_EVENT: &str = "wallpaper://theme";
 pub const DEFAULT_THEME: &str = "leek-field";
+pub const LAYERED_SCENE_THEME: &str = "layered-scene";
 /// theme-protocol: params are pushed about once per second; themes interpolate.
 const TICK: Duration = Duration::from_secs(1);
 
@@ -41,12 +42,12 @@ macro_rules! builtin {
     };
 }
 
-/// `layered-scene` is missing on purpose: it needs an imported layer pack first.
-const THEMES: [BuiltinTheme; 4] = [
+const THEMES: [BuiltinTheme; 5] = [
     builtin!("leek-field"),
     builtin!("city-night"),
     builtin!("aquarium"),
     builtin!("ink-flow"),
+    builtin!("layered-scene"),
 ];
 
 #[derive(Deserialize)]
@@ -246,6 +247,7 @@ pub struct WallpaperState {
     theme_id: &'static str,
     params: BTreeMap<String, f64>,
     pause: Option<tickerscape_wallpaper::PauseReason>,
+    frozen: bool,
 }
 
 fn emit_to_wallpapers<P: Serialize + Clone>(app: &AppHandle, event: &str, payload: P) {
@@ -287,10 +289,14 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Ids of the themes that can be applied now.
+/// Ids of the standard gallery themes (`layered-scene` is applied from Layer Studio).
 #[tauri::command]
 pub fn list_themes() -> Vec<&'static str> {
-    THEMES.iter().map(|t| t.id).collect()
+    THEMES
+        .iter()
+        .filter(|t| t.id != LAYERED_SCENE_THEME)
+        .map(|t| t.id)
+        .collect()
 }
 
 /// Switches the theme on every wallpaper window and remembers it.
@@ -378,7 +384,11 @@ fn reset_bindings_inner(
 
 /// What a wallpaper window needs when it loads, and what the settings UI shows.
 #[tauri::command]
-pub fn get_wallpaper_state(app: AppHandle, scenery: State<'_, Scenery>) -> WallpaperState {
+pub fn get_wallpaper_state(
+    app: AppHandle,
+    scenery: State<'_, Scenery>,
+    hotkey: State<'_, crate::hotkey::HotkeyState>,
+) -> WallpaperState {
     let enabled = wallpaper::is_open(&app);
     let inner = scenery.lock();
     WallpaperState {
@@ -386,6 +396,7 @@ pub fn get_wallpaper_state(app: AppHandle, scenery: State<'_, Scenery>) -> Wallp
         theme_id: inner.theme_id,
         params: inner.params.clone(),
         pause: tickerscape_wallpaper::power_state().pause_reason(),
+        frozen: hotkey.is_frozen(),
     }
 }
 

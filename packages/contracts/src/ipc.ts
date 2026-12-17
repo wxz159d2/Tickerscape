@@ -108,6 +108,13 @@ export interface WallpaperState {
   themeId: string;
   params: Record<string, number>;
   pause: PauseReason;
+  frozen: boolean;
+}
+
+export interface BossHotkeyState {
+  accelerator: string | null;
+  frozen: boolean;
+  conflict: boolean;
 }
 
 export interface PowerState {
@@ -151,6 +158,12 @@ export interface WallpaperEnabledEvent {
   enabled: boolean;
 }
 
+export interface ActiveLayerPack {
+  pack: ImportReport["pack"];
+  /** Map from layer filename (e.g. `00-background.png`) to PNG `data:image/png;base64,...` URI. */
+  files: Record<string, string>;
+}
+
 export interface IpcCommands {
   app_info: { args: Record<string, never>; result: AppInfo };
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
@@ -172,10 +185,16 @@ export interface IpcCommands {
   get_locale: { args: Record<string, never>; result: string | null };
   set_locale: { args: { locale: string }; result: void };
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
+  get_boss_hotkey: { args: Record<string, never>; result: BossHotkeyState };
+  set_boss_hotkey: { args: { accelerator: string }; result: void };
+  set_boss_hotkey_suspended: { args: { suspended: boolean }; result: void };
+  set_freeze: { args: { on: boolean }; result: void };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
   reset_bindings: { args: { themeId: string }; result: Binding[] };
   get_power_state: { args: Record<string, never>; result: PowerState };
   get_health: { args: Record<string, never>; result: DataHealthEvent[] };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };
+  apply_layer_pack: { args: { dir: string }; result: ImportReport };
+  get_active_layer_pack: { args: Record<string, never>; result: ActiveLayerPack | null };
 }

@@ -48,6 +48,8 @@ pub struct Settings {
     pub bindings: BTreeMap<String, Vec<Binding>>,
     /// Last selected UI locale (`en`, `zh-TW`, `zh-CN`, `ja`, `ko`).
     pub locale: Option<String>,
+    /// Global freeze shortcut accelerator (`None` = default, `Some("")` = disabled).
+    pub boss_hotkey: Option<String>,
 }
 
 /// Settings state managed by Tauri. Saves on every change.

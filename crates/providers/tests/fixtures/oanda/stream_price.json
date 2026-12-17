@@ -1,0 +1,1 @@
+{"type":"PRICE","instrument":"EUR_USD","time":"2026-12-17T10:00:05.250000000Z","status":"tradeable","tradeable":true,"bids":[{"price":"1.09070","liquidity":1000000}],"asks":[{"price":"1.09090","liquidity":1000000}],"closeoutBid":"1.09060","closeoutAsk":"1.09100"}

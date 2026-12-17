@@ -24,7 +24,7 @@
     type SceneParams,
   } from "@tickerscape/theme-layered-scene";
   import { formatLayerProblem, formatMessage } from "../lib/i18n.ts";
-  import { inspectLayerPack, isTauriRuntime } from "../lib/ipc.ts";
+  import { applyLayerPack, inspectLayerPack, isTauriRuntime } from "../lib/ipc.ts";
 
   interface Props {
     locale: Locale;
@@ -106,19 +106,40 @@
   // --- Tab 2: Import & Inspect ---
   let folderPath = $state("");
   let inspecting = $state(false);
+  let applying = $state(false);
   let inspectError = $state("");
+  let applySuccess = $state(false);
   let report = $state<ImportReport | null>(null);
 
   async function runInspect(): Promise<void> {
     if (!folderPath.trim()) return;
     inspecting = true;
     inspectError = "";
+    applySuccess = false;
     try {
       report = await inspectLayerPack(folderPath.trim());
     } catch (err) {
       inspectError = err instanceof Error ? err.message : String(err);
     } finally {
       inspecting = false;
+    }
+  }
+
+  async function runApplyToWallpaper(): Promise<void> {
+    if (!folderPath.trim()) return;
+    applying = true;
+    inspectError = "";
+    applySuccess = false;
+    try {
+      const result = await applyLayerPack(folderPath.trim());
+      report = result;
+      if (result.problems.length === 0) {
+        applySuccess = true;
+      }
+    } catch (err) {
+      inspectError = err instanceof Error ? err.message : String(err);
+    } finally {
+      applying = false;
     }
   }
 
@@ -377,6 +398,23 @@
               height: report.pack.canvas.height,
             })}
           </p>
+          <div class="demo-row">
+            <button
+              type="button"
+              class="btn-primary"
+              disabled={!isTauriRuntime() || applying || !folderPath.trim()}
+              onclick={() => void runApplyToWallpaper()}
+            >
+              {applying
+                ? t("layerStudio.import.applying")
+                : t("layerStudio.import.applyToWallpaper")}
+            </button>
+          </div>
+          {#if applySuccess}
+            <p class="banner ok" role="status" aria-live="polite">
+              {t("layerStudio.import.applied")}
+            </p>
+          {/if}
         {:else}
           <p class="banner err">
             {t("layerStudio.import.hasProblems", { count: report.problems.length })}

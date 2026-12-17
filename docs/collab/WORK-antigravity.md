@@ -61,6 +61,10 @@ cargo test --workspace
 
 依順序做。被擋住就跳到下一項，並在 PR 或收尾紀錄寫明原因。
 
+### 最優先：五款會動的內建主題（W08h）
+
+**先做這項，再做下面的 A 系列。** 規格見[優先工作單](WORK-2026-12-17-living-themes.md)：星夜湖畔、螢光池、旅人、黃昏田野、深海礁岩，每款都要有專屬的即時動態。並先重做現有的韭菜田與水族箱，讓主體融入底圖。
+
 ### A1 韭菜與魚接進主題（W08g）
 
 依 [WORK-2026-12-16-sprites.md](WORK-2026-12-16-sprites.md) 的階段 3，改由 antigravity 實作。可改：`themes/leek-field/`、`themes/aquarium/`。
@@ -121,7 +125,7 @@ cargo test --workspace
 
 ### A10 插畫主題的圖層（W08c）
 
-- [ ] 拆分已選定的星夜湖畔 C、螢光池 B、旅人 C。放在 `docs/design-studies/`，先不接進主題。
+已併入最優先項目 W08h，不另外做。
 
 ### A11 工坊作品設為桌布（W18）
 

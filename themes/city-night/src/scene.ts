@@ -174,11 +174,13 @@ export class RainWindowScene implements G.Scene<SceneFrame> {
 
   private drawWater(dt: number): void {
     const { gl, programs } = this;
-    // Running drops wipe the mist off; it slowly comes back.
-    G.use(gl, programs.fade, this.wipedNext, { src: this.wiped, keep: Math.exp(-dt / 11) });
-    G.fill(gl);
-    this.drawDrops(this.wipedNext, true, 1, 0.95);
-    [this.wiped, this.wipedNext] = [this.wipedNext, this.wiped];
+    if (dt > 0) {
+      // Running drops wipe the mist off; it slowly comes back.
+      G.use(gl, programs.fade, this.wipedNext, { src: this.wiped, keep: Math.exp(-dt / 11) });
+      G.fill(gl);
+      this.drawDrops(this.wipedNext, true, 1, 0.95);
+      [this.wiped, this.wipedNext] = [this.wipedNext, this.wiped];
+    }
     G.clear(gl, this.glass);
     this.drawDrops(this.glass, false, 0, 1);
   }

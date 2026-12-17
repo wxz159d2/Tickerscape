@@ -100,4 +100,60 @@ describe("WallpaperStage", () => {
     const fps = layers[0]!.sent.filter((m) => m.type === "fps");
     expect(fps.map((m) => m.target)).toEqual([10, 30]);
   });
+
+  it("discards stale async loads and preserves params arriving during load", async () => {
+    const { stage, layers } = setup();
+    let resolveSlow!: (v: unknown) => void;
+    const slow = stage.showAsync(
+      "a",
+      () => new Promise((resolve) => (resolveSlow = resolve)),
+      { mood: 0.2 },
+    );
+
+    // User switches to theme "b" before "a" finishes loading -> "a" must be discarded.
+    stage.show("b", { wind: 0.8 });
+    layers[0]!.ready();
+    resolveSlow({ type: "tickerscape:layer-pack", payload: {} });
+    await slow;
+    expect(layers.map((l) => l.themeId)).toEqual(["b"]);
+
+    // Params arriving while an async load is in flight are preserved for the new theme.
+    let resolveSecond!: (v: unknown) => void;
+    const second = stage.showAsync(
+      "a",
+      () => new Promise((resolve) => (resolveSecond = resolve)),
+      { mood: 0.1 },
+    );
+    stage.applyFrame({ t: 10, params: { mood: 0.95 }, events: [] });
+    resolveSecond({ type: "tickerscape:layer-pack", payload: {} });
+    await second;
+    expect(layers).toHaveLength(2);
+    layers[1]!.ready();
+    expect(layers[1]!.sent[0]).toMatchObject({ type: "init", params: { mood: 0.95 } });
+  });
+
+  it("keeps previous theme when async payload is null", async () => {
+    const { stage, layers } = setup();
+    stage.show("a");
+    layers[0]!.ready();
+    await stage.showAsync("b", async () => null);
+    expect(layers.map((l) => l.themeId)).toEqual(["a"]);
+    expect(layers[0]!.removed).toBe(false);
+  });
+
+  it("forwards freeze immediately to active and newly mounted themes", () => {
+    const { stage, layers } = setup();
+    stage.show("a");
+    layers[0]!.ready();
+    stage.setFreeze(true);
+    expect(layers[0]!.sent.at(-1)).toEqual({ type: "freeze", on: true });
+
+    // A theme mounted while frozen receives freeze=true right after init/session.
+    stage.show("b");
+    layers[1]!.ready();
+    expect(layers[1]!.sent.some((m) => m.type === "freeze" && m.on)).toBe(true);
+
+    stage.setFreeze(false);
+    expect(layers[1]!.sent.at(-1)).toEqual({ type: "freeze", on: false });
+  });
 });

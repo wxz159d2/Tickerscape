@@ -1,7 +1,9 @@
 //! Tauri entry point. Commands follow docs/contracts/ipc.md.
 
 mod commands;
+mod hotkey;
 mod keys;
+mod layer_store;
 mod scenery;
 mod settings;
 mod tray;
@@ -23,11 +25,14 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_settings(app);
         }))
+        .plugin(hotkey::plugin())
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::list_providers,
             commands::get_health,
             commands::inspect_layer_pack,
+            commands::apply_layer_pack,
+            commands::get_active_layer_pack,
             commands::get_power_state,
             commands::test_provider,
             commands::save_api_key,
@@ -46,12 +51,22 @@ pub fn run() {
             scenery::reset_bindings,
             tray::get_locale,
             tray::set_locale,
+            hotkey::get_boss_hotkey,
+            hotkey::set_boss_hotkey,
+            hotkey::set_boss_hotkey_suspended,
+            hotkey::set_freeze,
             wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {
-            let store = Store::open(&settings_dir(app.handle())?);
+            let config_dir = settings_dir(app.handle())?;
+            let store = Store::open(&config_dir);
             let saved = store.get();
+            let initial_theme = match saved.theme_id.as_deref() {
+                Some(scenery::LAYERED_SCENE_THEME) if !layer_store::has_active(&config_dir) => None,
+                _ => saved.theme_id.clone(),
+            };
             app.manage(store);
+            app.manage(hotkey::HotkeyState::default());
             app.manage(wallpaper::Switch::default());
             app.manage(Keys::new(keychain_service()));
             let mut hub = DataHub::new();
@@ -62,7 +77,7 @@ pub fn run() {
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
             commands::start_health_forwarding(app.handle().clone(), hub.health());
-            app.manage(starting_scenery(saved.theme_id, &saved.bindings)?);
+            app.manage(starting_scenery(initial_theme, &saved.bindings)?);
             scenery::start(app.handle().clone(), hub.quotes());
             app.manage(Core {
                 hub: tokio::sync::Mutex::new(hub),
@@ -71,6 +86,7 @@ pub fn run() {
             start_watchlist(app.handle().clone(), saved.watchlist);
             commands::start_health_watchdog(app.handle().clone());
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
+            hotkey::setup(app.handle(), saved.boss_hotkey.as_deref());
             tray::setup(
                 app.handle(),
                 wallpaper::is_open(app.handle()),
@@ -103,6 +119,7 @@ pub fn run() {
             api.prevent_exit();
         }
         RunEvent::Exit => {
+            hotkey::teardown(handle);
             if let Some(shioaji) = handle.try_state::<Arc<Service>>() {
                 shioaji.stop();
             }
@@ -111,6 +128,10 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+pub(crate) fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    settings_dir(app).map_err(|e| e.to_string())
 }
 
 /// `TICKERSCAPE_CONFIG_DIR` keeps development and test runs away from real settings.

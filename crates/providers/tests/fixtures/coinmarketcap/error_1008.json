@@ -1,0 +1,9 @@
+{
+  "status": {
+    "timestamp": "2026-12-17T09:41:50.105Z",
+    "error_code": "1008",
+    "error_message": "You've exceeded your API Key's HTTP request rate limit.",
+    "elapsed": 0,
+    "credit_count": 0
+  }
+}
