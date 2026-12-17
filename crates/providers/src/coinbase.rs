@@ -16,14 +16,19 @@ use std::time::Duration;
 use tickerscape_hub::Backoff;
 use tickerscape_provider::*;
 use tokio::sync::Mutex;
-use tokio::time::Instant;
+use tokio::time::{timeout, Instant, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::Message;
+
+use crate::time::local_to_ms;
 
 const DEFAULT_WS_URL: &str = "wss://ws-feed.exchange.coinbase.com";
 const DEFAULT_REST_BASE: &str = "https://api.exchange.coinbase.com";
 const EXCHANGE: &str = "COINBASE";
 const PRODUCTS_PATH: &str = "/products";
 const PRODUCTS_MAX_AGE: Duration = Duration::from_secs(3600);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+const PING_EVERY: Duration = Duration::from_secs(60);
+const SILENCE: Duration = Duration::from_secs(180);
 
 type Products = Arc<Vec<Product>>;
 
@@ -155,33 +160,7 @@ pub fn parse_ticker(text: &str) -> Option<Quote> {
 fn parse_iso8601_ms(s: &str) -> Option<i64> {
     let s = s.strip_suffix('Z')?;
     let (date, time) = s.split_once('T')?;
-    let mut dp = date.split('-');
-    let year: i32 = dp.next()?.parse().ok()?;
-    let month: u32 = dp.next()?.parse().ok()?;
-    let day: u32 = dp.next()?.parse().ok()?;
-    let (hms, frac) = match time.split_once('.') {
-        Some((h, f)) => (h, f),
-        None => (time, "0"),
-    };
-    let mut tp = hms.split(':');
-    let hour: i64 = tp.next()?.parse().ok()?;
-    let min: i64 = tp.next()?.parse().ok()?;
-    let sec: i64 = tp.next()?.parse().ok()?;
-    let ms_str = &frac[..frac.len().min(3)];
-    let ms: i64 = format!("{ms_str:0<3}").parse().ok()?;
-    let days = days_from_civil(year, month, day);
-    Some((days * 86_400 + hour * 3600 + min * 60 + sec) * 1000 + ms)
-}
-
-fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
-    let y = i64::from(year) - i64::from(month <= 2);
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let m = i64::from(month);
-    let d = i64::from(day);
-    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
+    local_to_ms(date, time, 0)
 }
 
 const QUOTE_ORDER: [&str; 4] = ["USD", "USDC", "USDT", "EUR"];
@@ -350,15 +329,19 @@ async fn run_stream(
 ) -> StreamEnd {
     let connected = tokio::select! {
         _ = &mut *cancel => return StreamEnd::Cancelled,
-        res = tokio_tungstenite::connect_async(url) => res,
+        res = timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(url)) => res,
     };
-    let Ok((mut ws, _)) = connected else {
+    let Ok(Ok((mut ws, _))) = connected else {
         return StreamEnd::Disconnected(false);
     };
     if ws.send(Message::Text(sub_msg.into())).await.is_err() {
         return StreamEnd::Disconnected(false);
     }
     let mut had_quote = false;
+    let mut last_activity = Instant::now();
+    let mut ping = tokio::time::interval(PING_EVERY);
+    ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    ping.tick().await;
     loop {
         tokio::select! {
             _ = &mut *cancel => {
@@ -367,6 +350,7 @@ async fn run_stream(
             }
             msg = ws.next() => match msg {
                 Some(Ok(Message::Text(text))) => {
+                    last_activity = Instant::now();
                     if let Some(q) = parse_ticker(text.as_ref()) {
                         had_quote = true;
                         if tx.send(q).await.is_err() {
@@ -375,12 +359,24 @@ async fn run_stream(
                     }
                 }
                 Some(Ok(Message::Ping(p))) => {
+                    last_activity = Instant::now();
                     let _ = ws.send(Message::Pong(p)).await;
+                }
+                Some(Ok(Message::Pong(_))) => {
+                    last_activity = Instant::now();
                 }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => {
                     return StreamEnd::Disconnected(had_quote);
                 }
                 _ => {}
+            },
+            _ = ping.tick() => {
+                if last_activity.elapsed() >= SILENCE {
+                    return StreamEnd::Disconnected(had_quote);
+                }
+                if ws.send(Message::Ping(Vec::new().into())).await.is_err() {
+                    return StreamEnd::Disconnected(had_quote);
+                }
             }
         }
     }
@@ -443,31 +439,55 @@ mod tests {
         assert_eq!(hits[1].id.to_string(), "COINBASE:BTC-EUR");
     }
 
+    #[test]
+    fn parse_iso8601_handles_non_ascii_without_panicking() {
+        assert_eq!(
+            parse_iso8601_ms("2026-12-17T01:00:00.250000Z"),
+            Some(1_797_469_200_250)
+        );
+        assert_eq!(parse_iso8601_ms("2026-12-17T01:00:00.日本語Z"), None);
+    }
+
     #[tokio::test]
     async fn streams_quotes_from_local_mock_ws_and_handles_http_search() {
-        // Local mock HTTP server for /products
+        // Local mock HTTP server for /products: reads complete request headers
+        // until \r\n\r\n and waits for client EOF before dropping the socket so
+        // the OS never sends TCP RST while reqwest is still reading.
         let http_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let http_addr = http_listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            if let Ok((mut sock, _)) = http_listener.accept().await {
-                let mut buf = [0u8; 1024];
-                let _ = sock.read(&mut buf).await;
-                let body = r#"[{"id":"BTC-USD","base_currency":"BTC","quote_currency":"USD","status":"online"}]"#;
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    body.len(),
-                    body
-                );
-                let _ = sock.write_all(resp.as_bytes()).await;
-                let _ = sock.flush().await;
-                let _ = sock.shutdown().await;
+        let http_server = tokio::spawn(async move {
+            while let Ok((mut sock, _)) = http_listener.accept().await {
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    let body = r#"[{"id":"BTC-USD","base_currency":"BTC","quote_currency":"USD","status":"online"}]"#;
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    // Wait for the client to finish reading the Content-Length body
+                    // and close its side (Connection: close) before shutting down
+                    // so Windows loopback never races FIN/RST with SendRequest.
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                    let _ = sock.shutdown().await;
+                });
             }
         });
 
         // Local mock WebSocket server for ticker stream
         let ws_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let ws_addr = ws_listener.local_addr().unwrap();
-        tokio::spawn(async move {
+        let ws_server = tokio::spawn(async move {
             if let Ok((stream, _)) = ws_listener.accept().await {
                 let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
                 // Read subscribe frame
@@ -497,5 +517,7 @@ mod tests {
         assert_eq!(q.asset.to_string(), "COINBASE:BTC-USD");
         assert_eq!(q.price, Decimal::from(95000));
         drop(handle);
+        http_server.abort();
+        ws_server.abort();
     }
 }
