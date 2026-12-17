@@ -132,5 +132,8 @@
   "settings.shioaji.error.download_failed": "下載失敗，請檢查網路連線後重試。",
   "settings.shioaji.error.checksum_mismatch": "下載檔案的雜湊核對不符，為確保安全已自動刪除。",
   "settings.shioaji.error.disk_error": "磁碟寫入或刪除失敗，請檢查資料夾權限與剩餘空間。",
-  "settings.shioaji.error.generic": "服務操作失敗，請稍後再試。"
+  "settings.shioaji.error.generic": "服務操作失敗，請稍後再試。",
+  "settings.health.ok": "正常",
+  "settings.health.delayed": "延遲",
+  "settings.health.down": "中斷"
 }

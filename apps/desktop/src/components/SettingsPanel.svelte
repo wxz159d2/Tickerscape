@@ -2,6 +2,7 @@
   import { onDestroy, onMount, tick } from "svelte";
   import type {
     AssetInfo,
+    DataHealthEvent,
     DataQuoteEvent,
     Locale,
     Market,
@@ -22,6 +23,7 @@
   import {
     getWatchlist,
     isTauriRuntime,
+    listenHealth,
     listenQuotes,
     listProviders,
     removeApiKey,
@@ -374,7 +376,9 @@
   let bossFrozen = $state(false);
   let colorOverride = $state<MarketColorConvention | "auto">("auto");
   let liveQuotes = $state<Record<string, DataQuoteEvent>>({});
+  let providerHealth = $state<Record<string, DataHealthEvent>>({});
   let unlistenQuotes: (() => void) | null = null;
+  let unlistenHealth: (() => void) | null = null;
   let destroyed = false;
 
   const effectiveColors = $derived<MarketColorConvention>(
@@ -406,12 +410,25 @@
         unlistenQuotes = unlisten;
       }
     });
+    void listenHealth((ev) => {
+      if (!destroyed) {
+        providerHealth = { ...providerHealth, [ev.provider]: ev };
+      }
+    }).then((unlisten) => {
+      if (destroyed) {
+        unlisten();
+      } else {
+        unlistenHealth = unlisten;
+      }
+    });
   });
 
   onDestroy(() => {
     destroyed = true;
     unlistenQuotes?.();
     unlistenQuotes = null;
+    unlistenHealth?.();
+    unlistenHealth = null;
   });
 </script>
 
@@ -469,6 +486,7 @@
           {@const canTest = inTauri && isRegistered}
           {@const testRes = testResults[provider.id]}
           {@const keyMsg = keyFeedback[provider.id]}
+          {@const healthEv = providerHealth[provider.id]}
           <article class="provider-card" id={`provider-card-${provider.id}`}>
             <div class="provider-head">
               <div>
@@ -476,6 +494,16 @@
                 <span class="meta-code">{provider.connection}</span>
               </div>
               <div class="badges">
+                {#if healthEv}
+                  <span
+                    class="tag"
+                    class:saved={healthEv.state === "ok"}
+                    class:warn={healthEv.state === "delayed"}
+                    class:status-err={healthEv.state === "down"}
+                  >
+                    {t(`settings.health.${healthEv.state}`)}
+                  </span>
+                {/if}
                 {#if isPlanned}
                   <span class="tag planned">{t("settings.wizard.planned")}</span>
                 {/if}

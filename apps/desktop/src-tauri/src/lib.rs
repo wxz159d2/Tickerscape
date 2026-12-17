@@ -52,6 +52,7 @@ pub fn run() {
                 hub.register(adapter);
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
+            commands::start_health_forwarding(app.handle().clone(), hub.health());
             app.manage(starting_scenery(saved.theme_id)?);
             scenery::start(app.handle().clone(), hub.quotes());
             app.manage(Core {

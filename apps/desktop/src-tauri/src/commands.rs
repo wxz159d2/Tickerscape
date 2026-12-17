@@ -439,6 +439,28 @@ pub fn start_quote_forwarding(
     });
 }
 
+/// Forwards provider connection health events (`data://health`) to the settings window.
+pub fn start_health_forwarding(
+    app: AppHandle,
+    mut rx: tokio::sync::broadcast::Receiver<tickerscape_hub::HealthEvent>,
+) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(ev) => {
+                    if let Err(e) = app.emit_to("settings", "data://health", &ev) {
+                        tracing::warn!("cannot emit health: {e}");
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::warn!("settings UI skipped {n} health events");
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
+}
+
 /// Checks a folder of layer PNGs against docs/contracts/layer-pack.md.
 /// Problems are returned as codes; the UI localizes them.
 #[tauri::command]

@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AppInfo,
   AssetInfo,
+  DataHealthEvent,
   DataQuoteEvent,
   ImportReport,
   PowerState,
@@ -101,6 +102,14 @@ export async function inspectLayerPack(dir: string): Promise<ImportReport> {
 
 export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Promise<UnlistenFn> {
   return listen<DataQuoteEvent>("data://quote", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenHealth(
+  handler: (health: DataHealthEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<DataHealthEvent>("data://health", (event) => {
     handler(event.payload);
   });
 }

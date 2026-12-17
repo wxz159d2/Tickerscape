@@ -132,5 +132,8 @@
   "settings.shioaji.error.download_failed": "다운로드에 실패했습니다. 네트워크 연결을 확인한 뒤 다시 시도하세요.",
   "settings.shioaji.error.checksum_mismatch": "다운로드한 파일의 해시가 일치하지 않아 보안을 위해 삭제했습니다.",
   "settings.shioaji.error.disk_error": "파일을 쓰거나 삭제할 수 없습니다. 폴더 권한과 디스크 공간을 확인하세요.",
-  "settings.shioaji.error.generic": "서비스 작업에 실패했습니다. 다시 시도해 주세요."
+  "settings.shioaji.error.generic": "서비스 작업에 실패했습니다. 다시 시도해 주세요.",
+  "settings.health.ok": "정상",
+  "settings.health.delayed": "지연",
+  "settings.health.down": "연결 끊김"
 }
