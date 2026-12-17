@@ -1,7 +1,7 @@
 //! A child process that ends with Tickerscape.
 //!
 //! Windows ties it to a job object. Elsewhere a small `sh` script sits in
-//! between and watches a pipe that only Tickerscape holds open: when the pipe
+//! between and watches a pipe from Tickerscape: when a line arrives or the pipe
 //! closes, for whatever reason, the script stops the program.
 
 use std::io;
@@ -22,7 +22,7 @@ exec 3<&0
 "$0" "$@" </dev/null 3<&- &
 program=$!
 (
-  cat <&3 >/dev/null
+  read -r _ <&3
   kill "$program"
   sleep 3
   kill -9 "$program"
@@ -113,10 +113,25 @@ impl Guarded {
     /// Ends the program now. Dropping does the same.
     pub fn stop(&self) {
         #[cfg(target_os = "windows")]
-        let guard = &self.job;
+        drop(
+            self.job
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+        );
         #[cfg(not(target_os = "windows"))]
-        let guard = &self.leash;
-        drop(guard.lock().unwrap_or_else(PoisonError::into_inner).take());
+        {
+            let leash = self
+                .leash
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            // Closing the pipe is not enough on macOS: a program started at the
+            // same moment can inherit our end and keep it open.
+            if let Some(Ok(pipe)) = leash.map(|l| l.into_owned_fd()) {
+                let _ = io::Write::write_all(&mut std::fs::File::from(pipe), b"\n");
+            }
+        }
     }
 
     /// The exit status once the program has ended by itself.
@@ -138,6 +153,12 @@ impl Guarded {
             let _ = tokio::time::timeout(Duration::from_secs(1), reader).await;
         }
         self.output()
+    }
+}
+
+impl Drop for Guarded {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -242,6 +263,26 @@ mod tests {
         assert_stops(&dir.path().join("ticks"), || p.stop()).await;
         assert!(p.exited().is_some());
         p.stop();
+    }
+
+    /// On macOS another program can inherit our end of the pipe by accident.
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn stops_even_if_another_program_holds_the_pipe() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = run(ticking(), dir.path(), &[]);
+        let copy = {
+            use std::os::fd::AsFd;
+            let leash = p.leash.lock().unwrap();
+            leash
+                .as_ref()
+                .unwrap()
+                .as_fd()
+                .try_clone_to_owned()
+                .unwrap()
+        };
+        assert_stops(&dir.path().join("ticks"), || drop(p)).await;
+        drop(copy);
     }
 
     /// Runs this test binary again as a stand-in for Tickerscape, kills it the
