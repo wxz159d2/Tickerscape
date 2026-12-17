@@ -1,9 +1,9 @@
 # 0018 採用 `tauri-plugin-global-shortcut` 實作全域快捷鍵（老闆鍵）
 
-- 狀態：提案
+- 狀態：已採納
 - 日期：2026-12-17
 - 提出者：antigravity
-- 核准：待 human 核准
+- 核准：human（2026-12-17 核准）
 
 ## 背景
 
@@ -22,3 +22,4 @@ W10 需要支援「全域快捷鍵」（老闆鍵）：使用者在任何視窗�
 
 - 新增一個 Tauri 官方相依套件 `tauri-plugin-global-shortcut`（Apache-2.0 OR MIT），符合決策 0015 的授權相容要求。
 - Windows 與 macOS 皆可在任意視窗按下自訂快捷鍵並立即送出 `app://freeze` 事件；若與其他程式衝突，核心回傳 `hotkey_conflict` 錯誤代碼由介面以五語系提示使用者更換快捷鍵。
+- 預設快捷鍵為 `Ctrl+Alt+Shift+F9`（human 一併核准），避免占用 VS Code 與 Visual Studio 的 `Ctrl+Shift+B`。使用者可自行更改或停用。
