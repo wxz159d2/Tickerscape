@@ -1,0 +1,9 @@
+{
+  "status": {
+    "timestamp": "2026-12-17T09:41:50.105Z",
+    "error_code": "1002",
+    "error_message": "API key missing.",
+    "elapsed": 0,
+    "credit_count": 0
+  }
+}
