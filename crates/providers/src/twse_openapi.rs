@@ -17,15 +17,17 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tickerscape_provider::*;
 use tokio::sync::Mutex;
-use tokio::time::{Instant, MissedTickBehavior};
+use tokio::time::Instant;
 
 use crate::time::local_to_ms;
 
 const DEFAULT_TWSE_URL: &str = "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL";
 const DEFAULT_TPEX_URL: &str = "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes";
-/// EOD data updates once per trading day; 30 minutes keeps freshness without hammering open data.
-const CACHE_MAX_AGE: Duration = Duration::from_secs(30 * 60);
+/// Cache TTL is shorter than the 30-minute poll interval so every scheduled poll refreshes cleanly.
+const CACHE_MAX_AGE: Duration = Duration::from_secs(25 * 60);
 const POLL_INTERVAL: Duration = Duration::from_secs(30 * 60);
+/// Starting backoff when initial or partial download fails (doubles up to `POLL_INTERVAL`).
+const RETRY_BASE: Duration = Duration::from_secs(30);
 const TAIPEI_UTC_OFFSET: i64 = 8;
 
 #[derive(Debug, Clone)]
@@ -33,6 +35,12 @@ pub struct StockSnapshot {
     pub asset: AssetId,
     pub name: String,
     pub quote: Quote,
+}
+
+#[derive(Debug, Default, Clone)]
+struct ExchangeData {
+    quotes: HashMap<AssetId, StockSnapshot>,
+    known: HashSet<AssetId>,
 }
 
 /// Separate tracking of listed codes vs. stocks that actually traded today, plus
@@ -46,16 +54,23 @@ struct MarketData {
     tpex_loaded: bool,
 }
 
+#[derive(Default)]
+struct ExchangeCache {
+    twse: Option<(Instant, ExchangeData)>,
+    tpex: Option<(Instant, ExchangeData)>,
+}
+
 struct Client {
     twse_url: String,
     tpex_url: String,
     http: reqwest::Client,
-    cache: Mutex<Option<(Instant, Arc<MarketData>)>>,
+    cache: Mutex<ExchangeCache>,
 }
 
 pub struct TwseOpenApi {
     client: Arc<Client>,
     poll_interval: Duration,
+    retry_base: Duration,
 }
 
 impl Default for TwseOpenApi {
@@ -66,13 +81,32 @@ impl Default for TwseOpenApi {
 
 impl TwseOpenApi {
     pub fn new() -> Self {
-        Self::with_endpoints(DEFAULT_TWSE_URL, DEFAULT_TPEX_URL, POLL_INTERVAL)
+        Self::with_timings(
+            DEFAULT_TWSE_URL,
+            DEFAULT_TPEX_URL,
+            POLL_INTERVAL,
+            RETRY_BASE,
+        )
     }
 
     pub fn with_endpoints(
         twse_url: impl Into<String>,
         tpex_url: impl Into<String>,
         poll_interval: Duration,
+    ) -> Self {
+        Self::with_timings(
+            twse_url,
+            tpex_url,
+            poll_interval,
+            RETRY_BASE.min(poll_interval),
+        )
+    }
+
+    fn with_timings(
+        twse_url: impl Into<String>,
+        tpex_url: impl Into<String>,
+        poll_interval: Duration,
+        retry_base: Duration,
     ) -> Self {
         let twse_url = twse_url.into();
         let tpex_url = tpex_url.into();
@@ -92,9 +126,10 @@ impl TwseOpenApi {
                 twse_url,
                 tpex_url,
                 http,
-                cache: Mutex::new(None),
+                cache: Mutex::new(ExchangeCache::default()),
             }),
             poll_interval,
+            retry_base,
         }
     }
 }
@@ -102,59 +137,82 @@ impl TwseOpenApi {
 impl Client {
     async fn snapshots(&self) -> Result<Arc<MarketData>, AdapterError> {
         let mut guard = self.cache.lock().await;
-        if let Some((at, data)) = guard.as_ref() {
-            if at.elapsed() < CACHE_MAX_AGE {
-                return Ok(Arc::clone(data));
-            }
-        }
         let fallback_ts = now_ms();
-        let mut data = MarketData::default();
-
-        let twse_res = self.fetch_json::<Vec<TwseRow>>(&self.twse_url).await;
-        let tpex_res = self.fetch_json::<Vec<TpexRow>>(&self.tpex_url).await;
-
         let mut last_err = None;
-        match twse_res {
-            Ok(rows) => {
-                data.twse_loaded = true;
-                for row in rows {
-                    if let Ok(id) = AssetId::new("TWSE", row.code.trim()) {
-                        data.known.insert(id);
-                    }
-                    if let Some(snap) = parse_twse_row(&row, fallback_ts) {
-                        data.quotes.insert(snap.asset.clone(), snap);
-                    }
-                }
-            }
-            Err(e) => last_err = Some(e),
-        }
 
-        match tpex_res {
-            Ok(rows) => {
-                data.tpex_loaded = true;
-                for row in rows {
-                    if let Ok(id) = AssetId::new("TPEX", row.code.trim()) {
-                        data.known.insert(id);
+        // Cache TWSE and TPEx independently so retrying a failed exchange never
+        // re-downloads the exchange that already succeeded.
+        let twse_fresh = guard
+            .twse
+            .as_ref()
+            .is_some_and(|(at, _)| at.elapsed() < CACHE_MAX_AGE);
+        if !twse_fresh {
+            match self.fetch_json::<Vec<TwseRow>>(&self.twse_url).await {
+                Ok(rows) => {
+                    let mut ex = ExchangeData::default();
+                    for row in rows {
+                        if let Ok(id) = AssetId::new("TWSE", row.code.trim()) {
+                            ex.known.insert(id);
+                        }
+                        if let Some(snap) = parse_twse_row(&row, fallback_ts) {
+                            ex.quotes.insert(snap.asset.clone(), snap);
+                        }
                     }
-                    if let Some(snap) = parse_tpex_row(&row, fallback_ts) {
-                        data.quotes.insert(snap.asset.clone(), snap);
-                    }
+                    guard.twse = Some((Instant::now(), ex));
                 }
-            }
-            Err(e) => {
-                if last_err.is_none() {
+                Err(e) => {
+                    guard.twse = None;
                     last_err = Some(e);
                 }
             }
+        }
+
+        let tpex_fresh = guard
+            .tpex
+            .as_ref()
+            .is_some_and(|(at, _)| at.elapsed() < CACHE_MAX_AGE);
+        if !tpex_fresh {
+            match self.fetch_json::<Vec<TpexRow>>(&self.tpex_url).await {
+                Ok(rows) => {
+                    let mut ex = ExchangeData::default();
+                    for row in rows {
+                        if let Ok(id) = AssetId::new("TPEX", row.code.trim()) {
+                            ex.known.insert(id);
+                        }
+                        if let Some(snap) = parse_tpex_row(&row, fallback_ts) {
+                            ex.quotes.insert(snap.asset.clone(), snap);
+                        }
+                    }
+                    guard.tpex = Some((Instant::now(), ex));
+                }
+                Err(e) => {
+                    guard.tpex = None;
+                    if last_err.is_none() {
+                        last_err = Some(e);
+                    }
+                }
+            }
+        }
+
+        let mut data = MarketData::default();
+        if let Some((_, twse)) = &guard.twse {
+            data.twse_loaded = true;
+            data.known.extend(twse.known.iter().cloned());
+            data.quotes
+                .extend(twse.quotes.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        if let Some((_, tpex)) = &guard.tpex {
+            data.tpex_loaded = true;
+            data.known.extend(tpex.known.iter().cloned());
+            data.quotes
+                .extend(tpex.quotes.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
 
         if !data.twse_loaded && !data.tpex_loaded {
             return Err(last_err.unwrap_or_else(|| AdapterError::Network("fetch failed".into())));
         }
 
-        let arc = Arc::new(data);
-        *guard = Some((Instant::now(), Arc::clone(&arc)));
-        Ok(arc)
+        Ok(Arc::new(data))
     }
 
     async fn fetch_json<T: for<'de> Deserialize<'de>>(&self, url: &str) -> Result<T, AdapterError> {
@@ -448,23 +506,36 @@ impl ProviderAdapter for TwseOpenApi {
         let client = Arc::clone(&self.client);
         let assets = assets.to_vec();
         let poll_interval = self.poll_interval;
+        let retry_base = self.retry_base;
         tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(poll_interval);
-            ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
+            let mut retry_delay = retry_base;
             loop {
-                tokio::select! {
-                    _ = &mut cancel => return,
-                    _ = ticker.tick() => {
-                        if let Ok(data) = client.snapshots().await {
-                            for a in &assets {
-                                if let Some(snap) = data.quotes.get(a) {
-                                    if tx.send(snap.quote.clone()).await.is_err() {
-                                        return;
-                                    }
+                let complete = match client.snapshots().await {
+                    Ok(data) => {
+                        for a in &assets {
+                            if let Some(snap) = data.quotes.get(a) {
+                                if tx.send(snap.quote.clone()).await.is_err() {
+                                    return;
                                 }
                             }
                         }
+                        data.twse_loaded && data.tpex_loaded
                     }
+                    Err(_) => false,
+                };
+
+                let wait = if complete {
+                    retry_delay = retry_base;
+                    poll_interval
+                } else {
+                    let d = retry_delay;
+                    retry_delay = (retry_delay * 2).min(poll_interval);
+                    d
+                };
+
+                tokio::select! {
+                    _ = &mut cancel => return,
+                    _ = tokio::time::sleep(wait) => {}
                 }
             }
         });
@@ -693,6 +764,115 @@ mod tests {
         assert!(ids.contains("TPEX:8069"));
         assert!(q1.delayed && q2.delayed);
 
+        h1.abort();
+        h2.abort();
+    }
+
+    #[tokio::test]
+    async fn retries_quickly_after_failure_without_refetching_cached_exchange() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // TWSE succeeds immediately on attempt 1; count hits to ensure it is NOT re-fetched on retry.
+        let twse_hits = Arc::new(AtomicUsize::new(0));
+        let twse_hits_srv = Arc::clone(&twse_hits);
+        let twse_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let twse_addr = twse_listener.local_addr().unwrap();
+        let h1 = tokio::spawn(async move {
+            let body = r#"[{"Date":"1151216","Code":"2330","Name":"台積電","ClosingPrice":"1050.00","Change":"+50.00","TradeVolume":"30000000"}]"#;
+            while let Ok((mut sock, _)) = twse_listener.accept().await {
+                let hits = Arc::clone(&twse_hits_srv);
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        // TPEx fails with HTTP 500 on attempt 1, then succeeds on attempt 2.
+        let tpex_hits = Arc::new(AtomicUsize::new(0));
+        let tpex_hits_srv = Arc::clone(&tpex_hits);
+        let tpex_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let tpex_addr = tpex_listener.local_addr().unwrap();
+        let h2 = tokio::spawn(async move {
+            let ok_body = r#"[{"Date":"1151216","SecuritiesCompanyCode":"8069","CompanyName":"元太","Close":"280.00","Change":"-7.00","TradingShares":"5000000"}]"#;
+            while let Ok((mut sock, _)) = tpex_listener.accept().await {
+                let hits = Arc::clone(&tpex_hits_srv);
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    let attempt = hits.fetch_add(1, Ordering::SeqCst);
+                    let (status, body) = if attempt == 0 {
+                        ("500 Internal Server Error", "temporary outage")
+                    } else {
+                        ("200 OK", ok_body)
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        // Poll interval is 30 minutes, retry base is 30ms -> retry must succeed well under 1s.
+        let adapter = TwseOpenApi::with_timings(
+            format!("http://{twse_addr}"),
+            format!("http://{tpex_addr}"),
+            POLL_INTERVAL,
+            Duration::from_millis(30),
+        );
+        let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+        let handle = adapter
+            .subscribe(
+                &["TWSE:2330".parse().unwrap(), "TPEX:8069".parse().unwrap()],
+                tx,
+            )
+            .await
+            .unwrap();
+
+        let mut seen = HashSet::new();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while seen.len() < 2 {
+            let q = tokio::time::timeout_at(deadline, rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            seen.insert(q.asset.to_string());
+        }
+        assert!(seen.contains("TWSE:2330"));
+        assert!(seen.contains("TPEX:8069"));
+        // TWSE succeeded on attempt 1 and was served from cache during TPEx retry.
+        assert_eq!(twse_hits.load(Ordering::SeqCst), 1);
+        assert_eq!(tpex_hits.load(Ordering::SeqCst), 2);
+
+        drop(handle);
         h1.abort();
         h2.abort();
     }
