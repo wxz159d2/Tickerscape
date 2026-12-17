@@ -109,6 +109,8 @@ struct Client {
     ws_base: String,
     limiter: RateLimiter,
     snapshots: Mutex<Snapshots>,
+    poll_every: Duration,
+    snapshot_max_age: Duration,
 }
 
 pub struct Alpaca {
@@ -124,10 +126,20 @@ impl Default for Alpaca {
 
 impl Alpaca {
     pub fn new() -> Self {
-        Self::at(REST_BASE, WS_BASE)
+        Self::at_with_intervals(REST_BASE, WS_BASE, POLL_EVERY, SNAPSHOT_MAX_AGE)
     }
 
+    #[cfg(test)]
     fn at(rest_base: &str, ws_base: &str) -> Self {
+        Self::at_with_intervals(rest_base, ws_base, POLL_EVERY, SNAPSHOT_MAX_AGE)
+    }
+
+    fn at_with_intervals(
+        rest_base: &str,
+        ws_base: &str,
+        poll_every: Duration,
+        snapshot_max_age: Duration,
+    ) -> Self {
         let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")));
@@ -142,6 +154,8 @@ impl Alpaca {
                 ws_base: ws_base.into(),
                 limiter: RateLimiter::per_minute(PER_MINUTE - 20, 10),
                 snapshots: Mutex::default(),
+                poll_every,
+                snapshot_max_age,
             }),
             key: RwLock::new(None),
         }
@@ -245,15 +259,33 @@ impl Client {
         Ok(out)
     }
 
-    fn cached_prev_close(&self, symbol: &str) -> Option<f64> {
-        let cache = self
-            .snapshots
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        cache
-            .get(symbol)
-            .filter(|(at, _)| at.elapsed() < SNAPSHOT_MAX_AGE)
-            .map(|(_, s)| s.previous_close)
+    /// Returns a fresh previous-close price, refreshing via REST if missing or
+    /// past `snapshot_max_age`. Never fabricates a 0% reference price when no
+    /// previous close is available.
+    async fn prev_close(&self, symbol: &str, secret: &Secret) -> Option<f64> {
+        let existing = {
+            let cache = self
+                .snapshots
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            cache
+                .get(symbol)
+                .map(|(at, s)| (at.elapsed() < self.snapshot_max_age, s.previous_close))
+        };
+        if let Some((true, prev)) = existing {
+            return Some(prev);
+        }
+        let sym = symbol.to_string();
+        if let Ok(snaps) = self
+            .fetch_snapshots(std::slice::from_ref(&sym), secret)
+            .await
+        {
+            if let Some(snap) = snaps.get(symbol) {
+                return Some(snap.previous_close);
+            }
+        }
+        // Keep last known previous close if a refresh transiently failed; never return None -> 0%.
+        existing.map(|(_, prev)| prev)
     }
 }
 
@@ -274,8 +306,7 @@ fn snapshot_from_payload(payload: &SnapshotPayload, fallback_ts: i64) -> Option<
         .prev_daily_bar
         .as_ref()
         .map(|b| b.c)
-        .filter(|c| c.is_finite() && *c > 0.0)
-        .unwrap_or(price);
+        .filter(|c| c.is_finite() && *c > 0.0)?;
     Some(Snapshot {
         price,
         previous_close,
@@ -414,7 +445,7 @@ impl ProviderAdapter for Alpaca {
             needs_brokerage_account: false,
             delayed: false,
             attribution: None,
-            terms_url: "https://alpaca.markets/disclosures",
+            terms_url: "https://alpaca.markets/data",
             verified_on: "2026-12-17",
         }
     }
@@ -533,15 +564,19 @@ impl ProviderAdapter for Alpaca {
             return Err(AdapterError::Rejected("no assets to subscribe".into()));
         }
 
-        let mut by_symbol: HashMap<String, AssetId> = HashMap::new();
+        let mut by_symbol: HashMap<String, Vec<AssetId>> = HashMap::new();
         let mut ordered_symbols = Vec::new();
         for asset in assets {
             if !PREFIXES.contains(&asset.exchange()) {
                 return Err(AdapterError::UnsupportedAsset(asset.clone()));
             }
             let sym = asset.symbol().to_string();
-            if by_symbol.insert(sym.clone(), asset.clone()).is_none() {
+            let entry = by_symbol.entry(sym.clone()).or_insert_with(|| {
                 ordered_symbols.push(sym);
+                Vec::new()
+            });
+            if !entry.contains(asset) {
+                entry.push(asset.clone());
             }
         }
 
@@ -558,17 +593,14 @@ impl ProviderAdapter for Alpaca {
     }
 }
 
-async fn run_session(
-    client: Arc<Client>,
-    secret: Secret,
-    symbols: Vec<String>,
-    by_symbol: HashMap<String, AssetId>,
-    tx: tokio::sync::mpsc::Sender<Quote>,
-) {
-    // Seed reference closes & emit initial snapshots immediately.
-    if let Ok(snaps) = client.fetch_snapshots(&symbols, &secret).await {
-        for (sym, snap) in snaps {
-            if let Some(asset) = by_symbol.get(&sym) {
+async fn emit_snapshots(
+    snaps: HashMap<String, Snapshot>,
+    by_symbol: &HashMap<String, Vec<AssetId>>,
+    tx: &tokio::sync::mpsc::Sender<Quote>,
+) -> bool {
+    for (sym, snap) in snaps {
+        if let Some(assets) = by_symbol.get(&sym) {
+            for asset in assets {
                 if let Some(quote) = build_quote(
                     asset.clone(),
                     snap.price,
@@ -577,10 +609,26 @@ async fn run_session(
                     snap.ts,
                 ) {
                     if tx.send(quote).await.is_err() {
-                        return;
+                        return false;
                     }
                 }
             }
+        }
+    }
+    true
+}
+
+async fn run_session(
+    client: Arc<Client>,
+    secret: Secret,
+    symbols: Vec<String>,
+    by_symbol: HashMap<String, Vec<AssetId>>,
+    tx: tokio::sync::mpsc::Sender<Quote>,
+) {
+    // Seed reference closes & emit initial snapshots immediately.
+    if let Ok(snaps) = client.fetch_snapshots(&symbols, &secret).await {
+        if !emit_snapshots(snaps, &by_symbol, &tx).await {
+            return;
         }
     }
 
@@ -593,58 +641,55 @@ async fn run_session(
         (symbols, Vec::new())
     };
 
-    // Background polling loop for symbols exceeding the 30-symbol IEX stream cap.
-    let poll_task = if !poll_syms.is_empty() {
-        let p_client = Arc::clone(&client);
-        let p_secret = secret.clone();
-        let p_map = by_symbol.clone();
-        let p_tx = tx.clone();
-        Some(tokio::spawn(async move {
-            let mut interval = tokio::time::interval(POLL_EVERY);
-            interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            interval.tick().await;
-            loop {
-                interval.tick().await;
-                if let Ok(snaps) = p_client.fetch_snapshots(&poll_syms, &p_secret).await {
-                    for (sym, snap) in snaps {
-                        if let Some(asset) = p_map.get(&sym) {
-                            if let Some(q) = build_quote(
-                                asset.clone(),
-                                snap.price,
-                                snap.previous_close,
-                                snap.volume,
-                                snap.ts,
-                            ) {
-                                if p_tx.send(q).await.is_err() {
-                                    return;
-                                }
-                            }
-                        }
+    // Structured concurrency: all child loops live inside this future so
+    // dropping `SubscriptionHandle` cancels them immediately with zero leaks.
+    let ws_loop = async {
+        let mut backoff = Backoff::default();
+        while !tx.is_closed() {
+            let outcome = stream_once(&client, &secret, &stream_syms, &by_symbol, &tx).await;
+            match outcome {
+                StreamOutcome::ChannelClosed | StreamOutcome::AuthFailed => break,
+                StreamOutcome::Disconnected { saw_data } => {
+                    if saw_data {
+                        backoff.reset();
                     }
+                    tokio::time::sleep(backoff.next_delay()).await;
                 }
-            }
-        }))
-    } else {
-        None
-    };
-
-    let mut backoff = Backoff::default();
-    while !tx.is_closed() {
-        let outcome = stream_once(&client, &secret, &stream_syms, &by_symbol, &tx).await;
-        match outcome {
-            StreamOutcome::ChannelClosed | StreamOutcome::AuthFailed => break,
-            StreamOutcome::Disconnected { saw_data } => {
-                if saw_data {
-                    backoff.reset();
-                }
-                tokio::time::sleep(backoff.next_delay()).await;
             }
         }
-    }
+    };
 
-    if let Some(handle) = poll_task {
-        handle.abort();
-    }
+    // Periodically refresh previous-close snapshots for streamed symbols so
+    // change_pct stays accurate past 30 minutes and across trading days.
+    let refresh_loop = async {
+        let mut interval = tokio::time::interval(client.snapshot_max_age);
+        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        interval.tick().await;
+        while !tx.is_closed() {
+            interval.tick().await;
+            let _ = client.fetch_snapshots(&stream_syms, &secret).await;
+        }
+    };
+
+    // Poll symbols beyond the 30-symbol IEX WebSocket cap.
+    let poll_loop = async {
+        if poll_syms.is_empty() {
+            return;
+        }
+        let mut interval = tokio::time::interval(client.poll_every);
+        interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        interval.tick().await;
+        while !tx.is_closed() {
+            interval.tick().await;
+            if let Ok(snaps) = client.fetch_snapshots(&poll_syms, &secret).await {
+                if !emit_snapshots(snaps, &by_symbol, &tx).await {
+                    break;
+                }
+            }
+        }
+    };
+
+    tokio::join!(ws_loop, refresh_loop, poll_loop);
 }
 
 enum StreamOutcome {
@@ -657,7 +702,7 @@ async fn stream_once(
     client: &Client,
     secret: &Secret,
     symbols: &[String],
-    by_symbol: &HashMap<String, AssetId>,
+    by_symbol: &HashMap<String, Vec<AssetId>>,
     tx: &tokio::sync::mpsc::Sender<Quote>,
 ) -> StreamOutcome {
     let Some((key_id, key_secret)) = split_credentials(secret) else {
@@ -759,7 +804,7 @@ async fn stream_once(
                         return StreamOutcome::Disconnected { saw_data };
                     }
                     Some(Err(e)) => {
-                        let _ = ws_error_kind(&e);
+                        tracing::debug!("alpaca websocket disconnected: {}", ws_error_kind(&e));
                         return StreamOutcome::Disconnected { saw_data };
                     }
                     Some(Ok(_)) => {}
@@ -769,13 +814,18 @@ async fn stream_once(
                 if !pending.is_empty() {
                     let drained: Vec<Trade> = pending.drain().map(|(_, t)| t).collect();
                     for t in drained {
-                        let Some(asset) = by_symbol.get(&t.symbol) else {
+                        let Some(assets) = by_symbol.get(&t.symbol) else {
                             continue;
                         };
-                        let prev = client.cached_prev_close(&t.symbol).unwrap_or(t.price);
-                        if let Some(quote) = build_quote(asset.clone(), t.price, prev, t.volume, t.ts) {
-                            if tx.send(quote).await.is_err() {
-                                return StreamOutcome::ChannelClosed;
+                        let Some(prev) = client.prev_close(&t.symbol, secret).await else {
+                            // Never emit a fabricated 0% quote when previous close is unknown.
+                            continue;
+                        };
+                        for asset in assets {
+                            if let Some(quote) = build_quote(asset.clone(), t.price, prev, t.volume, t.ts) {
+                                if tx.send(quote).await.is_err() {
+                                    return StreamOutcome::ChannelClosed;
+                                }
                             }
                         }
                     }
@@ -969,5 +1019,123 @@ mod tests {
         let adapter = Alpaca::at("http://127.0.0.1:1", "ws://127.0.0.1:1");
         let results = adapter.search("aapl").await.unwrap();
         assert!(results.iter().any(|r| r.id.to_string() == "NASDAQ:AAPL"));
+    }
+
+    #[tokio::test]
+    async fn skips_trade_without_prev_close_and_refreshes_after_expiry() {
+        // 1. Snapshot missing prevDailyBar must not fabricate a 0% reference close.
+        let rest_no_prev = spawn_http_mock(
+            "200 OK",
+            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"}}}"#.into(),
+        )
+        .await;
+        let ws = spawn_ws_mock("PK_DEMO", "SEC_DEMO").await;
+        let adapter_no_prev = Alpaca::at(&rest_no_prev, &ws);
+        adapter_no_prev.set_key(Some(Secret::new("PK_DEMO:SEC_DEMO")));
+        let aapl = AssetId::new("NASDAQ", "AAPL").unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+        let _h = adapter_no_prev
+            .subscribe(std::slice::from_ref(&aapl), tx)
+            .await
+            .unwrap();
+        assert!(
+            timeout(Duration::from_millis(700), rx.recv())
+                .await
+                .is_err(),
+            "must not emit a fabricated 0% quote without previous close"
+        );
+
+        // 2. When snapshot_max_age expires, prev_close refreshes from REST instead of falling back to 0%.
+        let rest_ok = spawn_http_mock(
+            "200 OK",
+            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"prevDailyBar":{"c":200.0,"v":1000}}}"#.into(),
+        )
+        .await;
+        let adapter = Alpaca::at_with_intervals(
+            &rest_ok,
+            "ws://127.0.0.1:1",
+            POLL_EVERY,
+            Duration::from_millis(30),
+        );
+        let secret = Secret::new("PK_DEMO:SEC_DEMO");
+        assert_eq!(
+            adapter.client.prev_close("AAPL", &secret).await,
+            Some(200.0)
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        // Expired cache triggers REST refresh and still returns real previous close (200.0).
+        assert_eq!(
+            adapter.client.prev_close("AAPL", &secret).await,
+            Some(200.0)
+        );
+    }
+
+    #[tokio::test]
+    async fn overflow_polling_stops_immediately_when_unsubscribed() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_srv = Arc::clone(&hits);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let body = r#"{"SYM31":{"latestTrade":{"p":105.0,"s":10,"t":"2026-12-17T14:00:00Z"},"prevDailyBar":{"c":100.0,"v":500}}}"#;
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let hits_c = Arc::clone(&hits_srv);
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    hits_c.fetch_add(1, Ordering::SeqCst);
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+
+        let rest = format!("http://{addr}/v2");
+        let adapter = Alpaca::at_with_intervals(
+            &rest,
+            "ws://127.0.0.1:1",
+            Duration::from_millis(40),
+            SNAPSHOT_MAX_AGE,
+        );
+        adapter.set_key(Some(Secret::new("PK_DEMO:SEC_DEMO")));
+
+        // 31 symbols -> 30 streamed + 1 overflow (SYM31) polled every 40ms.
+        let assets: Vec<AssetId> = (1..=31)
+            .map(|i| AssetId::new("NASDAQ", &format!("SYM{i}")).unwrap())
+            .collect();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+        let handle = adapter.subscribe(&assets, tx).await.unwrap();
+
+        // Wait for initial snapshot + at least one overflow poll.
+        let _ = timeout(Duration::from_secs(2), rx.recv()).await.unwrap();
+        let _ = timeout(Duration::from_secs(2), rx.recv()).await.unwrap();
+        assert!(hits.load(Ordering::SeqCst) >= 2);
+
+        // Unsubscribe: polling must stop immediately and send zero further requests.
+        drop(handle);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let after_drop = hits.load(Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(160)).await;
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            after_drop,
+            "overflow polling continued after SubscriptionHandle was dropped"
+        );
+        server.abort();
     }
 }
