@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-17",
+  "type": "EQUITY",
+  "exchange": "TWSE",
+  "market": "TSE",
+  "symbol": "2330",
+  "name": "台積電",
+  "referencePrice": 1000.0,
+  "previousClose": 1000.0,
+  "openPrice": 1010.0,
+  "highPrice": 1025.0,
+  "lowPrice": 1005.0,
+  "closePrice": 1020.0,
+  "closeTime": 1797485400000000,
+  "lastPrice": 1020.0,
+  "total": {
+    "tradeVolume": 28500
+  },
+  "lastTrade": {
+    "price": 1020.0,
+    "size": 12,
+    "time": 1797485400000000
+  }
+}
