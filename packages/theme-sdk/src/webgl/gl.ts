@@ -24,6 +24,14 @@ export interface Target extends Texture {
   h: number;
 }
 
+export interface MultisampledTarget {
+  fb: WebGLFramebuffer;
+  colorRb: WebGLRenderbuffer;
+  depthRb: WebGLRenderbuffer;
+  w: number;
+  h: number;
+}
+
 /** Numbers are floats, arrays are vectors, textures bind to the next free unit. */
 export type UniformValue = number | readonly number[] | Texture;
 
@@ -105,6 +113,52 @@ export function deleteTarget(gl: WebGL2RenderingContext, target: Target): void {
   gl.deleteTexture(target.tex);
 }
 
+/** Creates an RGBA16F + DEPTH24 multisampled render target (up to 4x MSAA). */
+export function createMultisampledTarget(
+  gl: WebGL2RenderingContext,
+  w: number,
+  h: number,
+  maxSamples = 4,
+): MultisampledTarget {
+  const samples = Math.min(maxSamples, gl.getParameter(gl.MAX_SAMPLES) as number);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+
+  const colorRb = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, colorRb);
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA16F, w, h);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colorRb);
+
+  const depthRb = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+
+  return { fb, colorRb, depthRb, w, h };
+}
+
+export function deleteMultisampledTarget(
+  gl: WebGL2RenderingContext,
+  target: MultisampledTarget,
+): void {
+  gl.deleteFramebuffer(target.fb);
+  gl.deleteRenderbuffer(target.colorRb);
+  gl.deleteRenderbuffer(target.depthRb);
+}
+
+/** Resolves a multisampled framebuffer into a regular float texture target. */
+export function resolveMultisampled(
+  gl: WebGL2RenderingContext,
+  src: MultisampledTarget,
+  dst: Target,
+): void {
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src.fb);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst.fb);
+  gl.blitFramebuffer(0, 0, src.w, src.h, 0, 0, dst.w, dst.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+}
+
 export function clear(gl: WebGL2RenderingContext, target: Target): void {
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
   gl.clearColor(0, 0, 0, 0);
@@ -120,7 +174,7 @@ export function buildMipmaps(gl: WebGL2RenderingContext, target: Target): void {
 export function use(
   gl: WebGL2RenderingContext,
   program: Program,
-  out: Target | null,
+  out: { fb: WebGLFramebuffer; w: number; h: number } | null,
   values: Record<string, UniformValue>,
 ): void {
   gl.bindFramebuffer(gl.FRAMEBUFFER, out?.fb ?? null);
