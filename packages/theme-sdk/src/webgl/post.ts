@@ -1,0 +1,301 @@
+// Shared 3D camera projection, depth-of-field, bloom, tone-mapping, and quality
+// tier helpers used by integrated living themes (W08h Step 0b/0c and beyond).
+
+import {
+  createMultisampledTarget,
+  createProgram,
+  createTarget,
+  deleteMultisampledTarget,
+  deleteTarget,
+  fill,
+  resolveMultisampled,
+  use,
+  type MultisampledTarget,
+  type Program,
+  type Target,
+} from "./gl.ts";
+
+export type QualityTier = "high" | "medium" | "low";
+
+/**
+ * Hysteretic quality tier selector that maps GPU frame time / scale cleanly
+ * into `high`, `medium`, or `low` without rapid oscillation or popping.
+ */
+export class QualityTierSelector {
+  private tier: QualityTier;
+  private emaMs = 8;
+  private holdFrames = 0;
+
+  constructor(initial: QualityTier = "high") {
+    this.tier = initial;
+  }
+
+  get current(): QualityTier {
+    return this.tier;
+  }
+
+  /**
+   * Feeds a measured render time (ms) or explicit resolution scale (`<= 1`).
+   * Requires sustained pressure (30 frames) to drop and sustained headroom (90 frames)
+   * to step back up so transitions never flicker.
+   */
+  record(frameMs: number, resolutionScale = 1): QualityTier {
+    if (resolutionScale < 0.72) {
+      this.tier = "low";
+      this.holdFrames = 0;
+      return this.tier;
+    }
+    if (resolutionScale < 0.88 && this.tier === "high") {
+      this.tier = "medium";
+      this.holdFrames = 0;
+      return this.tier;
+    }
+
+    this.emaMs = this.emaMs * 0.92 + Math.max(0, frameMs) * 0.08;
+    if (this.tier === "high" && this.emaMs > 18) {
+      this.holdFrames += 1;
+      if (this.holdFrames >= 30) {
+        this.tier = "medium";
+        this.holdFrames = 0;
+      }
+    } else if (this.tier === "medium" && this.emaMs > 20) {
+      this.holdFrames += 1;
+      if (this.holdFrames >= 30) {
+        this.tier = "low";
+        this.holdFrames = 0;
+      }
+    } else if (this.tier === "low" && this.emaMs < 10 && resolutionScale >= 0.8) {
+      this.holdFrames += 1;
+      if (this.holdFrames >= 90) {
+        this.tier = "medium";
+        this.holdFrames = 0;
+      }
+    } else if (this.tier === "medium" && this.emaMs < 9 && resolutionScale >= 0.95) {
+      this.holdFrames += 1;
+      if (this.holdFrames >= 90) {
+        this.tier = "high";
+        this.holdFrames = 0;
+      }
+    } else {
+      this.holdFrames = 0;
+    }
+    return this.tier;
+  }
+}
+
+/** Shared GLSL ES 3.00 camera projection + cover-fit UV helpers. */
+export const CAMERA_GLSL = /* glsl */ `
+vec4 tsProject(vec3 p, float eyeY, float lens, float horizonShift, float aspect) {
+  return vec4(
+    p.x * lens / aspect,
+    (p.y - eyeY) * lens + horizonShift * p.z,
+    p.z * 1.0042 - 0.6013,
+    p.z
+  );
+}
+
+vec2 tsCoverUv(vec2 uv, vec2 fit) {
+  return (uv - 0.5) * fit + 0.5;
+}
+`;
+
+/** Shared GLSL ES 3.00 soft-shoulder filmic tonemap, sRGB encode, and dithering. */
+export const TONEMAP_GLSL = /* glsl */ `
+float tsPostHash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+vec3 tsSoftShoulder(vec3 c, float shoulder) {
+  return c * (1.0 + c * 0.12) / (1.0 + c * shoulder);
+}
+
+vec3 tsLinearToSrgb(vec3 c) {
+  vec3 clamped = max(c, vec3(0.0));
+  return mix(
+    clamped * 12.92,
+    1.055 * pow(max(clamped, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055,
+    step(vec3(0.0031308), clamped)
+  );
+}
+
+vec3 tsDither(vec3 srgb, vec2 fragCoord, float time) {
+  return srgb + (tsPostHash(fragCoord + fract(time)) - 0.5) / 128.0;
+}
+`;
+
+const DOF_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uFocus;
+uniform float uNearScale;
+uniform float uFarScale;
+uniform float uSamples;
+in vec2 uv;
+out vec4 o;
+
+float coc(float z) {
+  float d = 1.0 / max(uFocus, 0.2) - 1.0 / max(z, 0.3);
+  return min(uRes.y / 1080.0 * (d > 0.0 ? d * uFarScale : -d * uNearScale), 18.0);
+}
+
+void main() {
+  vec4 c = texture(uTex, uv);
+  float cc = coc(c.a);
+  float total = 1.0;
+  vec3 sum = c.rgb;
+  float R = max(cc, 8.0 * uRes.y / 1080.0);
+  int count = int(uSamples);
+  for (int i = 1; i < 44; i++) {
+    if (i >= count) break;
+    float r = sqrt(float(i) / max(uSamples, 1.0)) * R;
+    float a = float(i) * 2.39996;
+    vec4 s = texture(uTex, uv + vec2(cos(a), sin(a)) * r / uRes);
+    float sc = coc(s.a);
+    // Background pixels never bleed across sharp foreground edges.
+    if (s.a > c.a) sc = min(sc, cc);
+    float w = smoothstep(r - 0.8, r + 0.8, sc);
+    sum += s.rgb * w;
+    total += w;
+  }
+  o = vec4(sum / total, 1.0);
+}
+`;
+
+const BRIGHT_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform float uThreshold;
+in vec2 uv;
+out vec4 o;
+void main() {
+  vec3 c = min(texture(uTex, uv).rgb, vec3(6.0));
+  float l = max(c.r, max(c.g, c.b));
+  o = vec4(c * smoothstep(uThreshold, uThreshold + 0.65, l), 1.0);
+}
+`;
+
+const BLUR_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uStep;
+in vec2 uv;
+out vec4 o;
+void main() {
+  vec3 s = vec3(0.0);
+  float t = 0.0;
+  for (int i = -6; i <= 6; i++) {
+    float w = exp(-float(i * i) / 14.0);
+    s += texture(uTex, uv + uStep * float(i)).rgb * w;
+    t += w;
+  }
+  o = vec4(s / t, 1.0);
+}
+`;
+
+export interface PostOptions {
+  focus?: number;
+  nearScale?: number;
+  farScale?: number;
+  bloomThreshold?: number;
+  enableDof?: boolean;
+}
+
+/**
+ * Reusable MSAA -> Resolve -> Depth-of-Field -> Quarter-res Bloom pipeline.
+ */
+export class PostPipeline {
+  private readonly gl: WebGL2RenderingContext;
+  private readonly dofProg: Program;
+  private readonly brightProg: Program;
+  private readonly blurProg: Program;
+
+  ms: MultisampledTarget;
+  scene: Target;
+  dof: Target;
+  b1: Target;
+  b2: Target;
+
+  constructor(gl: WebGL2RenderingContext, w: number, h: number) {
+    this.gl = gl;
+    this.dofProg = createProgram(gl, DOF_FS);
+    this.brightProg = createProgram(gl, BRIGHT_FS);
+    this.blurProg = createProgram(gl, BLUR_FS);
+
+    const qw = Math.max(1, w >> 2);
+    const qh = Math.max(1, h >> 2);
+    this.ms = createMultisampledTarget(gl, w, h);
+    this.scene = createTarget(gl, w, h, false);
+    this.dof = createTarget(gl, w, h, false);
+    this.b1 = createTarget(gl, qw, qh, false);
+    this.b2 = createTarget(gl, qw, qh, false);
+  }
+
+  resize(w: number, h: number): void {
+    if (this.scene.w === w && this.scene.h === h) return;
+    this.disposeTargets();
+    const qw = Math.max(1, w >> 2);
+    const qh = Math.max(1, h >> 2);
+    this.ms = createMultisampledTarget(this.gl, w, h);
+    this.scene = createTarget(this.gl, w, h, false);
+    this.dof = createTarget(this.gl, w, h, false);
+    this.b1 = createTarget(this.gl, qw, qh, false);
+    this.b2 = createTarget(this.gl, qw, qh, false);
+  }
+
+  private disposeTargets(): void {
+    deleteMultisampledTarget(this.gl, this.ms);
+    deleteTarget(this.gl, this.scene);
+    deleteTarget(this.gl, this.dof);
+    deleteTarget(this.gl, this.b1);
+    deleteTarget(this.gl, this.b2);
+  }
+
+  dispose(): void {
+    this.disposeTargets();
+  }
+
+  /**
+   * Resolves the MSAA scene target, runs optional Depth-of-Field, and computes
+   * multi-pass quarter-res bloom scaled by `tier`.
+   */
+  run(tier: QualityTier, options: PostOptions = {}): { color: Target; bloom: Target } {
+    const { gl } = this;
+    resolveMultisampled(gl, this.ms, this.scene);
+
+    const useDof = options.enableDof !== false;
+    let colorTarget = this.scene;
+
+    if (useDof) {
+      const dofSamples = tier === "high" ? 44 : tier === "medium" ? 24 : 12;
+      use(gl, this.dofProg, this.dof, {
+        uTex: this.scene,
+        uRes: [this.scene.w, this.scene.h],
+        uFocus: options.focus ?? 2.7,
+        uNearScale: options.nearScale ?? 17.0,
+        uFarScale: options.farScale ?? 9.5,
+        uSamples: dofSamples,
+      });
+      fill(gl);
+      colorTarget = this.dof;
+    }
+
+    use(gl, this.brightProg, this.b1, {
+      uTex: colorTarget,
+      uThreshold: options.bloomThreshold ?? 0.45,
+    });
+    fill(gl);
+
+    const blurPasses = tier === "high" ? [1, 2.5, 5] : tier === "medium" ? [1.2, 3.2] : [2.0];
+    for (const s of blurPasses) {
+      use(gl, this.blurProg, this.b2, { uTex: this.b1, uStep: [s / this.b1.w, 0] });
+      fill(gl);
+      use(gl, this.blurProg, this.b1, { uTex: this.b2, uStep: [0, s / this.b1.h] });
+      fill(gl);
+    }
+
+    return { color: colorTarget, bloom: this.b1 };
+  }
+}

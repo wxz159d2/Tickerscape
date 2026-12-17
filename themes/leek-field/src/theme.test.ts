@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import { generateFieldClumps } from "./blades.ts";
+import { BLADE_FLOATS, buildLeekBlades, buildMeadowParticles } from "./blades.ts";
 import { resolveLeekParams } from "./index.ts";
 
 describe("leek-field theme", () => {
@@ -22,19 +22,15 @@ describe("leek-field theme", () => {
     );
   });
 
-  it("plants depth-sorted leek clumps along terraced furrows keeping upper third clear", () => {
-    const clumps = generateFieldClumps();
-    expect(clumps.length).toBeGreaterThan(200);
-    const variants = new Set<number>();
-    for (let i = 0; i < clumps.length; i += 1) {
-      const c = clumps[i]!;
-      variants.add(c.variant);
-      expect(c.y).toBeGreaterThan(0.1);
-      expect(c.y).toBeLessThan(0.52);
-      if (i > 0) {
-        expect(c.depth).toBeGreaterThanOrEqual(clumps[i - 1]!.depth);
-      }
-    }
-    expect(variants.size).toBe(3);
+  it("builds stratified 3D chive blades across low/medium/high quality tiers and meadow particles", () => {
+    const blades = buildLeekBlades();
+    expect(blades.counts.low).toBeGreaterThan(25_000);
+    expect(blades.counts.medium).toBeGreaterThan(blades.counts.low);
+    expect(blades.counts.high).toBeGreaterThan(blades.counts.medium);
+    expect(blades.data.length).toBe(blades.counts.high * BLADE_FLOATS);
+
+    const particles = buildMeadowParticles();
+    expect(particles.counts.low).toBeLessThan(particles.counts.medium);
+    expect(particles.counts.medium).toBeLessThan(particles.counts.high);
   });
 });

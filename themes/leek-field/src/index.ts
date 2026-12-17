@@ -74,7 +74,8 @@ export function renderLeekField(
   const { frozen } = options;
   const p = resolveLeekParams(options.params, frozen);
   const cut = frozen ? 0 : clamp01(options.cutPulse ?? 0);
-  const dim = options.session === "closed" && !frozen ? 0.72 : 1;
+  const calm = options.session === "closed" ? 1 : 0;
+  const dim = options.session === "closed" && !frozen ? 0.85 : 1;
 
   render(ctx, options.timeSec, (dt) => ({
     growth: p.growth,
@@ -84,5 +85,7 @@ export function renderLeekField(
     dt: frozen ? 0 : dt,
     dim,
     cut,
+    calm,
+    frozen,
   }));
 }

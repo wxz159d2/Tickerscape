@@ -9,7 +9,14 @@ import {
 } from "./layer-prompts.ts";
 import { computeGridMotionDiff } from "./motion-metrics.ts";
 import { REPLAY_SCENARIOS, replayEventsBetween, sampleReplay } from "./replay.ts";
-import { FOG_GLSL, WATER_REFLECTION_GLSL, WindField } from "./webgl/index.ts";
+import {
+  CAMERA_GLSL,
+  FOG_GLSL,
+  QualityTierSelector,
+  TONEMAP_GLSL,
+  WATER_REFLECTION_GLSL,
+  WindField,
+} from "./webgl/index.ts";
 
 describe("ParamSmoother", () => {
   it("smoothly approaches target values and clamps to 0..1", () => {
@@ -110,6 +117,19 @@ describe("WindField and shared shader snippets", () => {
     expect(WATER_REFLECTION_GLSL).toContain("tsWaterReflect");
     expect(WATER_REFLECTION_GLSL).toContain("tsWaterGlint");
     expect(FOG_GLSL).toContain("tsAdvectedFog");
+    expect(CAMERA_GLSL).toContain("tsProject");
+    expect(TONEMAP_GLSL).toContain("tsSoftShoulder");
+  });
+
+  it("QualityTierSelector steps down under sustained pressure and recovers cleanly", () => {
+    const sel = new QualityTierSelector("high");
+    expect(sel.current).toBe("high");
+    for (let i = 0; i < 60; i += 1) sel.record(24, 1);
+    expect(sel.current).toBe("medium");
+    for (let i = 0; i < 60; i += 1) sel.record(26, 1);
+    expect(sel.current).toBe("low");
+    for (let i = 0; i < 200; i += 1) sel.record(4, 1);
+    expect(sel.current).not.toBe("low");
   });
 });
 
