@@ -42,11 +42,16 @@ macro_rules! builtin {
     };
 }
 
-const THEMES: [BuiltinTheme; 5] = [
+const THEMES: [BuiltinTheme; 10] = [
     builtin!("leek-field"),
     builtin!("city-night"),
     builtin!("aquarium"),
     builtin!("ink-flow"),
+    builtin!("starry-lake"),
+    builtin!("glow-pond"),
+    builtin!("traveller"),
+    builtin!("dusk-field"),
+    builtin!("deep-reef"),
     builtin!("layered-scene"),
 ];
 

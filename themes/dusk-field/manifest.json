@@ -1,0 +1,35 @@
+{
+  "id": "dusk-field",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "warmth",
+      "description": "Sky: 0 grey with distant rain, 1 golden and clear",
+      "default": 0.5
+    },
+    {
+      "name": "wind",
+      "description": "Wind in the grass and speed of the clouds",
+      "default": 0.35
+    },
+    {
+      "name": "birds",
+      "description": "Birds and lit specks in the air",
+      "default": 0.5
+    },
+    {
+      "name": "haze",
+      "description": "Mist in the valley",
+      "default": 0.35
+    }
+  ],
+  "events": [
+    {
+      "name": "bird_flock",
+      "description": "A large flock rises from the field and leaves"
+    }
+  ]
+}

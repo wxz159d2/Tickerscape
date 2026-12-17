@@ -50,13 +50,8 @@ export function resolveLeekParams(raw: LeekFieldParams, frozen: boolean): LeekFi
 const render = createSceneRenderer<LeekFrame>({
   name: "leek-field",
   background: "#1c241b",
-  ready: () => {
-    if (!getLoadedPlate()) {
-      void preloadLeekField();
-      return false;
-    }
-    return true;
-  },
+  ready: () => getLoadedPlate() !== undefined,
+  load: preloadLeekField,
   create(gl) {
     const plate = getLoadedPlate();
     if (!plate) throw new Error("field backdrop is not loaded");

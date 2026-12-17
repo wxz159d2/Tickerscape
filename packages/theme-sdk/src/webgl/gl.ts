@@ -32,7 +32,10 @@ export interface MultisampledTarget {
   h: number;
 }
 
-/** Numbers are floats, arrays are vectors, textures bind to the next free unit. */
+/**
+ * Numbers are floats, arrays are vectors, textures bind to the next free unit.
+ * A name that ends with `[0]` sets a whole `vec4` array.
+ */
 export type UniformValue = number | readonly number[] | Texture;
 
 export function createProgram(
@@ -191,6 +194,8 @@ export function use(
       gl.bindTexture(gl.TEXTURE_2D, value.tex);
       gl.uniform1i(location, unit);
       unit += 1;
+    } else if (value.length === 4 || name.endsWith("[0]")) {
+      gl.uniform4fv(location, value);
     } else if (value.length === 2) {
       gl.uniform2fv(location, value);
     } else {

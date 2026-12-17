@@ -56,6 +56,7 @@ const render = createSceneRenderer<SceneFrame>({
   name: "city-night",
   background: "#0b1022",
   ready: () => currentPlate() !== undefined,
+  load: loadPlate,
   create(gl) {
     const plate = currentPlate();
     if (!plate) throw new Error("pictures are not loaded");

@@ -6,6 +6,11 @@
   import { renderCityNight } from "@tickerscape/theme-city-night";
   import { renderAquarium } from "@tickerscape/theme-aquarium";
   import { renderInkFlow } from "@tickerscape/theme-ink-flow";
+  import { renderStarryLake } from "@tickerscape/theme-starry-lake";
+  import { glowPond } from "@tickerscape/theme-glow-pond";
+  import { traveller } from "@tickerscape/theme-traveller";
+  import { duskField } from "@tickerscape/theme-dusk-field";
+  import { deepReef } from "@tickerscape/theme-deep-reef";
   import { formatMessage } from "../lib/i18n.ts";
   import {
     applyTheme,
@@ -23,8 +28,48 @@
   const t = (key: string, values?: Record<string, string | number>) =>
     formatMessage(locale, key, values);
 
-  type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow";
+  /** Their params are listed in one order: mood, motion, amount, haze. */
+  const LIVING = {
+    "glow-pond": glowPond,
+    traveller,
+    "dusk-field": duskField,
+    "deep-reef": deepReef,
+  };
+  type LivingId = keyof typeof LIVING;
+  const isLiving = (id: ThemeId): id is LivingId => id in LIVING;
+
+  type ThemeId = "leek-field" | "city-night" | "aquarium" | "ink-flow" | "starry-lake" | LivingId;
   const THEMES: { id: ThemeId; nameKey: string; descKey: string; eventName: string }[] = [
+    {
+      id: "starry-lake",
+      nameKey: "theme.starryLake.name",
+      descKey: "theme.starryLake.desc",
+      eventName: "meteor_shower",
+    },
+    {
+      id: "glow-pond",
+      nameKey: "theme.glowPond.name",
+      descKey: "theme.glowPond.desc",
+      eventName: "lily_bloom",
+    },
+    {
+      id: "traveller",
+      nameKey: "theme.traveller.name",
+      descKey: "theme.traveller.desc",
+      eventName: "petal_gust",
+    },
+    {
+      id: "dusk-field",
+      nameKey: "theme.duskField.name",
+      descKey: "theme.duskField.desc",
+      eventName: "bird_flock",
+    },
+    {
+      id: "deep-reef",
+      nameKey: "theme.deepReef.name",
+      descKey: "theme.deepReef.desc",
+      eventName: "jelly_glow",
+    },
     {
       id: "leek-field",
       nameKey: "theme.leekField.name",
@@ -130,7 +175,14 @@
     const weather = sample.params.weather ?? 0.2;
     const timeSec = (nowMs - startMs) / 1000;
 
-    if (selected === "leek-field") {
+    if (isLiving(selected)) {
+      const theme = LIVING[selected];
+      const values = [mood, energy, light, weather];
+      const params = Object.fromEntries(
+        Object.keys(theme.defaults).map((name, i) => [name, values[i]!]),
+      );
+      theme.render(ctx, { params, timeSec, session: sample.session, frozen, pulse: eventPulse });
+    } else if (selected === "leek-field") {
       renderLeekField(ctx, {
         params: { growth: mood, wind, sunlight: light, rain: weather },
         timeSec,
@@ -153,6 +205,14 @@
         session: sample.session,
         frozen,
         bloomPulse: eventPulse,
+      });
+    } else if (selected === "starry-lake") {
+      renderStarryLake(ctx, {
+        params: { clarity: mood, waves: energy, starlight: light, mist: weather },
+        timeSec,
+        session: sample.session,
+        frozen,
+        meteorShowerPulse: eventPulse,
       });
     } else {
       renderAquarium(ctx, {

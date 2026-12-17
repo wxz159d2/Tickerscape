@@ -1,0 +1,195 @@
+import { FOG_GLSL, PICTURE_GLSL, TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
+
+const HEAD = /* glsl */ `#version 300 es
+precision highp float;
+uniform float uTime, uPhase, uWind, uWarmth, uClouds, uFront, uFlame;
+${PICTURE_GLSL}
+${FOG_GLSL}
+${TONEMAP_GLSL}
+const vec2 LANTERN = vec2(1080.0, 742.0);
+float gustAt(float x) {
+  float d = (x - uFront) / (x > uFront ? 160.0 : 620.0);
+  return exp(-d * d);
+}
+vec3 sky(vec3 c) {
+  vec3 cold = vec3(0.50, 0.66, 0.98), warm = vec3(1.20, 1.04, 0.84);
+  vec3 tint = uWarmth < 0.5 ? mix(cold, vec3(1.0), uWarmth * 2.0) : mix(vec3(1.0), warm, uWarmth * 2.0 - 1.0);
+  return c * tint * mix(0.82, 1.06, uWarmth);
+}
+// Paper grain belongs to the screen, so nothing looks like a sliding sticker.
+float paper(vec2 q) {
+  return (tsValueNoise(q * 0.55) + tsValueNoise(q * 1.1 + 7.0) - 1.0) * 0.06;
+}
+`;
+
+/** Positions are pixels of a 1600x900 view of the painting, y down. */
+export const PICTURE_FS = /* glsl */ `${HEAD}
+uniform sampler2D uPlate, uMasks;
+in vec2 uv;
+out vec4 o;
+
+vec3 plate(vec2 q, float lod) { return textureLod(uPlate, tsTexel(q), lod).rgb; }
+
+// Never carries hair or hills into the sky.
+vec3 washAt(vec2 q, vec3 here, float lod) {
+  return mix(plate(q, lod), here, smoothstep(0.004, 0.03, textureLod(uMasks, tsTexel(q), 4.0).b));
+}
+
+/** One bank of the sea of clouds: rgb shade in x, cover in y. */
+vec2 bank(vec2 q, float level, float scale, float speed, float seed) {
+  vec2 p = vec2(q.x * scale, q.y * scale * 2.3);
+  vec2 flow = vec2(uPhase * speed + uTime * speed * 0.25, uTime * 0.016);
+  // The second noise bends the first one, so the cloud boils instead of sliding.
+  float bend = tsFbm(p * 1.4 + seed - flow * 0.55);
+  float n = tsFbm(p + seed - flow + bend * 1.25);
+  float top = level - (n - 0.45) * 130.0 * (0.0042 / scale);
+  float cover = smoothstep(-8.0, 46.0 * 0.0042 / scale, q.y - top);
+  float wisps = smoothstep(0.18, 0.62, n + 0.22 * smoothstep(0.0, 120.0, q.y - top));
+  float lit = tsFbm(p + seed - flow + bend * 1.25 + vec2(0.05, 0.16));
+  float puffs = tsFbm(p * 2.6 + bend * 1.8 - flow * 1.5 + seed);
+  float relief = (n - lit) * 4.2 + (puffs - 0.46) * 1.5;
+  return vec2(0.5 + relief, cover * mix(0.45, 1.0, wisps));
+}
+
+void main() {
+  vec2 q = tsPicture(uv);
+  vec3 m = texture(uMasks, tsTexel(q)).rgb;
+  float gust = gustAt(q.x);
+  float force = uWind + gust * 1.1;
+
+  // Grass: waves roll over the hill from left to right.
+  float roll = sin(q.x * 0.014 + q.y * 0.010 - uPhase * 3.4) * 0.6 + sin(q.x * 0.037 - uPhase * 5.9 + q.y * 0.02) * 0.4;
+  float blades = tsValueNoise(vec2(q.x * 0.09 - uPhase * 2.0, q.y * 0.03)) - 0.5;
+  vec2 src = q - vec2((1.2 + roll) * 4.2 * force + blades * 4.0 * force, (roll * 0.8 + gust) * force) * m.g;
+
+  // Cloth: a wave starts at the shoulder and grows toward the hem.
+  vec2 along = normalize(vec2(0.72, 0.69));
+  float run = dot(q - vec2(1180.0, 470.0), along);
+  float beat = uPhase * 4.6 + uTime * 0.9;
+  float fold = sin(run * 0.034 - beat) * 0.65 + sin(run * 0.061 - beat * 1.45 + q.x * 0.01) * 0.35;
+  float hairWave = sin(q.x * 0.10 - beat * 1.9 + q.y * 0.05) * 0.7 + sin(q.y * 0.16 - beat * 1.3) * 0.5;
+  vec2 cloth = vec2(-along.y, along.x) * fold * (5.0 + 13.0 * force) + along * force * 7.0;
+  vec2 hair = vec2(2.5 + hairWave, hairWave * 0.9 - 1.0) * (1.2 + 3.6 * force);
+  src -= mix(hair, cloth, smoothstep(405.0, 450.0, q.y)) * m.r;
+
+  // Slow breathing in the shoulders.
+  vec2 back = q - vec2(1190.0, 500.0);
+  src -= back * 0.008 * (0.5 + 0.5 * sin(uTime * 1.35)) * exp(-dot(back / vec2(110.0, 95.0), back / vec2(110.0, 95.0)));
+
+  vec3 c = texture(uPlate, tsTexel(src)).rgb;
+  float near = texture(uMasks, tsTexel(src)).b;
+
+  // Sky: the soft washes drift and swirl, while the paper stays where it is.
+  float open = 1.0 - smoothstep(0.02, 0.14, textureLod(uMasks, tsTexel(q), 5.0).b);
+  open *= smoothstep(470.0, 330.0, q.y);
+  if (open > 0.01) {
+    float lod = 3.2;
+    vec3 grain = c - plate(src, lod);
+    vec2 v = vec2(1.0, 0.0) * 46.0 + (vec2(tsValueNoise(q * 0.006), tsValueNoise(q * 0.006 + 31.0)) - 0.5) * 60.0;
+    float cycle = uTime * 0.045 + uPhase * 0.035;
+    float a = fract(cycle), b = fract(cycle + 0.5);
+    vec3 here = plate(q, lod);
+    vec3 wa = washAt(q - v * (a - 0.5) * open, here, lod);
+    vec3 wb = washAt(q - v * (b - 0.5) * open + vec2(37.0, 9.0) * open, here, lod);
+    vec3 wash = mix(wa, wb, abs(a * 2.0 - 1.0));
+    float bloom = tsFbm(vec2(q.x * 0.0030 - uPhase * 0.10, q.y * 0.0062 + uTime * 0.010));
+    wash *= 0.80 + 0.44 * smoothstep(0.25, 0.75, bloom);
+    c = mix(c, wash + grain, open);
+  }
+  // Cloud shadows travel over the hills and the meadow.
+  float shade = tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060));
+  c *= mix(1.0, 0.80 + 0.42 * smoothstep(0.25, 0.75, shade), smoothstep(0.1, 0.25, near) * 0.8);
+  // Wind turns the pale side of the grass up.
+  c *= 1.0 + m.g * (max(roll, 0.0) * 0.30 * force + gust * 0.22);
+
+  vec3 day = sky(c);
+
+  // Sea of clouds: banks fill the valley between the ridges and cover them in turn.
+  float rise = (uClouds - 0.35) * 120.0;
+  vec3 cream = sky(mix(vec3(0.60, 0.47, 0.30), vec3(0.83, 0.68, 0.45), 0.5 + 0.3 * uWarmth));
+  vec3 blue = sky(vec3(0.24, 0.30, 0.38));
+  vec3 fogged = day;
+  for (int i = 0; i < 4; i++) {
+    float k = float(i);
+    float level = 548.0 + k * 58.0 - rise * (0.6 + k * 0.2) + (q.x - 500.0) * 0.022;
+    float depth = 0.36 + k * 0.17;
+    float behind = 1.0 - smoothstep(depth - 0.06, depth + 0.04, near);
+    if (behind < 0.01) continue;
+    vec2 cloud = bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
+    vec3 tone = mix(blue, cream, clamp(0.30 + cloud.x * 0.62 + k * 0.03, 0.0, 1.12));
+    fogged = mix(fogged, tone, cloud.y * behind * (0.62 + 0.10 * k));
+  }
+  c = fogged * (1.0 + paper(q));
+
+  // The lantern breathes light onto the cloak, boots and grass.
+  vec2 d = q - LANTERN;
+  float r = length(d * vec2(1.0, 1.15));
+  float reach = exp(-r * r / (150.0 * 150.0)) * smoothstep(0.75, 0.95, near);
+  float dusk = mix(1.25, 0.75, uWarmth);
+  c *= 1.0 + reach * vec3(1.0, 0.62, 0.24) * (uFlame - 0.62) * 1.9 * dusk;
+  c += vec3(1.0, 0.60, 0.20) * exp(-pow(length((d - vec2(0.0, -6.0)) / vec2(24.0, 32.0)), 2.0)) * (uFlame - 0.55) * 0.75;
+  c += vec3(1.0, 0.58, 0.22) * exp(-r / 60.0) * 0.07 * uFlame * dusk;
+
+  o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.13)), gl_FragCoord.xy, uTime), 1.0);
+}
+`;
+
+export const SPRITE_VS = /* glsl */ `${HEAD}
+layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 petal, 1 golden fleck, 2 bird)
+layout(location = 1) in vec4 aLook;  // turn or wing beat, flip, strength, nearness
+out vec2 vP, vQ;
+flat out vec4 vPlace, vLook;
+void main() {
+  vP = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  vec2 d = vP * aPlace.z;
+  if (aPlace.w < 0.5) {
+    d.y *= 0.25 + 0.75 * abs(cos(aLook.y));
+    d = vec2(d.x * cos(aLook.x) - d.y * sin(aLook.x), d.x * sin(aLook.x) + d.y * cos(aLook.x));
+  }
+  vQ = aPlace.xy + d;
+  vPlace = aPlace;
+  vLook = aLook;
+  gl_Position = tsClip(vQ);
+}
+`;
+
+export const SPRITE_FS = /* glsl */ `${HEAD}
+uniform sampler2D uMasks;
+in vec2 vP, vQ;
+flat in vec4 vPlace, vLook;
+out vec4 o;
+void main() {
+  float near = texture(uMasks, tsTexel(vQ)).b;
+  float open = vLook.w > 0.9 ? 1.0 : 1.0 - smoothstep(0.5, 0.75, near);
+  float lamp = exp(-length(vQ - LANTERN) / 130.0) * uFlame;
+  if (vPlace.w > 1.5) {
+    float x = abs(vP.x);
+    float wing = -0.10 - vLook.x * 0.55 * x * (1.3 - x) + 0.25 * x * x;
+    float a = smoothstep(0.16, 0.06, abs(vP.y - wing) / (1.1 - 0.7 * x)) * smoothstep(1.0, 0.9, x);
+    a = max(a, smoothstep(0.26, 0.14, length(vP * vec2(0.9, 1.6) + vec2(0.0, 0.16))));
+    a *= vLook.z * open;
+    o = vec4(tsLinearToSrgb(sky(vec3(0.050, 0.060, 0.085))) * a, a);
+    return;
+  }
+  if (vPlace.w > 0.5) {
+    float r = length(vP);
+    float a = smoothstep(0.5, 0.2, r) + 0.28 * pow(max(0.0, 1.0 - r), 2.0);
+    vec3 gold = mix(vec3(0.95, 0.62, 0.22), vec3(1.0, 0.86, 0.55), smoothstep(0.5, 1.1, vLook.z));
+    a *= min(1.0, vLook.z) * (1.0 - smoothstep(0.5, 0.75, near));
+    o = vec4(gold * a, a * 0.75);
+    return;
+  }
+  // Petal with a painted outline, a notch at the tip and a paler back.
+  float half_ = 0.50 * pow(max(0.0, 1.0 - vP.x * vP.x), 0.75) * (0.82 + 0.28 * vP.x);
+  float edge = half_ - abs(vP.y + 0.10 * vP.x * vP.x);
+  float px = 1.6 / vPlace.z;
+  float a = smoothstep(0.0, px, edge);
+  float back = step(0.0, cos(vLook.y));
+  vec3 tone = mix(vec3(0.36, 0.40, 0.72), vec3(0.62, 0.62, 0.88), back * 0.6 + 0.4 * (vP.x * 0.5 + 0.5));
+  tone = mix(tone, vec3(0.10, 0.11, 0.24), smoothstep(px * 2.4, px * 0.8, edge) * 0.8);
+  tone *= 1.0 + paper(vQ) * 2.0;
+  tone = sky(tone) + tone * vec3(1.0, 0.62, 0.25) * lamp * 1.5;
+  a *= vLook.z * open * 0.94;
+  o = vec4(tsLinearToSrgb(tone) * a, a);
+}
+`;

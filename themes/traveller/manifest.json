@@ -1,0 +1,35 @@
+{
+  "id": "traveller",
+  "version": "0.1.0",
+  "protocol": 0,
+  "entry": "index.html",
+  "defaultFps": 30,
+  "params": [
+    {
+      "name": "warmth",
+      "description": "Sky colour: 0 deep indigo, 1 golden morning",
+      "default": 0.5
+    },
+    {
+      "name": "wind",
+      "description": "Wind in the cloak, hair, grass and petals",
+      "default": 0.35
+    },
+    {
+      "name": "sparkle",
+      "description": "Golden flecks in the air",
+      "default": 0.55
+    },
+    {
+      "name": "clouds",
+      "description": "How high the sea of clouds stands in the valley",
+      "default": 0.35
+    }
+  ],
+  "events": [
+    {
+      "name": "petal_gust",
+      "description": "A strong gust crosses the hill and carries petals"
+    }
+  ]
+}
