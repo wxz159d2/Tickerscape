@@ -1,29 +1,92 @@
 //! System tray (W10): open settings, toggle live wallpaper, and cleanly quit.
 //!
-//! Closing the settings window hides it to the tray so the wallpaper keeps running.
-//! Only choosing "Quit" exits the application and tears down wallpaper windows and
-//! any managed background services.
+//! All user-visible strings are loaded directly from `locales/*/common.json`
+//! so there are no hardcoded labels and the tray follows UI language switches.
 
 use crate::settings::Store;
 use crate::wallpaper::{self, Switch};
+use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, State, Wry};
 
 pub const TRAY_ID: &str = "main-tray";
 pub const MENU_OPEN_SETTINGS: &str = "tray-open-settings";
 pub const MENU_TOGGLE_WALLPAPER: &str = "tray-toggle-wallpaper";
 pub const MENU_QUIT: &str = "tray-quit";
 
-/// Neutral tooltip that never reveals market or financial usage.
-pub const TRAY_TOOLTIP: &str = "Desktop Scenery";
+const LOCALE_EN: &str = include_str!("../../../../locales/en/common.json");
+const LOCALE_ZH_TW: &str = include_str!("../../../../locales/zh-TW/common.json");
+const LOCALE_ZH_CN: &str = include_str!("../../../../locales/zh-CN/common.json");
+const LOCALE_JA: &str = include_str!("../../../../locales/ja/common.json");
+const LOCALE_KO: &str = include_str!("../../../../locales/ko/common.json");
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct TrayStrings {
+    #[serde(rename = "tray.tooltip")]
+    tooltip: String,
+    #[serde(rename = "tray.openSettings")]
+    open_settings: String,
+    #[serde(rename = "tray.liveWallpaper")]
+    live_wallpaper: String,
+    #[serde(rename = "tray.quit")]
+    quit: String,
+}
 
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-/// Holds the checkable wallpaper menu item so UI and tray stay in sync.
+/// Holds tray menu items so language switches and wallpaper toggles stay in sync.
 pub struct TrayState {
+    open_item: MenuItem<Wry>,
     wallpaper_item: CheckMenuItem<Wry>,
+    quit_item: MenuItem<Wry>,
+}
+
+/// Normalizes a locale tag (e.g. `zh_TW.UTF-8`, `ja-JP`) to one of our 5 supported locales.
+pub fn normalize_locale(raw: &str) -> &'static str {
+    let lower = raw.trim().to_ascii_lowercase().replace('_', "-");
+    if lower.starts_with("zh-tw") || lower.starts_with("zh-hk") || lower.starts_with("zh-hant") {
+        "zh-TW"
+    } else if lower.starts_with("zh") {
+        "zh-CN"
+    } else if lower.starts_with("ja") {
+        "ja"
+    } else if lower.starts_with("ko") {
+        "ko"
+    } else {
+        "en"
+    }
+}
+
+fn raw_locale_json(locale: &str) -> &'static str {
+    match normalize_locale(locale) {
+        "zh-TW" => LOCALE_ZH_TW,
+        "zh-CN" => LOCALE_ZH_CN,
+        "ja" => LOCALE_JA,
+        "ko" => LOCALE_KO,
+        _ => LOCALE_EN,
+    }
+}
+
+fn load_strings(locale: &str) -> TrayStrings {
+    serde_json::from_str(raw_locale_json(locale))
+        .or_else(|_| serde_json::from_str(LOCALE_EN))
+        .unwrap_or_default()
+}
+
+fn detect_initial_locale(saved: Option<&str>) -> &'static str {
+    if let Some(loc) = saved {
+        return normalize_locale(loc);
+    }
+    for var in ["LC_ALL", "LANG", "LANGUAGE"] {
+        if let Ok(val) = std::env::var(var) {
+            if !val.trim().is_empty() {
+                return normalize_locale(&val);
+            }
+        }
+    }
+    "en"
 }
 
 /// Returns true only after the user explicitly chooses Quit from the tray.
@@ -55,25 +118,71 @@ pub fn sync_wallpaper_checked(app: &AppHandle, enabled: bool) {
     }
 }
 
+/// Updates all tray menu labels and tooltip to match the given locale.
+pub fn apply_locale(app: &AppHandle, locale: &str) {
+    let strings = load_strings(locale);
+    if let Some(state) = app.try_state::<TrayState>() {
+        let _ = state.open_item.set_text(&strings.open_settings);
+        let _ = state.wallpaper_item.set_text(&strings.live_wallpaper);
+        let _ = state.quit_item.set_text(&strings.quit);
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(&strings.tooltip));
+    }
+}
+
+/// Returns the saved UI locale (`None` if not yet persisted).
+#[tauri::command]
+pub fn get_locale(store: State<'_, Store>) -> Option<String> {
+    store
+        .get()
+        .locale
+        .as_deref()
+        .map(|l| normalize_locale(l).to_string())
+}
+
+/// Persists UI locale and synchronizes system tray menu & tooltip strings.
+#[tauri::command]
+pub fn set_locale(app: AppHandle, store: State<'_, Store>, locale: String) -> Result<(), String> {
+    let normalized = normalize_locale(&locale).to_string();
+    apply_locale(&app, &normalized);
+    store.update(|s| s.locale = Some(normalized))
+}
+
 /// Builds the system tray icon and menu during Tauri setup.
-pub fn setup(app: &AppHandle, wallpaper_enabled: bool) -> tauri::Result<()> {
-    let open_item = MenuItem::with_id(app, MENU_OPEN_SETTINGS, "Settings", true, None::<&str>)?;
+pub fn setup(
+    app: &AppHandle,
+    wallpaper_enabled: bool,
+    saved_locale: Option<&str>,
+) -> tauri::Result<()> {
+    let strings = load_strings(detect_initial_locale(saved_locale));
+    let open_item = MenuItem::with_id(
+        app,
+        MENU_OPEN_SETTINGS,
+        &strings.open_settings,
+        true,
+        None::<&str>,
+    )?;
     let wallpaper_item = CheckMenuItem::with_id(
         app,
         MENU_TOGGLE_WALLPAPER,
-        "Live Wallpaper",
+        &strings.live_wallpaper,
         true,
         wallpaper_enabled,
         None::<&str>,
     )?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, MENU_QUIT, &strings.quit, true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open_item, &wallpaper_item, &sep, &quit_item])?;
 
-    app.manage(TrayState { wallpaper_item });
+    app.manage(TrayState {
+        open_item,
+        wallpaper_item,
+        quit_item,
+    });
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip(TRAY_TOOLTIP)
+        .tooltip(&strings.tooltip)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -117,19 +226,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tray_tooltip_stays_neutral() {
-        let lower = TRAY_TOOLTIP.to_ascii_lowercase();
-        for forbidden in ["stock", "ticker", "market", "finance", "crypto", "trade"] {
+    fn all_five_locales_load_non_empty_neutral_tray_strings() {
+        let forbidden = [
+            "stock", "ticker", "market", "finance", "crypto", "trade", "股市", "行情", "股票",
+            "株式", "주식",
+        ];
+        for loc in ["en", "zh-TW", "zh-CN", "ja", "ko"] {
+            let s = load_strings(loc);
+            assert!(!s.tooltip.trim().is_empty(), "{loc} tooltip empty");
             assert!(
-                !lower.contains(forbidden),
-                "tray tooltip must not reveal financial purpose: {TRAY_TOOLTIP}"
+                !s.open_settings.trim().is_empty(),
+                "{loc} open_settings empty"
             );
+            assert!(
+                !s.live_wallpaper.trim().is_empty(),
+                "{loc} live_wallpaper empty"
+            );
+            assert!(!s.quit.trim().is_empty(), "{loc} quit empty");
+            let lower = s.tooltip.to_ascii_lowercase();
+            for word in forbidden {
+                assert!(
+                    !lower.contains(word),
+                    "{loc} tray tooltip must stay neutral: {}",
+                    s.tooltip
+                );
+            }
         }
     }
 
     #[test]
-    fn quitting_flag_defaults_false() {
-        QUITTING.store(false, Ordering::SeqCst);
-        assert!(!is_quitting());
+    fn normalizes_locale_tags_with_fallback_to_en() {
+        assert_eq!(normalize_locale("zh-TW"), "zh-TW");
+        assert_eq!(normalize_locale("zh_HK.UTF-8"), "zh-TW");
+        assert_eq!(normalize_locale("zh-CN"), "zh-CN");
+        assert_eq!(normalize_locale("ja_JP.UTF-8"), "ja");
+        assert_eq!(normalize_locale("ko-KR"), "ko");
+        assert_eq!(normalize_locale("fr-FR"), "en");
     }
 }

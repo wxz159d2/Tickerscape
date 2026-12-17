@@ -27,5 +27,9 @@
   "locale.en": "English",
   "locale.ja": "日本語",
   "locale.ko": "한국어",
-  "placeholder.comingSoon": "이 섹션은 다음 마일스톤에서 구현됩니다."
+  "placeholder.comingSoon": "이 섹션은 다음 마일스톤에서 구현됩니다.",
+  "tray.tooltip": "데스크톱 풍경",
+  "tray.openSettings": "설정 열기",
+  "tray.liveWallpaper": "라이브 배경화면",
+  "tray.quit": "종료"
 }

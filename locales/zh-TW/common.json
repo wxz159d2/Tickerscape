@@ -27,5 +27,9 @@
   "locale.en": "English",
   "locale.ja": "日本語",
   "locale.ko": "한국어",
-  "placeholder.comingSoon": "此頁面將於後續里程碑補完。"
+  "placeholder.comingSoon": "此頁面將於後續里程碑補完。",
+  "tray.tooltip": "桌面風景",
+  "tray.openSettings": "開啟設定",
+  "tray.liveWallpaper": "動態桌布",
+  "tray.quit": "結束"
 }

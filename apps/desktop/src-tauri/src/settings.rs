@@ -46,6 +46,8 @@ pub struct Settings {
     /// Per-theme custom binding overrides (`themeId -> Binding[]`).
     #[serde(default, deserialize_with = "deserialize_bindings_tolerant")]
     pub bindings: BTreeMap<String, Vec<Binding>>,
+    /// Last selected UI locale (`en`, `zh-TW`, `zh-CN`, `ja`, `ko`).
+    pub locale: Option<String>,
 }
 
 /// Settings state managed by Tauri. Saves on every change.
