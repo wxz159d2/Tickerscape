@@ -18,6 +18,7 @@ use tokio::sync::broadcast::{error::RecvError, Receiver};
 pub const FRAME_EVENT: &str = "wallpaper://frame";
 pub const THEME_EVENT: &str = "wallpaper://theme";
 pub const DEFAULT_THEME: &str = "leek-field";
+pub const LAYERED_SCENE_THEME: &str = "layered-scene";
 /// theme-protocol: params are pushed about once per second; themes interpolate.
 const TICK: Duration = Duration::from_secs(1);
 
@@ -41,12 +42,12 @@ macro_rules! builtin {
     };
 }
 
-/// `layered-scene` is missing on purpose: it needs an imported layer pack first.
-const THEMES: [BuiltinTheme; 4] = [
+const THEMES: [BuiltinTheme; 5] = [
     builtin!("leek-field"),
     builtin!("city-night"),
     builtin!("aquarium"),
     builtin!("ink-flow"),
+    builtin!("layered-scene"),
 ];
 
 #[derive(Deserialize)]
@@ -287,10 +288,14 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Ids of the themes that can be applied now.
+/// Ids of the standard gallery themes (`layered-scene` is applied from Layer Studio).
 #[tauri::command]
 pub fn list_themes() -> Vec<&'static str> {
-    THEMES.iter().map(|t| t.id).collect()
+    THEMES
+        .iter()
+        .filter(|t| t.id != LAYERED_SCENE_THEME)
+        .map(|t| t.id)
+        .collect()
 }
 
 /// Switches the theme on every wallpaper window and remembers it.

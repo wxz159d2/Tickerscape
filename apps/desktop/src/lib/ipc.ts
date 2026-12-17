@@ -126,6 +126,10 @@ export async function inspectLayerPack(dir: string): Promise<ImportReport> {
   return invoke<ImportReport>("inspect_layer_pack", { dir });
 }
 
+export async function applyLayerPack(dir: string): Promise<ImportReport> {
+  return invoke<ImportReport>("apply_layer_pack", { dir });
+}
+
 export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Promise<UnlistenFn> {
   return listen<DataQuoteEvent>("data://quote", (event) => {
     handler(event.payload);

@@ -18,6 +18,10 @@ export interface WallpaperFrame {
 /** One sandboxed theme on screen. */
 export interface Layer {
   transport: MessageTransport;
+  /** Optional channel for non-protocol host payloads (e.g. saved LayerPack PNGs). */
+  postRaw?(message: unknown): void;
+  /** Optional listener invoked if the iframe reports a layer-pack decode failure. */
+  onError?(handler: () => void): () => void;
   reveal(): void;
   remove(): void;
 }
@@ -39,8 +43,10 @@ export class WallpaperStage {
   private readonly manifests: ReadonlyMap<string, ThemeManifest>;
   private readonly locale: Locale;
   private readonly createLayer: (themeId: string) => Layer;
-  private active: { channel: ThemeChannel; layer: Layer }[] = [];
+  private active: { channel: ThemeChannel; layer: Layer; offError?: () => void }[] = [];
   private pause: PauseReason | null = null;
+  private requestSeq = 0;
+  private pendingParams: Record<string, number> = {};
 
   constructor(
     manifests: readonly ThemeManifest[],
@@ -52,7 +58,41 @@ export class WallpaperStage {
     this.createLayer = createLayer;
   }
 
-  show(themeId: string, params: Record<string, number> = {}): void {
+  show(themeId: string, params: Record<string, number> = {}, extraMessage?: unknown): void {
+    this.requestSeq += 1;
+    this.showResolved(themeId, params, extraMessage);
+  }
+
+  /**
+   * Loads an async host payload (such as a saved LayerPack) before mounting the
+   * theme. Uses a monotonically increasing sequence number so slower loads never
+   * overwrite a newer theme selection, and merges any params arriving in flight.
+   */
+  async showAsync(
+    themeId: string,
+    loadExtra: () => Promise<unknown | null>,
+    params: Record<string, number> = {},
+  ): Promise<void> {
+    const seq = ++this.requestSeq;
+    this.pendingParams = { ...params };
+    let extra: unknown | null = null;
+    try {
+      extra = await loadExtra();
+    } catch (err) {
+      console.error(`failed to load payload for ${themeId}:`, err);
+      return;
+    }
+    if (seq !== this.requestSeq) return;
+    if (extra === null || extra === undefined) return;
+    const merged = { ...params, ...this.pendingParams };
+    this.showResolved(themeId, merged, extra);
+  }
+
+  private showResolved(
+    themeId: string,
+    params: Record<string, number>,
+    extraMessage?: unknown,
+  ): void {
     const manifest = this.manifests.get(themeId);
     if (!manifest) {
       console.error(`unknown theme ${themeId}`);
@@ -68,11 +108,35 @@ export class WallpaperStage {
         setTimeout(() => this.removeBefore(channel), FADE_MS);
       },
     });
+    const entry: { channel: ThemeChannel; layer: Layer; offError?: () => void } = {
+      channel,
+      layer,
+    };
+    entry.offError = layer.onError?.(() => {
+      this.removeEntry(entry);
+    });
+    if (extraMessage !== undefined) {
+      layer.postRaw?.(extraMessage);
+    }
     channel.setExternalFpsCap(fpsCapFor(this.pause));
-    this.active.push({ channel, layer });
+    this.active.push(entry);
+  }
+
+  private removeEntry(target: {
+    channel: ThemeChannel;
+    layer: Layer;
+    offError?: () => void;
+  }): void {
+    const idx = this.active.indexOf(target);
+    if (idx === -1) return;
+    this.active.splice(idx, 1);
+    target.offError?.();
+    target.channel.dispose();
+    target.layer.remove();
   }
 
   applyFrame(frame: WallpaperFrame): void {
+    this.pendingParams = { ...this.pendingParams, ...frame.params };
     const channel = this.active.at(-1)?.channel;
     if (!channel) return;
     channel.sendParams(frame.params, frame.t);
@@ -87,6 +151,7 @@ export class WallpaperStage {
   private removeBefore(channel: ThemeChannel): void {
     const index = this.active.findIndex((a) => a.channel === channel);
     for (const old of this.active.splice(0, Math.max(0, index))) {
+      old.offError?.();
       old.channel.dispose();
       old.layer.remove();
     }
@@ -102,9 +167,36 @@ export function createIframeLayer(doc: Document, themeId: string): Layer {
   iframe.style.inset = "0";
   iframe.style.opacity = "0";
   iframe.style.transition = `opacity ${FADE_MS}ms ease`;
+  let loaded = false;
+  const queuedRaw: unknown[] = [];
+  iframe.addEventListener("load", () => {
+    loaded = true;
+    for (const msg of queuedRaw.splice(0)) {
+      iframe.contentWindow?.postMessage(msg, "*");
+    }
+  });
   doc.body.append(iframe);
   return {
     transport: createIframeTransport(iframe),
+    postRaw: (message: unknown) => {
+      if (loaded) {
+        iframe.contentWindow?.postMessage(message, "*");
+      } else {
+        queuedRaw.push(message);
+      }
+    },
+    onError: (handler: () => void) => {
+      const win = doc.defaultView;
+      if (!win) return () => {};
+      const listener = (event: MessageEvent<unknown>) => {
+        if (event.source !== iframe.contentWindow) return;
+        if ((event.data as { type?: string } | null)?.type === "tickerscape:layer-pack-error") {
+          handler();
+        }
+      };
+      win.addEventListener("message", listener);
+      return () => win.removeEventListener("message", listener);
+    },
     reveal: () => {
       iframe.style.opacity = "1";
     },
