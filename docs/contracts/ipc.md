@@ -24,6 +24,7 @@
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本；單一主題的映射損壞時忽略該主題並回退至預設值，不影響其他設定 |
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
+| `get_locale` | — | `string \| null` | 讀取已儲存的介面語系；尚未設定時為 `null`，由介面自行偵測系統語系 |
 | `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
 | `get_health` | — | `DataHealthEvent[]` | 取得目前各資料源的連線狀態快照（`ok`／`delayed`／`down`），供設定介面開啟時初始化顯示，之後再搭配 `data://health` 更新 |

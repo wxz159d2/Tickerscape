@@ -169,6 +169,7 @@ export interface IpcCommands {
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };
   set_wallpaper_enabled: { args: { enabled: boolean }; result: void };
+  get_locale: { args: Record<string, never>; result: string | null };
   set_locale: { args: { locale: string }; result: void };
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
   get_bindings: { args: { themeId: string }; result: Binding[] };

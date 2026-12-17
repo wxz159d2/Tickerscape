@@ -90,6 +90,10 @@ export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
   return invoke<void>("set_wallpaper_enabled", { enabled });
 }
 
+export async function getLocale(): Promise<string | null> {
+  return invoke<string | null>("get_locale");
+}
+
 export async function setLocale(locale: string): Promise<void> {
   return invoke<void>("set_locale", { locale });
 }

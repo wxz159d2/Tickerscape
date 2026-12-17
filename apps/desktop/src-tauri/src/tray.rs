@@ -22,7 +22,7 @@ const LOCALE_ZH_CN: &str = include_str!("../../../../locales/zh-CN/common.json")
 const LOCALE_JA: &str = include_str!("../../../../locales/ja/common.json");
 const LOCALE_KO: &str = include_str!("../../../../locales/ko/common.json");
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 struct TrayStrings {
     #[serde(rename = "tray.tooltip")]
     tooltip: String,
@@ -32,17 +32,6 @@ struct TrayStrings {
     live_wallpaper: String,
     #[serde(rename = "tray.quit")]
     quit: String,
-}
-
-impl Default for TrayStrings {
-    fn default() -> Self {
-        Self {
-            tooltip: "Desktop Scenery".into(),
-            open_settings: "Settings".into(),
-            live_wallpaper: "Live Wallpaper".into(),
-            quit: "Quit".into(),
-        }
-    }
 }
 
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -140,6 +129,16 @@ pub fn apply_locale(app: &AppHandle, locale: &str) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(&strings.tooltip));
     }
+}
+
+/// Returns the saved UI locale (`None` if not yet persisted).
+#[tauri::command]
+pub fn get_locale(store: State<'_, Store>) -> Option<String> {
+    store
+        .get()
+        .locale
+        .as_deref()
+        .map(|l| normalize_locale(l).to_string())
 }
 
 /// Persists UI locale and synchronizes system tray menu & tooltip strings.

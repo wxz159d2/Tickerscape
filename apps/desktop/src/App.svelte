@@ -6,8 +6,9 @@
     detectInitialLocale,
     formatMessage,
     LOCALES,
+    resolveInitialLocale,
   } from "./lib/i18n.ts";
-  import { getAppInfo, isTauriRuntime, listProviders, setLocale } from "./lib/ipc.ts";
+  import { getAppInfo, getLocale, isTauriRuntime, listProviders, setLocale } from "./lib/ipc.ts";
   import LayerStudio from "./components/LayerStudio.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import ThemeGallery from "./components/ThemeGallery.svelte";
@@ -16,6 +17,8 @@
   type Appearance = "light" | "dark";
 
   let locale = $state<Locale>(detectInitialLocale());
+  let localeReady = $state<boolean>(!isTauriRuntime());
+  let lastSyncedLocale = $state<Locale | null>(null);
   let appearance = $state<Appearance>("dark");
   let activeSection = $state<NavSection>("overview");
 
@@ -32,12 +35,29 @@
   $effect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dataset.theme = appearance;
-    if (isTauriRuntime()) {
+    if (isTauriRuntime() && localeReady && locale !== lastSyncedLocale) {
+      lastSyncedLocale = locale;
       void setLocale(locale).catch(() => {
         // Ignore if core locale sync unavailable
       });
     }
   });
+
+  async function initSavedLocale(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const saved = await getLocale();
+      const resolved = resolveInitialLocale(saved, detectInitialLocale());
+      locale = resolved.locale;
+      if (!resolved.shouldPersist) {
+        lastSyncedLocale = resolved.locale;
+      }
+    } catch {
+      // Ignore if core locale unavailable; fall back to detected locale
+    } finally {
+      localeReady = true;
+    }
+  }
 
   async function refreshCoreStatus(): Promise<void> {
     if (!isTauriRuntime()) {
@@ -60,6 +80,7 @@
   }
 
   onMount(() => {
+    void initSavedLocale();
     void refreshCoreStatus();
   });
 

@@ -44,6 +44,7 @@ pub fn run() {
             scenery::get_bindings,
             scenery::set_bindings,
             scenery::reset_bindings,
+            tray::get_locale,
             tray::set_locale,
             wallpaper::set_wallpaper_enabled,
         ])
