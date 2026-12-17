@@ -4,6 +4,7 @@ import type {
   AppInfo,
   AssetInfo,
   Binding,
+  DataHealthEvent,
   DataQuoteEvent,
   ImportReport,
   PowerState,
@@ -113,12 +114,24 @@ export async function getPowerState(): Promise<PowerState> {
   return invoke<PowerState>("get_power_state");
 }
 
+export async function getHealth(): Promise<DataHealthEvent[]> {
+  return invoke<DataHealthEvent[]>("get_health");
+}
+
 export async function inspectLayerPack(dir: string): Promise<ImportReport> {
   return invoke<ImportReport>("inspect_layer_pack", { dir });
 }
 
 export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Promise<UnlistenFn> {
   return listen<DataQuoteEvent>("data://quote", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenHealth(
+  handler: (health: DataHealthEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<DataHealthEvent>("data://health", (event) => {
     handler(event.payload);
   });
 }

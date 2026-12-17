@@ -468,6 +468,19 @@ impl ProviderAdapter for Shioaji {
         Ok(result)
     }
 
+    /// Probes the currently active Shioaji endpoint without starting the
+    /// managed service or triggering a new login.
+    async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+        let source = self.source();
+        if let Some(key) = source.key {
+            let Some(endpoint) = source.service.running_endpoint(&key) else {
+                return Ok(ProviderTestResult::ServiceNotLoggedIn);
+            };
+            return endpoint.check().await;
+        }
+        source.own_service().check().await
+    }
+
     /// Looks up an exact code (no name search in the service; name search
     /// comes from the exchange OpenAPI lists).
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError> {

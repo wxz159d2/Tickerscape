@@ -387,6 +387,11 @@ impl ProviderAdapter for Finnhub {
         }
     }
 
+    async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+        let key = self.key();
+        self.test(key.as_ref()).await
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError> {
         match self.listings().await {
             Ok(listings) => Ok(match_listings(&listings, query, 50)),

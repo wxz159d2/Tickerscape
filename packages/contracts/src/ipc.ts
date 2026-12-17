@@ -175,5 +175,6 @@ export interface IpcCommands {
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
   reset_bindings: { args: { themeId: string }; result: Binding[] };
   get_power_state: { args: Record<string, never>; result: PowerState };
+  get_health: { args: Record<string, never>; result: DataHealthEvent[] };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };
 }

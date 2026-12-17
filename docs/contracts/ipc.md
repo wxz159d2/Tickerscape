@@ -26,6 +26,7 @@
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
 | `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
+| `get_health` | — | `DataHealthEvent[]` | 取得目前各資料源的連線狀態快照（`ok`／`delayed`／`down`），供設定介面開啟時初始化顯示，之後再搭配 `data://health` 更新 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
 
@@ -53,6 +54,14 @@
 | `rate_limited`、`network`、`rejected` | 資料源拒絕或連不上（看 `provider`） | 是 |
 
 資料源無法確認標的是否存在時（例如離線，或 Shioaji），視為存在並照常訂閱。
+
+### 備援切換
+
+同一個交易所有多個資料源時，依登記順序使用第一個可用的：
+
+- **連不上**：該資料源回報 `down` 並自行重連，期間由下一個資料源提供報價；連續正常 30 秒後切回。沒有備援時也只由該資料源自行重連。
+- **需要使用者處理**（未存 Key、Key 錯誤、未安裝）：改用下一個資料源，不自動重試；儲存 Key、安裝服務或修改追蹤清單後才再次嘗試。
+- `key_missing` 與 `service_not_installed` 只在沒有其他資料源可用時回報，且只回報第一順位的資料源。
 
 ### 永豐本機服務（決策 0013）
 

@@ -136,5 +136,8 @@
   "settings.bindings.restoreDefaults": "기본값 복원",
   "settings.bindings.saved": "바인딩을 저장하고 배경화면에 즉시 반영했습니다.",
   "settings.bindings.restored": "기본 바인딩으로 복원했습니다.",
-  "settings.bindings.saveError": "바인딩을 저장할 수 없습니다: {error}"
+  "settings.bindings.saveError": "바인딩을 저장할 수 없습니다: {error}",
+  "settings.health.ok": "정상",
+  "settings.health.delayed": "지연",
+  "settings.health.down": "연결 끊김"
 }
