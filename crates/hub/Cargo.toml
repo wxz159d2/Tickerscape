@@ -11,6 +11,7 @@ license.workspace = true
 serde.workspace = true
 tickerscape-provider = { path = "../provider" }
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 async-trait.workspace = true
