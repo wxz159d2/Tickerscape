@@ -24,7 +24,10 @@
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本；單一主題的映射損壞時忽略該主題並回退至預設值，不影響其他設定 |
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | |
+| `get_locale` | — | `string \| null` | 讀取已儲存的介面語系；尚未設定時為 `null`，由介面自行偵測系統語系 |
+| `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
+| `get_health` | — | `DataHealthEvent[]` | 取得目前各資料源的連線狀態快照（`ok`／`delayed`／`down`），供設定介面開啟時初始化顯示，之後再搭配 `data://health` 更新 |
 | `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
 
@@ -52,6 +55,14 @@
 | `rate_limited`、`network`、`rejected` | 資料源拒絕或連不上（看 `provider`） | 是 |
 
 資料源無法確認標的是否存在時（例如離線，或 Shioaji），視為存在並照常訂閱。
+
+### 備援切換
+
+同一個交易所有多個資料源時，依登記順序使用第一個可用的：
+
+- **連不上**：該資料源回報 `down` 並自行重連，期間由下一個資料源提供報價；連續正常 30 秒後切回。沒有備援時也只由該資料源自行重連。
+- **需要使用者處理**（未存 Key、Key 錯誤、未安裝）：改用下一個資料源，不自動重試；儲存 Key、安裝服務或修改追蹤清單後才再次嘗試。
+- `key_missing` 與 `service_not_installed` 只在沒有其他資料源可用時回報，且只回報第一順位的資料源。
 
 ### 永豐本機服務（決策 0013）
 
@@ -87,6 +98,7 @@
 | `app://freeze` | `{ on }` | 老闆鍵狀態 |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
 | `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |
+| `wallpaper://enabled` | `{ enabled: boolean }` | 動態桌布開關狀態變更時送出（由介面或系統匣觸發），讓設定介面與系統匣勾選保持同步 |
 | `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| null` | 暫停原因改變時送出；`null` 代表恢復。主題執行環境（W07）收到後降頻或停止 |
 
 ## 桌布視窗與主題沙盒

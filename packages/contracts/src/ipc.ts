@@ -147,6 +147,10 @@ export interface Binding {
   range?: [number, number] | null;
 }
 
+export interface WallpaperEnabledEvent {
+  enabled: boolean;
+}
+
 export interface IpcCommands {
   app_info: { args: Record<string, never>; result: AppInfo };
   list_providers: { args: Record<string, never>; result: ProviderInfo[] };
@@ -165,10 +169,13 @@ export interface IpcCommands {
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };
   set_wallpaper_enabled: { args: { enabled: boolean }; result: void };
+  get_locale: { args: Record<string, never>; result: string | null };
+  set_locale: { args: { locale: string }; result: void };
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
   reset_bindings: { args: { themeId: string }; result: Binding[] };
   get_power_state: { args: Record<string, never>; result: PowerState };
+  get_health: { args: Record<string, never>; result: DataHealthEvent[] };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };
 }

@@ -3,6 +3,7 @@
   import type {
     AssetInfo,
     Binding,
+    DataHealthEvent,
     DataQuoteEvent,
     Locale,
     Market,
@@ -22,8 +23,10 @@
   } from "../lib/i18n.ts";
   import {
     getBindings,
+    getHealth,
     getWatchlist,
     isTauriRuntime,
+    listenHealth,
     listenQuotes,
     listProviders,
     removeApiKey,
@@ -432,7 +435,9 @@
   let bossFrozen = $state(false);
   let colorOverride = $state<MarketColorConvention | "auto">("auto");
   let liveQuotes = $state<Record<string, DataQuoteEvent>>({});
+  let providerHealth = $state<Record<string, DataHealthEvent>>({});
   let unlistenQuotes: (() => void) | null = null;
+  let unlistenHealth: (() => void) | null = null;
   let destroyed = false;
 
   const effectiveColors = $derived<MarketColorConvention>(
@@ -464,12 +469,40 @@
         unlistenQuotes = unlisten;
       }
     });
+    void listenHealth((ev) => {
+      if (!destroyed) {
+        providerHealth = { ...providerHealth, [ev.provider]: ev };
+      }
+    }).then((unlisten) => {
+      if (destroyed) {
+        unlisten();
+      } else {
+        unlistenHealth = unlisten;
+      }
+    });
+    void getHealth()
+      .then((list) => {
+        if (!destroyed && list.length > 0) {
+          const next = { ...providerHealth };
+          for (const ev of list) {
+            if (!(ev.provider in next)) {
+              next[ev.provider] = ev;
+            }
+          }
+          providerHealth = next;
+        }
+      })
+      .catch(() => {
+        // Ignore if health snapshot unavailable
+      });
   });
 
   onDestroy(() => {
     destroyed = true;
     unlistenQuotes?.();
     unlistenQuotes = null;
+    unlistenHealth?.();
+    unlistenHealth = null;
   });
 </script>
 
@@ -527,6 +560,7 @@
           {@const canTest = inTauri && isRegistered}
           {@const testRes = testResults[provider.id]}
           {@const keyMsg = keyFeedback[provider.id]}
+          {@const healthEv = providerHealth[provider.id]}
           <article class="provider-card" id={`provider-card-${provider.id}`}>
             <div class="provider-head">
               <div>
@@ -534,6 +568,16 @@
                 <span class="meta-code">{provider.connection}</span>
               </div>
               <div class="badges">
+                {#if healthEv}
+                  <span
+                    class="tag"
+                    class:saved={healthEv.state === "ok"}
+                    class:warn={healthEv.state === "delayed"}
+                    class:status-err={healthEv.state === "down"}
+                  >
+                    {t(`settings.health.${healthEv.state}`)}
+                  </span>
+                {/if}
                 {#if isPlanned}
                   <span class="tag planned">{t("settings.wizard.planned")}</span>
                 {/if}

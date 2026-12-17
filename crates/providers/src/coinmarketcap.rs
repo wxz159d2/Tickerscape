@@ -306,6 +306,11 @@ impl ProviderAdapter for CoinMarketCap {
         }
     }
 
+    async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+        let key = self.key();
+        self.test(key.as_ref()).await
+    }
+
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError> {
         let q = query.trim().to_ascii_lowercase();
         if q.is_empty() {
@@ -354,10 +359,16 @@ impl ProviderAdapter for CoinMarketCap {
                 tokio::select! {
                     _ = &mut cancel => break,
                     _ = interval.tick() => {
-                        if let Ok((value, ts)) = client.fetch_latest(&secret, false).await {
-                            if tx.send(build_quote(asset.clone(), value, ts)).await.is_err() {
-                                break;
+                        match client.fetch_latest(&secret, false).await {
+                            Ok((value, ts)) => {
+                                if tx.send(build_quote(asset.clone(), value, ts)).await.is_err() {
+                                    break;
+                                }
                             }
+                            // Per ProviderAdapter::subscribe contract, key errors end the stream
+                            // so the hub stops retrying until the user updates credentials.
+                            Err(AdapterError::InvalidKey) => break,
+                            Err(_) => {}
                         }
                     }
                 }

@@ -4,6 +4,7 @@ import type {
   AppInfo,
   AssetInfo,
   Binding,
+  DataHealthEvent,
   DataQuoteEvent,
   ImportReport,
   PowerState,
@@ -11,6 +12,7 @@ import type {
   ProviderTestResult,
   ShioajiDownloadProgress,
   ShioajiServiceState,
+  WallpaperEnabledEvent,
   WallpaperState,
   WatchProblem,
 } from "@tickerscape/contracts";
@@ -88,6 +90,14 @@ export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
   return invoke<void>("set_wallpaper_enabled", { enabled });
 }
 
+export async function getLocale(): Promise<string | null> {
+  return invoke<string | null>("get_locale");
+}
+
+export async function setLocale(locale: string): Promise<void> {
+  return invoke<void>("set_locale", { locale });
+}
+
 export async function getWallpaperState(): Promise<WallpaperState> {
   return invoke<WallpaperState>("get_wallpaper_state");
 }
@@ -108,6 +118,10 @@ export async function getPowerState(): Promise<PowerState> {
   return invoke<PowerState>("get_power_state");
 }
 
+export async function getHealth(): Promise<DataHealthEvent[]> {
+  return invoke<DataHealthEvent[]>("get_health");
+}
+
 export async function inspectLayerPack(dir: string): Promise<ImportReport> {
   return invoke<ImportReport>("inspect_layer_pack", { dir });
 }
@@ -118,10 +132,26 @@ export async function listenQuotes(handler: (quote: DataQuoteEvent) => void): Pr
   });
 }
 
+export async function listenHealth(
+  handler: (health: DataHealthEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<DataHealthEvent>("data://health", (event) => {
+    handler(event.payload);
+  });
+}
+
 export async function listenShioajiDownload(
   handler: (progress: ShioajiDownloadProgress) => void,
 ): Promise<UnlistenFn> {
   return listen<ShioajiDownloadProgress>("service://shioaji-download", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenWallpaperEnabled(
+  handler: (event: WallpaperEnabledEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<WallpaperEnabledEvent>("wallpaper://enabled", (event) => {
     handler(event.payload);
   });
 }
