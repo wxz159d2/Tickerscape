@@ -33,8 +33,12 @@
 
 ### 3. 免安裝模式的資料與設定存放策略
 
-1. **偵測執行檔旁 `portable` 標記檔（或 `data/` 目錄）切換設定與主題資料夾；API Key 仍維持作業系統鑰匙圈**（建議）：
-   - 優點：設定檔（`settings.json`）、自訂圖層包與快取全部留在隨身資料夾，不汙染系統 `%APPDATA%` / `~/Library/Application Support`；同時嚴格遵守安全底線——**API Key 絕不落盤成明文檔**，仍存放於系統鑰匙圈（決策 0012），換機器時由使用者重新輸入。
+1. **偵測旁置 `portable` 標記檔切換設定與主題資料夾；API Key 仍維持作業系統鑰匙圈**（建議）：
+   - 優點：應用程式設定檔（`settings.json`）、自訂圖層包與 Shioaji 本機服務安裝目錄留在隨身資料夾（Windows 為執行檔旁 `data/`；macOS 為 `.app` 套件旁 `data/`，不寫進 `.app/Contents/MacOS/` 內部），不汙染系統 `%APPDATA%` / `~/Library/Application Support`；同時嚴格遵守安全底線——**API Key 絕不落盤成明文檔**，仍存放於系統鑰匙圈（決策 0012），換機器時由使用者重新輸入。
+   - 限制與錯誤處理：
+     - **WebView 引擎快取**：Windows WebView2 可透過 `WEBVIEW2_USER_DATA_FOLDER` 導向隨身 `data/webview/`；macOS WKWebView 的部分系統快取仍由作業系統管理，可能留在系統快取目錄（不影響可攜設定與安全邊界，文件中明確註明）。
+     - **macOS App Translocation**：未公證的 `.app` 若直接於下載資料夾開啟，macOS 可能改由唯讀暫時路徑執行而無法存取 `.app` 旁的 `portable` 與 `data/`；偵測到該路徑唯讀或處於 App Translocation 時，明確提示使用者先將 `.app` 移至可寫資料夾再開啟，**絕不默默改寫到其他目錄**。
+     - **唯讀隨身資料夾**：若 `portable` 存在但 `data/` 無法寫入，顯示明確錯誤提示，不靜默回退至系統資料夾。
    - 缺點：隨身碟換電腦時需重新輸入 API Key（對安全而言是必要取捨）。
 2. **連 API Key 一併存進隨身資料夾**：
    - 優點：換機器免重輸。
@@ -42,9 +46,9 @@
 
 ### 4. 第三方授權聲明產生方式
 
-1. **建置腳本自動彙整 Rust（`cargo-about` 或 `cargo metadata`）+ 前端（`pnpm licenses list --json`）產出 `THIRD_PARTY_LICENSES.txt`**（建議）：
-   - 優點：可重現、零人工遺漏；每次打包自動檢查是否出現與 Apache-2.0 不相容的授權（如 GPL/AGPL），並將所有相依套件名稱、版本、授權種類與聲明文字（含 MPL-2.0 原始碼取得說明）寫入 `THIRD_PARTY_LICENSES.txt`，與 `LICENSE`、`NOTICE`、`CREDITS.md` 一同包進安裝檔與免安裝 `.zip`。
-   - 缺點：打包環境需安裝對應 CLI（或以純 Node/Rust 腳本讀 `Cargo.lock` + `pnpm-lock.yaml` 免額外全域工具）。
+1. **建置腳本自動彙整 Rust（`cargo metadata --format-version 1`）+ 全工作區前端（`pnpm licenses list --recursive --json`）產出 `THIRD_PARTY_LICENSES.txt`**（建議）：
+   - 優點：可重現、零人工遺漏；採用**允許清單（Allowlist）**（如 `Apache-2.0`、`MIT`、`BSD-2-Clause`、`BSD-3-Clause`、`ISC`、`Unicode-3.0`、`Zlib`、`MPL-2.0` 未修改），任何**未知或未列於允許清單的授權（含 GPL/AGPL）一律視為建置失敗**；並將所有相依套件名稱、版本、授權種類與聲明文字（含 MPL-2.0 原始碼取得說明）寫入 `THIRD_PARTY_LICENSES.txt`，與 `LICENSE`、`NOTICE`、`CREDITS.md` 一同包進安裝檔與免安裝 `.zip`。
+   - 缺點：需於實作時以實際輸出確認涵蓋 `apps/desktop` 與所有工作區套件的相依。
 2. **人工維護一份授權清單**：
    - 優點：免寫腳本。
    - 缺點：相依套件更新時極易漏列或過期，有合規風險。
@@ -53,8 +57,8 @@
 
 1. **Windows**：使用 Tauri 2 `nsis`（per-user 安裝）作為安裝版，另以打包腳本產出免安裝 `.zip`（內含主程式、`portable` 標記檔、`LICENSE`、`NOTICE`、`THIRD_PARTY_LICENSES.txt`）。
 2. **macOS**：使用 Tauri 2 `.dmg` 作為安裝版，另產出免安裝 `.zip`（內含 `.app` 與授權檔；若 `.app` 同層存在 `portable` 標記檔則啟用免安裝資料目錄）。
-3. **免安裝資料目錄**：偵測到 `portable` 標記檔時，設定檔、圖層工坊作品與 Shioaji 本機服務安裝目錄改存於執行檔旁的 `data/`；**API Key 仍一律存於系統鑰匙圈，不寫入檔案**。
-4. **第三方授權聲明**：新增 `scripts/generate-third-party-licenses.mjs`（以 `cargo metadata --format-version 1` 搭配 `pnpm licenses list --json`，不需額外全域 Rust 工具），於打包前自動產生 `THIRD_PARTY_LICENSES.txt` 並驗證無 GPL/AGPL 等不相容授權，隨所有安裝版與免安裝版一同散布。
+3. **免安裝資料目錄**：Windows 偵測執行檔旁 `portable` 標記檔、macOS 偵測 `.app` 套件旁 `portable` 標記檔（不寫入 `.app/Contents/MacOS/`），將應用程式設定檔、圖層工坊作品與 Shioaji 本機服務安裝目錄改存於對應 `data/`（Windows 並將 WebView2 資料夾導向 `data/webview/`；macOS WKWebView 系統快取則維持由系統管理並於文件說明）。若隨身資料夾唯讀或處於 macOS App Translocation 唯讀路徑，顯示錯誤並提示使用者移動後再開啟，不靜默改用系統目錄。**API Key 仍一律存於系統鑰匙圈，不寫入檔案**。
+4. **第三方授權聲明**：新增 `scripts/generate-third-party-licenses.mjs`（以 `cargo metadata --format-version 1` 搭配 `pnpm licenses list --recursive --json`，涵蓋所有工作區套件並以實際輸出驗證包含 `apps/desktop` 相依），採**授權允許清單**（未知或非相容授權一律失敗），於打包前自動產生 `THIRD_PARTY_LICENSES.txt` 隨所有安裝版與免安裝版一同散布。
 5. **範圍界線**：本決策不包含程式碼簽章、Apple 公證、自動更新端點與 GitHub Release workflow 變更。
 
 ## 影響
