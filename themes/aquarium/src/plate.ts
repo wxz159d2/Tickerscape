@@ -1,56 +1,47 @@
+// Bundled reef plate, refined depth/sway/shadow-lift map, and 3 fish species (ADR 0014).
 import fishAUrl from "../assets/fish-a.webp";
 import fishBUrl from "../assets/fish-b.webp";
 import fishCUrl from "../assets/fish-c.webp";
+import depthUrl from "../assets/reef-depth.webp";
 import reefUrl from "../assets/reef.webp";
 
-/**
- * Deep reef backdrop plate (G3-C) + realistic reef fish sprites (W08g F1).
- * Provenance: ../CREDITS.md.
- * Pre-structured with an optional `layers` slot for future N5 multi-layer parallax swap.
- */
 export interface AquariumPlate {
   reef: HTMLImageElement;
-  fishSprites: HTMLImageElement[];
-  layers?: {
-    background?: HTMLImageElement;
-    far?: HTMLImageElement;
-    mid?: HTMLImageElement;
-    near?: HTMLImageElement;
-  };
+  depth: HTMLImageElement;
+  fishA: HTMLImageElement;
+  fishB: HTMLImageElement;
+  fishC: HTMLImageElement;
 }
 
-export function coverFit(pictureAspect: number, canvasAspect: number): [number, number] {
-  return pictureAspect > canvasAspect
-    ? [canvasAspect / pictureAspect, 1]
-    : [1, pictureAspect / canvasAspect];
-}
-
-async function loadImage(url: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
-}
-
-let pending: Promise<AquariumPlate> | undefined;
 let loaded: AquariumPlate | undefined;
+let inflight: Promise<AquariumPlate> | undefined;
 
-export function loadPlate(): Promise<AquariumPlate> {
-  pending ??= Promise.all([
-    loadImage(reefUrl),
-    loadImage(fishAUrl),
-    loadImage(fishBUrl),
-    loadImage(fishCUrl),
-  ]).then(([reef, fishA, fishB, fishC]) => {
-    loaded = { reef, fishSprites: [fishA, fishB, fishC] };
-    return loaded;
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`failed to load ${src}`));
+    img.src = src;
   });
-  return pending;
+}
+
+export async function loadPlate(): Promise<void> {
+  if (loaded) return;
+  if (!inflight) {
+    inflight = Promise.all([
+      loadImage(reefUrl),
+      loadImage(depthUrl),
+      loadImage(fishAUrl),
+      loadImage(fishBUrl),
+      loadImage(fishCUrl),
+    ]).then(([reef, depth, fishA, fishB, fishC]) => {
+      loaded = { reef, depth, fishA, fishB, fishC };
+      return loaded;
+    });
+  }
+  await inflight;
 }
 
 export function currentPlate(): AquariumPlate | undefined {
-  if (!pending) {
-    loadPlate().catch((error: unknown) => console.error("aquarium reef plate failed", error));
-  }
   return loaded;
 }

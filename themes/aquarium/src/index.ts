@@ -69,11 +69,14 @@ export function renderAquarium(
   ctx: CanvasRenderingContext2D,
   options: AquariumRenderOptions,
 ): void {
-  const { frozen } = options;
+  const { frozen, session } = options;
   const params = resolveAquariumParams(options.params, frozen);
+  const calm = session === "closed" ? 1 : 0;
   render(ctx, options.timeSec, (dt) => ({
     ...params,
     dt: frozen ? 0 : dt,
     feed: frozen ? 0 : clamp01(options.feedPulse ?? 0),
+    calm,
+    frozen,
   }));
 }

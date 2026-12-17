@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import { ReefSimulation, WRAP_MARGIN } from "./boids.ts";
+import { ReefSimulation, seabedHeight } from "./boids.ts";
 import { resolveAquariumParams } from "./index.ts";
 
 describe("aquarium theme", () => {
@@ -27,58 +27,43 @@ describe("aquarium theme", () => {
     });
   });
 
-  it("steers boids fish school higher under high buoyancy and lower under low buoyancy", () => {
-    const high = new ReefSimulation(30, 10, 10);
-    const low = new ReefSimulation(30, 10, 10);
+  it("steers 3D fish schools higher under high buoyancy and during feeding_frenzy, while avoiding seabed", () => {
+    const high = new ReefSimulation(11);
+    const low = new ReefSimulation(11);
     for (let i = 0; i < 120; i += 1) {
-      high.step(1 / 30, 0.5, 0.95, 0.4, 0);
-      low.step(1 / 30, 0.5, 0.05, 0.4, 0);
+      high.step(1 / 30, 0.5, 0.95, 0);
+      low.step(1 / 30, 0.5, 0.05, 0);
     }
-    const meanHigh = high.fish.reduce((s, f) => s + f.y, 0) / high.fish.length;
-    const meanLow = low.fish.reduce((s, f) => s + f.y, 0) / low.fish.length;
+    const meanHigh = high.fish.reduce((s, f) => s + f.p[1], 0) / high.fish.length;
+    const meanLow = low.fish.reduce((s, f) => s + f.p[1], 0) / low.fish.length;
     expect(meanHigh).toBeGreaterThan(meanLow + 0.15);
-    for (const f of high.fish) {
-      expect(Number.isFinite(f.x) && Number.isFinite(f.y)).toBe(true);
-      expect(f.yaw).toBeGreaterThanOrEqual(-1);
-      expect(f.yaw).toBeLessThanOrEqual(1);
-      expect(f.variant === 0 || f.variant === 1 || f.variant === 2).toBe(true);
+
+    // Every fish stays above the seabed contour and at valid finite 3D coordinates.
+    for (const f of low.fish) {
+      expect(Number.isFinite(f.p[0]) && Number.isFinite(f.p[1]) && Number.isFinite(f.p[2])).toBe(
+        true,
+      );
+      expect(f.p[1]).toBeGreaterThanOrEqual(seabedHeight(f.p[0], f.p[2]) + 0.05);
     }
+
+    // feeding_frenzy draws fish upward toward the surface
+    const feeding = new ReefSimulation(11);
+    const beforeFeedY = feeding.fish.reduce((s, f) => s + f.p[1], 0) / feeding.fish.length;
+    for (let i = 0; i < 120; i += 1) {
+      feeding.step(1 / 30, 0.6, 0.5, 1.0);
+    }
+    const duringFeedY = feeding.fish.reduce((s, f) => s + f.p[1], 0) / feeding.fish.length;
+    expect(duringFeedY).toBeGreaterThan(beforeFeedY + 0.25);
   });
 
-  it("interpolates yaw smoothly instead of snapping when fish reverse direction", () => {
-    const sim = new ReefSimulation(1, 0, 0);
-    const fish = sim.fish[0]!;
-    fish.vx = 0.08;
-    fish.yaw = 1;
-    fish.basinRoamer = true;
-    fish.x = 0.92;
-    let sawIntermediateYaw = false;
-    for (let i = 0; i < 90; i += 1) {
-      sim.step(1 / 30, 0.5, 0.5, 0.3, 0);
-      if (Math.abs(fish.yaw) < 0.7) {
-        sawIntermediateYaw = true;
-        break;
-      }
-    }
-    expect(sawIntermediateYaw).toBe(true);
-  });
+  it("stratifies fish and particle counts across low/medium/high quality tiers and freezes at dt=0", () => {
+    const sim = new ReefSimulation(11);
+    expect(sim.fishCounts.low).toBeLessThan(sim.fishCounts.medium);
+    expect(sim.fishCounts.medium).toBeLessThan(sim.fishCounts.high);
+    expect(sim.dustCounts.low).toBeLessThan(sim.dustCounts.high);
 
-  it("wraps fish off-screen beyond [0, 1] so they never pop at viewport edges", () => {
-    const sim = new ReefSimulation(1, 0, 0);
-    const fish = sim.fish[0]!;
-    fish.basinRoamer = false;
-    fish.x = 0.99;
-    fish.vx = 0.12;
-    sim.step(0.25, 0.5, 0.5, 0.3, 0);
-    // Should smoothly swim past x = 1.0 into the off-screen margin instead of wrapping at 1.0
-    expect(fish.x).toBeGreaterThan(1.0);
-    expect(fish.x).toBeLessThanOrEqual(1 + WRAP_MARGIN);
-
-    fish.x = 1 + WRAP_MARGIN - 0.01;
-    fish.vx = 0.12;
-    sim.step(0.25, 0.5, 0.5, 0.3, 0);
-    // Once past 1 + WRAP_MARGIN, re-enters off-screen on the left (< 0)
-    expect(fish.x).toBeLessThan(0);
-    expect(fish.x).toBeGreaterThanOrEqual(-WRAP_MARGIN);
+    const snap = sim.fish.map((f) => [...f.p, f.phase]);
+    sim.step(0, 1, 1, 1);
+    expect(sim.fish.map((f) => [...f.p, f.phase])).toEqual(snap);
   });
 });

@@ -1,194 +1,273 @@
-import {
-  createImageTexture,
-  createProgram,
-  fill,
-  QuadBatch,
-  use,
-  type Program,
-  type Scene,
-  type Texture,
-} from "@tickerscape/theme-sdk/webgl";
-import { ReefSimulation } from "./boids.ts";
-import { coverFit, type AquariumPlate } from "./plate.ts";
-import { BACKDROP_FS, FISH_FS, FISH_VS, PARTICLE_FS, PARTICLE_VS } from "./shaders.ts";
+// Integrated 3D Aquarium WebGL2 scene (W08h Step 0c).
+// Uses refined depth map for coral-branch occlusion, species-specific 3D fish
+// meshes with translucent fins, reef obstacle avoidance, and shared DoF/bloom.
+
+import * as G from "@tickerscape/theme-sdk/webgl";
+import { PostPipeline, QualityTierSelector, WindField } from "@tickerscape/theme-sdk/webgl";
+import { ReefSimulation, TOTAL_DUST } from "./boids.ts";
+import type { AquariumPlate } from "./plate.ts";
+import { DUST_FS, DUST_VS, FINAL_FS, FISH_FS, FISH_VS, LENS_FS, REEF_FS } from "./shaders.ts";
 
 export interface AquariumFrame {
   activity: number;
   buoyancy: number;
-  clarity: number;
   bubbles: number;
+  clarity: number;
   dt: number;
   feed: number;
+  calm: number;
+  frozen: boolean;
 }
 
-const MAX_FISH = 64;
-const MAX_PARTICLES = 220;
-const FISH_STRIP_VERTS = 18; // 8 horizontal spine segments * 2 + 2
-const SLOT_W = 512;
-const SLOT_H = 256;
+const FISH_NU = 22;
+const FISH_NV = 12;
 
-/** Packs transparent reef fish sprites vertically into one mipmapped WebGL2 atlas. */
-function buildFishAtlas(gl: WebGL2RenderingContext, sprites: HTMLImageElement[]): Texture {
-  const count = Math.max(1, sprites.length);
-  const canvas = document.createElement("canvas");
-  canvas.width = SLOT_W;
-  canvas.height = SLOT_H * count;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    const pad = 8;
-    const innerW = SLOT_W - pad * 2;
-    const innerH = SLOT_H - pad * 2;
-    for (let i = 0; i < sprites.length; i += 1) {
-      const img = sprites[i];
-      if (!img) continue;
-      const scale = Math.min(innerW / Math.max(1, img.naturalWidth), innerH / Math.max(1, img.naturalHeight));
-      const dw = img.naturalWidth * scale;
-      const dh = img.naturalHeight * scale;
-      const dx = (SLOT_W - dw) * 0.5;
-      const dy = i * SLOT_H + (SLOT_H - dh) * 0.5;
-      ctx.drawImage(img, dx, dy, dw, dh);
-    }
-  }
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return { tex };
-}
-
-export class AquariumScene implements Scene<AquariumFrame> {
+export class AquariumScene implements G.Scene<AquariumFrame> {
   private readonly gl: WebGL2RenderingContext;
-  private readonly backdrop: Program;
-  private readonly fishProg: Program;
-  private readonly particleProg: Program;
-  private readonly reefTex: Texture;
-  private readonly fishAtlas: Texture;
-  private readonly fishSlotCount: number;
-  private readonly reefAspect: number;
-  private readonly fishVao: WebGLVertexArrayObject;
-  private readonly fishBuf: WebGLBuffer;
-  private readonly fishData: Float32Array;
-  private readonly particleBatch: QuadBatch;
-  private readonly sim = new ReefSimulation(54, 72, 80);
+  private readonly plateTex: G.Texture;
+  private readonly depthTex: G.Texture;
+  private readonly fishATex: G.Texture;
+  private readonly fishBTex: G.Texture;
+  private readonly fishCTex: G.Texture;
+  private readonly plateAspect: number;
+  private readonly fishRatios: [number, number, number];
 
-  private timeSec = 0;
+  private readonly reefProg: G.Program;
+  private readonly fishProg: G.Program;
+  private readonly lensProg: G.Program;
+  private readonly dustProg: G.Program;
+  private readonly finalProg: G.Program;
+
+  private readonly sim = new ReefSimulation();
+  private readonly fishData: Float32Array;
+  private readonly fishBuf: WebGLBuffer;
+  private readonly fishVao: WebGLVertexArrayObject;
+  private readonly fishIndexCount: number;
+
+  private readonly dustData = new Float32Array(TOTAL_DUST * 6);
+  private readonly dustBuf: WebGLBuffer;
+  private readonly dustVao: WebGLVertexArrayObject;
+  private readonly emptyVao: WebGLVertexArrayObject;
+
+  private readonly post: PostPipeline;
+  private readonly tier = new QualityTierSelector("high");
+  private readonly swell = new WindField();
+
+  private time = 0;
+  private feedHold = 0;
+  private frozenRenderedKey = "";
 
   constructor(gl: WebGL2RenderingContext, plate: AquariumPlate) {
+    if (!gl.getExtension("EXT_color_buffer_float")) {
+      throw new Error("EXT_color_buffer_float unsupported");
+    }
     this.gl = gl;
-    this.backdrop = createProgram(gl, BACKDROP_FS);
-    this.fishProg = createProgram(gl, FISH_FS, FISH_VS);
-    this.particleProg = createProgram(gl, PARTICLE_FS, PARTICLE_VS);
-    this.reefTex = createImageTexture(gl, plate.reef, true);
-    this.fishSlotCount = Math.max(1, plate.fishSprites.length);
-    this.fishAtlas = buildFishAtlas(gl, plate.fishSprites);
-    this.reefAspect = plate.reef.naturalWidth / Math.max(1, plate.reef.naturalHeight);
-    this.fishData = new Float32Array(MAX_FISH * 8);
-    this.fishVao = gl.createVertexArray();
-    this.fishBuf = gl.createBuffer();
-    gl.bindVertexArray(this.fishVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fishBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.fishData.byteLength, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
-    gl.vertexAttribDivisor(0, 1);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
-    gl.vertexAttribDivisor(1, 1);
-    gl.bindVertexArray(null);
-    this.particleBatch = new QuadBatch(gl, MAX_PARTICLES, [4, 4]);
-  }
+    this.plateTex = G.createImageTexture(gl, plate.reef, true);
+    this.depthTex = G.createImageTexture(gl, plate.depth, false);
+    this.fishATex = G.createImageTexture(gl, plate.fishA, true);
+    this.fishBTex = G.createImageTexture(gl, plate.fishB, true);
+    this.fishCTex = G.createImageTexture(gl, plate.fishC, true);
 
-  resize(): void {
-    // Full-screen passes read drawingBufferWidth/Height directly.
-  }
+    this.plateAspect = plate.reef.naturalWidth / Math.max(1, plate.reef.naturalHeight);
+    this.fishRatios = [
+      plate.fishA.naturalHeight / Math.max(1, plate.fishA.naturalWidth),
+      plate.fishB.naturalHeight / Math.max(1, plate.fishB.naturalWidth),
+      plate.fishC.naturalHeight / Math.max(1, plate.fishC.naturalWidth),
+    ];
 
-  render(frame: AquariumFrame): void {
-    const { gl } = this;
-    this.timeSec += frame.dt;
-    this.sim.step(frame.dt, frame.activity, frame.buoyancy, frame.bubbles, frame.feed);
+    this.reefProg = G.createProgram(gl, REEF_FS);
+    this.fishProg = G.createProgram(gl, FISH_FS, FISH_VS);
+    this.lensProg = G.createProgram(gl, LENS_FS);
+    this.dustProg = G.createProgram(gl, DUST_FS, DUST_VS);
+    this.finalProg = G.createProgram(gl, FINAL_FS);
 
-    const w = gl.drawingBufferWidth;
-    const h = Math.max(1, gl.drawingBufferHeight);
-    const aspect = w / h;
-    const fit = coverFit(this.reefAspect, aspect);
-
-    // 1. Deep reef backdrop + god rays + caustics
-    use(gl, this.backdrop, null, {
-      uReef: this.reefTex,
-      uFit: fit,
-      uTime: this.timeSec,
-      uBuoyancy: frame.buoyancy,
-      uClarity: frame.clarity,
-      uFeed: frame.feed,
-    });
-    fill(gl);
-
-    // 2. Boids fish school (sorted back-to-front by depth, 1 instanced draw call)
-    const sortedFish = [...this.sim.fish].sort((a, b) => a.depth - b.depth);
-    const count = Math.min(MAX_FISH, sortedFish.length);
-    for (let i = 0; i < count; i += 1) {
-      const f = sortedFish[i];
-      if (!f) continue;
-      const facing = f.yaw < 0 ? -1 : 1;
-      const pitch = Math.atan2(f.vy, Math.max(0.015, Math.abs(f.vx))) * facing * Math.abs(f.yaw);
-      const off = i * 8;
-      this.fishData[off] = f.x;
-      this.fishData[off + 1] = f.y;
-      this.fishData[off + 2] = f.size;
-      this.fishData[off + 3] = f.depth;
-      this.fishData[off + 4] = pitch;
-      this.fishData[off + 5] = f.phase;
-      this.fishData[off + 6] = f.yaw;
-      this.fishData[off + 7] = f.variant % this.fishSlotCount;
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.fishBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.fishData.subarray(0, count * 8));
-
-    use(gl, this.fishProg, null, {
-      uFishAtlas: this.fishAtlas,
-      uAspect: aspect,
-      uActivity: frame.activity,
-      uSlotCount: this.fishSlotCount,
-      uBuoyancy: frame.buoyancy,
-      uClarity: frame.clarity,
-    });
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.bindVertexArray(this.fishVao);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, FISH_STRIP_VERTS, count);
-    gl.bindVertexArray(null);
-    gl.disable(gl.BLEND);
-
-    // 3. Rising bubbles + marine snow + feeding flakes
-    this.particleBatch.reset();
-    const activeBubbles = Math.round(12 + frame.bubbles * (this.sim.bubbles.length - 12));
-    for (let i = 0; i < activeBubbles; i += 1) {
-      const b = this.sim.bubbles[i];
-      if (!b) continue;
-      const bx = (b.x + Math.sin(b.wobble) * 0.008 + 1) % 1;
-      this.particleBatch.push(bx, b.y, b.radius, 0, 0.72, 0, 0, 0);
-    }
-    for (const s of this.sim.snow) {
-      this.particleBatch.push(s.x, s.y, s.radius, 1, s.alpha * (0.6 + frame.clarity * 0.4), 0, 0, 0);
-    }
-    if (frame.feed > 0.02) {
-      for (let i = 0; i < 28; i += 1) {
-        const fx = 0.18 + (((i * 37) % 64) / 100) + Math.sin(this.timeSec * 2 + i) * 0.01;
-        const fy = 0.94 - (1 - frame.feed) * (0.35 + (i % 5) * 0.07);
-        this.particleBatch.push(fx, fy, 0.0045, 2, frame.feed * 0.85, 0, 0, 0);
+    // Double-sided 3D fish mesh grid (tail..nose x ventral..dorsal x left/right side)
+    const grid: number[] = [];
+    const index: number[] = [];
+    for (const s of [-1, 1]) {
+      const base = grid.length / 3;
+      for (let j = 0; j <= FISH_NV; j += 1) {
+        for (let i = 0; i <= FISH_NU; i += 1) {
+          grid.push(i / FISH_NU, (j / FISH_NV) * 2 - 1, s);
+        }
+      }
+      for (let j = 0; j < FISH_NV; j += 1) {
+        for (let i = 0; i < FISH_NU; i += 1) {
+          const a = base + j * (FISH_NU + 1) + i;
+          const b = a + FISH_NU + 1;
+          index.push(a, a + 1, b, b, a + 1, b + 1);
+        }
       }
     }
-    this.particleBatch.upload();
+    this.fishIndexCount = index.length;
 
-    use(gl, this.particleProg, null, { uAspect: aspect });
+    this.fishVao = gl.createVertexArray();
+    gl.bindVertexArray(this.fishVao);
+    const meshBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(grid), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+    const idxBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(index), gl.STATIC_DRAW);
+
+    this.fishData = new Float32Array(this.sim.fish.length * 12);
+    this.fishBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fishBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.fishData.byteLength, gl.DYNAMIC_DRAW);
+    for (let i = 0; i < 3; i += 1) {
+      gl.enableVertexAttribArray(i + 1);
+      gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, 48, i * 16);
+      gl.vertexAttribDivisor(i + 1, 1);
+    }
+
+    this.dustBuf = gl.createBuffer();
+    this.dustVao = gl.createVertexArray();
+    gl.bindVertexArray(this.dustVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.dustBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.dustData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16);
+    gl.vertexAttribDivisor(1, 1);
+
+    this.emptyVao = gl.createVertexArray();
+    gl.bindVertexArray(null);
+
+    this.post = new PostPipeline(gl, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  }
+
+  resize(width: number, height: number): void {
+    this.post.resize(width, height);
+    this.frozenRenderedKey = "";
+  }
+
+  render(f: AquariumFrame): void {
+    const t0 = performance.now();
+    const dt = f.frozen ? 0 : f.dt;
+    if (f.frozen) {
+      const key = `${f.activity.toFixed(3)}:${f.buoyancy.toFixed(3)}:${f.bubbles.toFixed(3)}:${f.clarity.toFixed(3)}:${this.gl.drawingBufferWidth}x${this.gl.drawingBufferHeight}`;
+      if (key === this.frozenRenderedKey) return;
+      this.frozenRenderedKey = key;
+    } else {
+      this.frozenRenderedKey = "";
+    }
+
+    this.time += dt;
+    // Sustain feeding_frenzy visibly for ~5s so schools gather near the surface then disperse smoothly.
+    if (f.feed > this.feedHold) {
+      this.feedHold = f.feed;
+    } else {
+      this.feedHold = Math.max(0, this.feedHold - dt * 0.2);
+    }
+    const feedActive = f.frozen ? 0 : Math.max(f.feed, this.feedHold);
+
+    const swellSample = this.swell.step(
+      dt,
+      { volatility: f.activity, calm: f.calm, eventGust: feedActive * 0.3 },
+      f.frozen,
+    );
+    this.sim.step(dt, f.activity, f.buoyancy, feedActive);
+
+    const { gl } = this;
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    const aspect = w / Math.max(1, h);
+    const fit: [number, number] =
+      aspect > this.plateAspect
+        ? [1, this.plateAspect / aspect]
+        : [aspect / this.plateAspect, 1];
+
+    // Map buoyancy + clarity into underwater sunlight brightness so rally is luminous and crash moody.
+    const light = Math.max(0.08, Math.min(1, f.buoyancy * 0.65 + f.clarity * 0.45));
+    const currentTier = this.tier.current;
+
+    const shared = {
+      uPlate: this.plateTex,
+      uDepth: this.depthTex,
+      uA: this.fishATex,
+      uB: this.fishBTex,
+      uC: this.fishCTex,
+      uFit: fit,
+      uAspect: aspect,
+      uRes: [w, h],
+      uTime: this.time,
+      uSwellPhase: swellSample.phase,
+      uActivity: f.activity,
+      uLight: light,
+      uClarity: f.clarity,
+      uFeed: feedActive,
+    };
+
+    // 1. Reef backdrop + refined depth buffer write
+    G.use(gl, this.reefProg, this.post.ms, shared);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.ALWAYS);
+    gl.bindVertexArray(this.emptyVao);
+    G.fill(gl);
+
+    // 2. 3D species-specific fish schools (depth-tested against fine coral branches!)
+    gl.depthFunc(gl.LESS);
+    this.sim.packFish(this.fishData, this.fishRatios);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fishBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.fishData);
+    G.use(gl, this.fishProg, this.post.ms, shared);
+    gl.bindVertexArray(this.fishVao);
+    gl.drawElementsInstanced(
+      gl.TRIANGLES,
+      this.fishIndexCount,
+      gl.UNSIGNED_SHORT,
+      0,
+      this.sim.fishCounts[currentTier],
+    );
+    gl.disable(gl.DEPTH_TEST);
+
+    // Resolve MSAA -> post.scene
+    G.resolveMultisampled(gl, this.post.ms, this.post.scene);
+
+    // 3. Shared lens DoF + volumetric sunlit water shafts -> post.dof
+    const dofSamples = currentTier === "high" ? 40 : currentTier === "medium" ? 22 : 12;
+    G.use(gl, this.lensProg, this.post.dof, {
+      ...shared,
+      uTex: this.post.scene,
+      uSamples: dofSamples,
+    });
+    gl.bindVertexArray(this.emptyVao);
+    G.fill(gl);
+
+    // 4. Depth-occluded marine snow specks, rising crevice bubbles & golden feeding flakes
+    this.sim.packDust(this.dustData, f.bubbles);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.dustBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.dustData);
+    G.use(gl, this.dustProg, this.post.dof, { ...shared, uScene: this.post.scene });
+    gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    this.particleBatch.draw();
+    gl.bindVertexArray(this.dustVao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.sim.dustCounts[currentTier]);
+    gl.disable(gl.BLEND);
+
+    // 5. Quarter-res bloom via PostPipeline from `post.dof` (includes volumetric shafts & flakes)
+    gl.bindVertexArray(this.emptyVao);
+    const { bloom } = this.post.run(currentTier, {
+      sourceOverride: this.post.dof,
+      bloomThreshold: 0.45,
+    });
+
+    // 6. Final tonemap + sRGB + dither
+    G.use(gl, this.finalProg, null, {
+      uTex: this.post.dof,
+      uBloom: bloom,
+      uTime: this.time,
+    });
+    G.fill(gl);
+
+    if (!f.frozen) {
+      this.tier.record(performance.now() - t0, 1);
+    }
   }
 }
