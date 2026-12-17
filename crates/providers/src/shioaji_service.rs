@@ -283,6 +283,12 @@ impl Service {
         self.reuse(key).ok_or(StartError::Failed)
     }
 
+    /// Returns an endpoint for the already-running managed service matching
+    /// `key`, without starting a new process or logging in again.
+    pub(crate) fn running_endpoint(self: &Arc<Self>, key: &Secret) -> Option<Endpoint> {
+        self.reuse(key)
+    }
+
     fn reuse(self: &Arc<Self>, key: &Secret) -> Option<Endpoint> {
         let current = lock(&self.current);
         let current = current.as_ref()?;

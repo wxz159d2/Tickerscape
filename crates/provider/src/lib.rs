@@ -188,6 +188,12 @@ pub trait ProviderAdapter: Send + Sync {
     fn license(&self) -> LicenseInfo;
     fn rate_limit(&self) -> RateLimit;
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
+    /// Health check using the adapter's currently saved credentials and active
+    /// connection, without starting new services or prompting a re-login.
+    /// Defaults to `test(None)` for keyless public adapters.
+    async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+        self.test(None).await
+    }
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError>;
     /// Which of `assets` this provider does not offer. Adapters that cannot
     /// tell return an empty list.

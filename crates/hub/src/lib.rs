@@ -53,6 +53,55 @@ pub struct DataHub {
     quote_timeout_ms: i64,
     watched: Vec<AssetId>,
     streams: Vec<ActiveStream>,
+    generation: u64,
+}
+
+/// Snapshot of adapters to probe outside the `DataHub` lock.
+pub struct HealthProbePlan {
+    generation: u64,
+    had_disconnects: bool,
+    silent_streams: Vec<(&'static str, Market, i64, Arc<dyn ProviderAdapter>)>,
+    failed_primaries: Vec<(&'static str, Arc<dyn ProviderAdapter>)>,
+}
+
+/// Results produced by [`execute_health_probes`] without holding the hub lock.
+pub struct HealthProbeReport {
+    generation: u64,
+    had_disconnects: bool,
+    silent_results: Vec<(&'static str, Market, i64, bool)>,
+    primary_results: Vec<(&'static str, bool)>,
+}
+
+const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Runs all planned adapter health probes outside any `DataHub` lock, so
+/// slow or stalled networks cannot block UI commands (`list_providers`,
+/// `get_health`, `set_watchlist`).
+pub async fn execute_health_probes(plan: HealthProbePlan) -> HealthProbeReport {
+    let mut silent_results = Vec::with_capacity(plan.silent_streams.len());
+    for (provider, market, last_ms, adapter) in plan.silent_streams {
+        let healthy = matches!(
+            tokio::time::timeout(PROBE_TIMEOUT, adapter.probe()).await,
+            Ok(Ok(ProviderTestResult::Ok { .. }))
+        );
+        silent_results.push((provider, market, last_ms, healthy));
+    }
+
+    let mut primary_results = Vec::with_capacity(plan.failed_primaries.len());
+    for (primary, adapter) in plan.failed_primaries {
+        let healthy = matches!(
+            tokio::time::timeout(PROBE_TIMEOUT, adapter.probe()).await,
+            Ok(Ok(ProviderTestResult::Ok { .. }))
+        );
+        primary_results.push((primary, healthy));
+    }
+
+    HealthProbeReport {
+        generation: plan.generation,
+        had_disconnects: plan.had_disconnects,
+        silent_results,
+        primary_results,
+    }
 }
 
 impl Default for DataHub {
@@ -79,6 +128,7 @@ impl DataHub {
             quote_timeout_ms: quote_timeout_ms.max(1),
             watched: Vec::new(),
             streams: Vec::new(),
+            generation: 0,
         }
     }
 
@@ -186,6 +236,7 @@ impl DataHub {
     /// arrives; on immediate rate-limit/network failure, falls back to the next
     /// adapter serving the same exchange. Must run inside a Tokio runtime.
     pub async fn set_watchlist(&mut self, assets: &[AssetId]) -> Vec<WatchError> {
+        self.generation = self.generation.wrapping_add(1);
         self.stop_streams();
         self.watched = assets.to_vec();
         if let Ok(mut l) = self.latest.lock() {
@@ -272,66 +323,90 @@ impl DataHub {
         errors
     }
 
-    /// Periodic watchdog: detects disconnected/timed-out active streams (ignoring
-    /// closed markets and probing before flagging quiet illiquid symbols), probes
-    /// failed-over primaries for sustained recovery, and re-routes subscriptions
-    /// automatically on failover or switchback.
-    pub async fn check_health_and_reconcile(&mut self, now: i64) {
-        let mut needs_reroute = false;
+    /// Stage 1 of the periodic watchdog (runs briefly under lock, zero network I/O):
+    /// marks unexpectedly disconnected streams as down and collects adapters that
+    /// need a silence-timeout or recovery probe.
+    pub fn begin_health_check(&mut self, now: i64) -> HealthProbePlan {
+        let mut had_disconnects = false;
+        let mut silent_streams = Vec::new();
 
-        // 1. Inspect active streams for unexpected disconnect or silence timeout.
-        let checks: Vec<(&'static str, Market, i64, bool)> = self
-            .streams
-            .iter()
-            .map(|s| {
-                let last = s.last_quote_ms.lock().map(|g| *g).unwrap_or(now);
-                (
-                    s.provider,
-                    s.market,
-                    last,
-                    s.disconnected.load(Ordering::SeqCst),
-                )
-            })
-            .collect();
-
-        for (provider, market, last_ms, disconnected) in checks {
+        for stream in &self.streams {
+            let disconnected = stream.disconnected.load(Ordering::SeqCst);
             if disconnected {
                 if let Ok(mut fb) = self.fallback.lock() {
-                    if let Some(ev) = fb.mark_down(provider) {
+                    if let Some(ev) = fb.mark_down(stream.provider) {
                         let _ = self.health_out.send(ev);
                     }
                 }
-                needs_reroute = true;
+                had_disconnects = true;
                 continue;
             }
+            let last_ms = stream.last_quote_ms.lock().map(|g| *g).unwrap_or(now);
             // Silence timeout: skip when market is closed; otherwise probe before flagging
             // down so quiet/illiquid symbols on a healthy connection do not false-trigger.
-            if !tickerscape_provider::is_market_closed(market, now)
+            if !tickerscape_provider::is_market_closed(stream.market, now)
                 && now - last_ms >= self.quote_timeout_ms
             {
-                let healthy = self.probe_adapter(provider).await;
-                if !healthy {
-                    if let Ok(mut fb) = self.fallback.lock() {
-                        if let Some(ev) =
-                            fb.check_timeout(provider, market, last_ms, now, self.quote_timeout_ms)
-                        {
-                            let _ = self.health_out.send(ev);
-                        }
-                    }
-                    needs_reroute = true;
+                if let Some(adapter) = self
+                    .adapters
+                    .iter()
+                    .find(|a| a.id() == stream.provider)
+                    .cloned()
+                {
+                    silent_streams.push((stream.provider, stream.market, last_ms, adapter));
                 }
             }
         }
 
-        // 2. Probe failed-over primaries and switch back after sustained recovery.
         let failed: Vec<&'static str> = self
             .fallback
             .lock()
             .map(|fb| fb.failed_primaries())
             .unwrap_or_default();
 
-        for primary in failed {
-            if self.probe_adapter(primary).await {
+        let failed_primaries = failed
+            .into_iter()
+            .filter_map(|primary| {
+                self.adapters
+                    .iter()
+                    .find(|a| a.id() == primary)
+                    .cloned()
+                    .map(|adapter| (primary, adapter))
+            })
+            .collect();
+
+        HealthProbePlan {
+            generation: self.generation,
+            had_disconnects,
+            silent_streams,
+            failed_primaries,
+        }
+    }
+
+    /// Stage 3 of the periodic watchdog (runs under lock after [`execute_health_probes`]):
+    /// discards stale results if the watchlist changed while probing; otherwise
+    /// updates health state and reconciles subscriptions.
+    pub async fn finish_health_check(&mut self, report: HealthProbeReport, now: i64) {
+        if self.generation != report.generation {
+            return;
+        }
+        let mut needs_reroute = report.had_disconnects;
+
+        for (provider, market, last_ms, healthy) in report.silent_results {
+            if !healthy {
+                if let Ok(mut fb) = self.fallback.lock() {
+                    if let Some(ev) =
+                        fb.check_timeout(provider, market, last_ms, now, self.quote_timeout_ms)
+                    {
+                        let _ = self.health_out.send(ev);
+                    }
+                }
+                needs_reroute = true;
+            }
+        }
+
+        for (primary, healthy) in report.primary_results {
+            if healthy {
                 let recovered = self
                     .fallback
                     .lock()
@@ -351,11 +426,11 @@ impl DataHub {
         }
     }
 
-    async fn probe_adapter(&self, id: &str) -> bool {
-        let Some(adapter) = self.adapters.iter().find(|a| a.id() == id).cloned() else {
-            return false;
-        };
-        matches!(adapter.test(None).await, Ok(ProviderTestResult::Ok { .. }))
+    /// Convenience helper running all three watchdog stages sequentially.
+    pub async fn check_health_and_reconcile(&mut self, now: i64) {
+        let plan = self.begin_health_check(now);
+        let report = execute_health_probes(plan).await;
+        self.finish_health_check(report, now).await;
     }
 }
 
@@ -643,5 +718,154 @@ mod tests {
         assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "primary");
         let q_back = quotes_rx.recv().await.unwrap();
         assert_eq!(q_back.price, Decimal::from(101));
+    }
+
+    /// Simulates a keyed adapter (like Finnhub): `test(None)` always returns
+    /// `InvalidKey`, while `probe()` uses the saved key.
+    struct KeyedPrimary {
+        healthy: Arc<AtomicBool>,
+    }
+
+    #[async_trait]
+    impl ProviderAdapter for KeyedPrimary {
+        fn id(&self) -> &'static str {
+            "keyed_primary"
+        }
+        fn markets(&self) -> &[Market] {
+            &[Market::Crypto]
+        }
+        fn exchanges(&self) -> &[&'static str] {
+            &["BINANCE"]
+        }
+        fn needs_key(&self) -> bool {
+            true
+        }
+        fn license(&self) -> LicenseInfo {
+            LicenseInfo {
+                tier: LicenseTier::PersonalUse,
+                needs_brokerage_account: false,
+                delayed: false,
+                attribution: None,
+                terms_url: "",
+                verified_on: "",
+            }
+        }
+        fn rate_limit(&self) -> RateLimit {
+            RateLimit {
+                per_minute: None,
+                per_day: None,
+                max_subscriptions: None,
+            }
+        }
+        async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError> {
+            // Exactly like Finnhub: `test(None)` never uses the saved key.
+            if key.is_none() {
+                return Ok(ProviderTestResult::InvalidKey);
+            }
+            Ok(if self.healthy.load(Ordering::SeqCst) {
+                ProviderTestResult::Ok {
+                    realtime: true,
+                    asset_count: None,
+                    quota_left: None,
+                }
+            } else {
+                ProviderTestResult::Unreachable
+            })
+        }
+        async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+            let saved = Secret::new("saved-key");
+            self.test(Some(&saved)).await
+        }
+        async fn search(&self, _: &str) -> Result<Vec<AssetInfo>, AdapterError> {
+            Ok(Vec::new())
+        }
+        async fn subscribe(
+            &self,
+            assets: &[AssetId],
+            tx: QuoteSender,
+        ) -> Result<SubscriptionHandle, AdapterError> {
+            let (handle, cancel) = SubscriptionHandle::new();
+            let assets = assets.to_vec();
+            tokio::spawn(async move {
+                for a in assets {
+                    let _ = tx
+                        .send(Quote {
+                            asset: a,
+                            price: Decimal::from(555),
+                            change_pct: 1.0,
+                            volume: None,
+                            ts: 1,
+                            delayed: false,
+                        })
+                        .await;
+                }
+                let _ = cancel.await;
+            });
+            Ok(handle)
+        }
+    }
+
+    #[tokio::test]
+    async fn keyed_provider_survives_quiet_period_and_switches_back_via_probe() {
+        let healthy = Arc::new(AtomicBool::new(true));
+        let mut hub = DataHub::with_timeouts(50, 10_000);
+        hub.register(Arc::new(KeyedPrimary {
+            healthy: healthy.clone(),
+        }));
+        hub.register(Arc::new(Fake("backup", &["BINANCE"], 202)));
+
+        let mut quotes_rx = hub.quotes();
+        assert!(hub.set_watchlist(&[id("BINANCE:BTCUSDT")]).await.is_empty());
+        let q1 = quotes_rx.recv().await.unwrap();
+        assert_eq!(q1.price, Decimal::from(555));
+
+        // 1. Quiet far past quote_timeout_ms (50ms): probe() succeeds using saved key,
+        // so keyed_primary is NOT misclassified as Down or failed over.
+        let future = now_ms() + 120_000;
+        hub.check_health_and_reconcile(future).await;
+        assert_eq!(
+            hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(),
+            "keyed_primary"
+        );
+
+        // 2. Now primary actually goes unreachable -> silence + failed probe fails over to backup.
+        healthy.store(false, Ordering::SeqCst);
+        hub.check_health_and_reconcile(future + 10_000).await;
+        assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "backup");
+
+        // 3. Primary recovers -> probe() succeeds with saved key -> after hold-off switches back.
+        healthy.store(true, Ordering::SeqCst);
+        hub.check_health_and_reconcile(future + 15_000).await;
+        assert_eq!(hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(), "backup");
+        hub.check_health_and_reconcile(future + 25_000).await;
+        assert_eq!(
+            hub.route(&id("BINANCE:BTCUSDT")).unwrap().id(),
+            "keyed_primary"
+        );
+    }
+
+    #[tokio::test]
+    async fn stale_probe_report_discarded_after_watchlist_change() {
+        let healthy = Arc::new(AtomicBool::new(false));
+        let mut hub = DataHub::with_timeouts(50, 10_000);
+        hub.register(Arc::new(KeyedPrimary {
+            healthy: healthy.clone(),
+        }));
+        hub.register(Arc::new(Fake("backup", &["BINANCE"], 202)));
+
+        assert!(hub.set_watchlist(&[id("BINANCE:BTCUSDT")]).await.is_empty());
+        let future = now_ms() + 120_000;
+        let plan = hub.begin_health_check(future);
+        let report = execute_health_probes(plan).await;
+
+        // Watchlist changes while probes were running in flight.
+        assert!(hub.set_watchlist(&[id("BINANCE:ETHUSDT")]).await.is_empty());
+
+        // Stale report from previous generation must be ignored.
+        hub.finish_health_check(report, future).await;
+        assert_eq!(
+            hub.route(&id("BINANCE:ETHUSDT")).unwrap().id(),
+            "keyed_primary"
+        );
     }
 }

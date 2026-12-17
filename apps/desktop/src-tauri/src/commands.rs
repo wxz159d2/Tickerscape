@@ -448,7 +448,8 @@ pub async fn get_health(
 }
 
 /// Periodically checks active streams for disconnects/timeouts and probes
-/// failed-over primaries for sustained recovery (W02).
+/// failed-over primaries for sustained recovery (W02). Network probes run
+/// outside the hub mutex so UI commands never stall during slow networks.
 pub fn start_health_watchdog(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
@@ -456,15 +457,20 @@ pub fn start_health_watchdog(app: AppHandle) {
         interval.tick().await; // skip immediate tick at startup
         loop {
             interval.tick().await;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis() as i64);
-            tauri::Manager::state::<Core>(&app)
-                .hub
-                .lock()
-                .await
-                .check_health_and_reconcile(now)
-                .await;
+            let now = || {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as i64)
+            };
+            let plan = {
+                let core = tauri::Manager::state::<Core>(&app);
+                let mut hub = core.hub.lock().await;
+                hub.begin_health_check(now())
+            };
+            let report = tickerscape_hub::execute_health_probes(plan).await;
+            let core = tauri::Manager::state::<Core>(&app);
+            let mut hub = core.hub.lock().await;
+            hub.finish_health_check(report, now()).await;
         }
     });
 }
