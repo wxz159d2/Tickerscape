@@ -26,7 +26,7 @@ NO watermarks.
 
 - **Origin**: Selected by `human` from W08g Stage 1 F1 candidates (`docs/design-studies/wallpaper-art/candidates/g7-fish/{a,b,c}.webp`, 1024px wide transparent-background WebP with straight-alpha edge color bleed, metadata stripped).
   - `assets/fish-a.webp`: Yellow-and-blueback fusilier (*Caesio teres*) — distribution approved by `human` on 2026-12-16 (Decision 0014).
-  - `assets/fish-b.webp`: Blue-green chromis (*Chromis viridis*) — **distribution approval by `human` required prior to merging** (Decision 0014 update).
+  - `assets/fish-b.webp`: Blue-green chromis (*Chromis viridis*) — distribution approved by `human` on 2026-12-17 (Decision 0014).
   - `assets/fish-c.webp`: Sea goldie / lyretail anthias (*Pseudanthias squamipinnis*) — distribution approved by `human` on 2026-12-16 (Decision 0014).
 - **Tool & Model**: Google Antigravity `image-generator` (Nano Banana / `gemini-nano-banana-3`), generated 2026-12-16.
 - **Terms of Service**:
