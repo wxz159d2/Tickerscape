@@ -148,6 +148,8 @@ struct Client {
     stream_base: String,
     limiter: RateLimiter,
     prev_closes: Mutex<HashMap<String, f64>>,
+    /// Latest stream `(price, ts)` received before `prev_closes` was populated.
+    pending_prices: Mutex<HashMap<String, (f64, i64)>>,
 }
 
 pub struct Oanda {
@@ -187,6 +189,7 @@ impl Oanda {
                 stream_base: stream_base.trim_end_matches('/').into(),
                 limiter: RateLimiter::per_minute(PER_MINUTE - 20, 10),
                 prev_closes: Mutex::default(),
+                pending_prices: Mutex::default(),
             }),
             key: RwLock::new(None),
         }
@@ -382,6 +385,20 @@ impl Client {
             .copied()
     }
 
+    fn buffer_price(&self, instrument: &str, price: f64, ts: i64) {
+        self.pending_prices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(instrument.to_string(), (price, ts));
+    }
+
+    fn take_buffered_price(&self, instrument: &str) -> Option<(f64, i64)> {
+        self.pending_prices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(instrument)
+    }
+
     fn missing_prev_closes(&self, instruments: &[String]) -> Vec<String> {
         let cache = self
             .prev_closes
@@ -545,6 +562,24 @@ enum StreamOutcome {
     Disconnected { saw_data: bool },
 }
 
+async fn flush_buffered_price(
+    client: &Client,
+    by_instrument: &HashMap<String, AssetId>,
+    tx: &QuoteSender,
+    sym: &str,
+    prev: f64,
+) -> bool {
+    if let (Some(asset), Some((price, ts))) = (
+        by_instrument.get(sym).cloned(),
+        client.take_buffered_price(sym),
+    ) {
+        if let Some(q) = build_quote(asset, price, prev, ts) {
+            return tx.send(q).await.is_ok();
+        }
+    }
+    true
+}
+
 async fn run_session(
     client: Arc<Client>,
     secret: Secret,
@@ -559,11 +594,18 @@ async fn run_session(
     let token = token.to_string();
 
     // Fetch daily previous closes concurrently while the pricing stream connects
-    // immediately — slow or failing candle lookups never delay streaming.
+    // immediately — slow or failing candle lookups never delay streaming. When a
+    // prev_close arrives after a stream PRICE was already buffered, emit it now.
     let refresh_loop = async {
         for sym in &instruments {
-            if let Err(AdapterError::InvalidKey) = client.fetch_prev_close(sym, &token).await {
-                return;
+            match client.fetch_prev_close(sym, &token).await {
+                Ok(prev) => {
+                    if !flush_buffered_price(&client, &by_instrument, &tx, sym, prev).await {
+                        return;
+                    }
+                }
+                Err(AdapterError::InvalidKey) => return,
+                Err(_) => {}
             }
         }
         let mut next_full = Instant::now() + CANDLE_REFRESH;
@@ -586,10 +628,15 @@ async fn run_session(
                 let next_missing = now + missing_delay;
                 tokio::time::sleep_until(next_missing.min(next_full)).await;
                 for sym in &missing {
-                    if let Err(AdapterError::InvalidKey) =
-                        client.fetch_prev_close(sym, &token).await
-                    {
-                        return;
+                    match client.fetch_prev_close(sym, &token).await {
+                        Ok(prev) => {
+                            if !flush_buffered_price(&client, &by_instrument, &tx, sym, prev).await
+                            {
+                                return;
+                            }
+                        }
+                        Err(AdapterError::InvalidKey) => return,
+                        Err(_) => {}
                     }
                 }
                 missing_delay = (missing_delay * 2).min(CANDLE_REFRESH);
@@ -724,14 +771,17 @@ async fn stream_once(
             let Some(price) = parse_mid_price(&msg) else {
                 continue;
             };
-            let Some(prev) = client.cached_prev_close(sym) else {
-                continue;
-            };
             let ts = msg
                 .time
                 .as_deref()
                 .and_then(parse_rfc3339_ms)
                 .unwrap_or_else(now_ms);
+            let Some(prev) = client.cached_prev_close(sym) else {
+                // Buffer the latest price so weekend/closed-market startups emit
+                // as soon as the concurrent candle lookup returns prev_close.
+                client.buffer_price(sym, price, ts);
+                continue;
+            };
             if let Some(quote) = build_quote(asset.clone(), price, prev, ts) {
                 if tx.send(quote).await.is_err() {
                     return StreamOutcome::ChannelClosed;
@@ -755,6 +805,12 @@ mod tests {
         include_str!("../tests/fixtures/oanda/error_invalid_account.json");
 
     async fn spawn_rest_mock() -> (String, tokio::task::JoinHandle<()>) {
+        spawn_rest_mock_with_candle_delay(Duration::ZERO).await
+    }
+
+    async fn spawn_rest_mock_with_candle_delay(
+        candle_delay: Duration,
+    ) -> (String, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
@@ -769,6 +825,9 @@ mod tests {
                         }
                     }
                     let req_str = String::from_utf8_lossy(&req);
+                    if req_str.contains("/candles") && !candle_delay.is_zero() {
+                        tokio::time::sleep(candle_delay).await;
+                    }
                     let (status, body) = if !req_str.contains("Bearer demo-token") {
                         ("401 Unauthorized", r#"{"errorMessage":"Unauthorized"}"#)
                     } else if req_str.contains("/accounts/bad-account/") {
@@ -827,16 +886,16 @@ mod tests {
                         let _ = sock.shutdown().await;
                         return;
                     }
-                    // Write headers, then stream heartbeat + price lines with a brief pause
-                    // so concurrent candle fetch has populated prev_close.
-                    let header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n";
-                    let _ = sock.write_all(header.as_bytes()).await;
-                    let hb = format!("{}\n", FIXTURE_STREAM_HB.trim());
-                    let _ = sock.write_all(hb.as_bytes()).await;
-                    let _ = sock.flush().await;
-                    tokio::time::sleep(Duration::from_millis(60)).await;
-                    let price = format!("{}\n", FIXTURE_STREAM_PRICE.trim());
-                    let _ = sock.write_all(price.as_bytes()).await;
+                    // Send heartbeat + single price immediately (no artificial sleep).
+                    let payload = format!(
+                        "{}\n{}\n",
+                        FIXTURE_STREAM_HB.trim(),
+                        FIXTURE_STREAM_PRICE.trim()
+                    );
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n{payload}"
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
                     let _ = sock.flush().await;
                     tokio::time::sleep(Duration::from_secs(2)).await;
                     let _ = sock.shutdown().await;
@@ -971,6 +1030,33 @@ mod tests {
         let blocked = AssetId::new("OANDA", "REGIONAL_BLOCKED").unwrap();
         let (tx, mut rx) = tokio::sync::mpsc::channel(8);
         let handle = oanda.subscribe(&[eur.clone(), blocked], tx).await.unwrap();
+
+        let q = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(q.asset, eur);
+        assert!((q.change_pct - 1.0).abs() < 1e-4);
+
+        drop(handle);
+        h1.abort();
+        h2.abort();
+    }
+
+    #[tokio::test]
+    async fn emits_buffered_price_when_prev_close_arrives_later() {
+        // Candles delayed 120ms while stream emits only ONE price immediately (simulating closed market).
+        let (rest, h1) = spawn_rest_mock_with_candle_delay(Duration::from_millis(120)).await;
+        let (stream, h2) = spawn_stream_mock().await;
+        let oanda = Oanda::at(&rest, &stream);
+        oanda.set_key(Some(Secret::new("101-001-123:demo-token")));
+
+        let eur = AssetId::new("OANDA", "EUR_USD").unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+        let handle = oanda
+            .subscribe(std::slice::from_ref(&eur), tx)
+            .await
+            .unwrap();
 
         let q = timeout(Duration::from_secs(3), rx.recv())
             .await
