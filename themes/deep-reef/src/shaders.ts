@@ -7,7 +7,7 @@ uniform float uTime, uSwellPhase, uSwell, uLight, uMurk;
 ${PICTURE_GLSL}
 const vec3 AQUA = vec3(0.22, 0.82, 1.0);
 const vec3 ROSE = vec3(0.95, 0.42, 0.72);
-vec3 daylight() { return mix(vec3(0.30, 0.42, 0.62), vec3(1.26, 1.20, 1.08), uLight); }
+vec3 daylight() { return mix(vec3(0.18, 0.30, 0.52), vec3(1.38, 1.30, 1.14), uLight); }
 // Colour of the open water behind everything at a row of the picture.
 vec3 water(float y) {
   return mix(vec3(0.012, 0.105, 0.150), vec3(0.004, 0.040, 0.085), clamp(y / 620.0, 0.0, 1.0)) * daylight();
@@ -74,7 +74,7 @@ void main() {
   float roam = tsFbm(world.xz * 0.16 + vec2(uTime * 0.035, 0.0));
   c *= mix(1.0, 0.72 + 0.62 * roam, solid);
   float net = caustic(world.xz * 0.9 + world.y * 0.35) * solid;
-  c += c * net * (0.25 + 1.5 * uLight) * exp(-z * 0.085) * (1.0 - 0.6 * uMurk);
+  c += c * net * (0.20 + 2.1 * uLight) * exp(-z * 0.082) * (1.0 - 0.62 * uMurk);
 
   // Light of the jellyfish on the coral, with real distances.
   for (int i = 0; i < 12; i++) {
@@ -103,11 +103,11 @@ void main() {
   float beams = tsValueNoise(vec2(angle * 11.0 + uTime * 0.05, uTime * 0.07))
     * tsValueNoise(vec2(angle * 27.0 - uTime * 0.09, uTime * 0.11 + 4.0));
   beams = smoothstep(0.16, 0.62, beams) * exp(-max(q.y, 0.0) / 430.0) * smoothstep(1.35, 0.2, abs(angle));
-  c += vec3(0.10, 0.42, 0.50) * beams * (1.0 - exp(-min(z, 16.0) * 0.13)) * uLight * uLight * 0.62 * (1.0 - 0.5 * uMurk);
+  c += vec3(0.16, 0.52, 0.58) * beams * (1.0 - exp(-min(z, 16.0) * 0.13)) * uLight * uLight * 0.95 * (1.0 - 0.52 * uMurk);
   // Sunlight breaks on the surface far above.
-  float top = exp(-max(q.y, 0.0) / 70.0) * exp(-pow((q.x - 480.0) / 620.0, 2.0));
+  float top = exp(-max(q.y, 0.0) / 76.0) * exp(-pow((q.x - 480.0) / 640.0, 2.0));
   float glitter = 0.35 + 0.9 * tsValueNoise(vec2(q.x * 0.016 + uTime * 0.35, q.y * 0.05 - uTime * 0.2));
-  c += vec3(0.10, 0.34, 0.38) * top * glitter * uLight * 0.55;
+  c += vec3(0.16, 0.44, 0.48) * top * glitter * uLight * 0.78;
 
   o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.14)), gl_FragCoord.xy, uTime), 1.0);
 }

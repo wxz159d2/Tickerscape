@@ -25,24 +25,24 @@ type MoodColors = readonly [Vec3, Vec3, Vec3];
 
 // Linear light: cold night, neutral night, warm dusk.
 const SKY_TOP: MoodColors = [
-  [0.004, 0.008, 0.022],
+  [0.002, 0.006, 0.02],
   [0.008, 0.012, 0.034],
-  [0.03, 0.014, 0.045],
+  [0.044, 0.018, 0.052],
 ];
 const SKY_GLOW: MoodColors = [
-  [0.018, 0.05, 0.1],
+  [0.01, 0.035, 0.09],
   [0.06, 0.06, 0.13],
-  [0.42, 0.15, 0.12],
+  [0.58, 0.22, 0.14],
 ];
 const HAZE: MoodColors = [
-  [0.02, 0.045, 0.075],
+  [0.014, 0.038, 0.072],
   [0.035, 0.04, 0.075],
-  [0.1, 0.045, 0.06],
+  [0.14, 0.06, 0.065],
 ];
 const LAMP_TINT: MoodColors = [
-  [0.42, 0.78, 1.25],
+  [0.32, 0.7, 1.35],
   [0.95, 0.92, 1],
-  [1.25, 0.86, 0.58],
+  [1.38, 0.92, 0.56],
 ];
 
 export class RainWindowScene implements G.Scene<SceneFrame> {
@@ -121,7 +121,7 @@ export class RainWindowScene implements G.Scene<SceneFrame> {
       wipe: this.wiped,
       aspect: this.aspect,
       time: this.time,
-      mist: mix(0.18, 0.62, f.rain),
+      mist: mix(0.14, 0.76, f.rain),
       hazeCol: ramp(HAZE, f.warmth),
     });
     G.fill(this.gl);
