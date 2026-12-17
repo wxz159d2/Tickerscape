@@ -99,7 +99,7 @@ impl ProviderAdapter for Fake {
         LicenseInfo {
             tier: LicenseTier::PublicData,
             needs_brokerage_account: false,
-            delayed: false,
+            delayed: self.id == "closing_prices",
             attribution: None,
             terms_url: "",
             verified_on: "",
@@ -294,6 +294,22 @@ async fn a_reachable_provider_without_quotes_keeps_its_turn() {
         hub.check_health_and_reconcile(now).await;
         assert_eq!(served_by(&hub, "TWSE:2330"), "main");
     }
+}
+
+#[tokio::test]
+async fn closing_prices_may_be_quiet_for_hours() {
+    let main = Fake::new("main", &["BINANCE"], 1, Mode::Offline);
+    let backup = Fake::new("closing_prices", &["BINANCE"], 2, Mode::Works);
+    let mut hub = hub(&[&main, &backup]);
+    hub.set_watchlist(&[id(BTC)]).await;
+    let t = now_ms();
+    for i in 1..60 {
+        hub.check_health_and_reconcile(t + i * MINUTE).await;
+        settle().await;
+        assert_eq!(served_by(&hub, BTC), "closing_prices");
+    }
+    let quiet = state(&hub, "closing_prices");
+    assert_eq!(quiet, Some(ProviderHealthState::Ok));
 }
 
 #[tokio::test]

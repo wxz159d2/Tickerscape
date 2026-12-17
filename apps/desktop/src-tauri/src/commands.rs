@@ -227,7 +227,8 @@ async fn check_key(
 }
 
 /// Searches every provider. Results alternate between providers, best first,
-/// so a long list from one cannot bury the others.
+/// so a long list from one cannot bury the others. An asset that several
+/// providers offer is listed once.
 #[tauri::command]
 pub async fn search_assets(core: State<'_, Core>, query: String) -> Result<Vec<AssetInfo>, String> {
     let adapters = core.hub.lock().await.adapters().to_vec();
@@ -238,19 +239,19 @@ pub async fn search_assets(core: State<'_, Core>, query: String) -> Result<Vec<A
             Err(e) => tracing::warn!("search on {} failed: {e}", a.id()),
         }
     }
-    Ok(alternate(lists))
+    Ok(alternate(lists, |hit| hit.id.clone()))
 }
 
-fn alternate<T>(lists: Vec<Vec<T>>) -> Vec<T> {
+fn alternate<T, K: Ord>(lists: Vec<Vec<T>>, key: impl Fn(&T) -> K) -> Vec<T> {
+    let longest = lists.iter().map(Vec::len).max().unwrap_or(0);
     let mut lists: Vec<_> = lists.into_iter().map(Vec::into_iter).collect();
+    let mut seen = std::collections::BTreeSet::new();
     let mut out = Vec::new();
-    loop {
-        let before = out.len();
-        out.extend(lists.iter_mut().filter_map(Iterator::next));
-        if out.len() == before {
-            return out;
-        }
+    for _ in 0..longest {
+        let row = lists.iter_mut().filter_map(Iterator::next);
+        out.extend(row.filter(|item| seen.insert(key(item))));
     }
+    out
 }
 
 /// Why something on the watchlist cannot be streamed. The UI translates `reason`.
@@ -641,8 +642,8 @@ mod tests {
 
     #[test]
     fn search_results_alternate_between_providers() {
-        let lists = vec![vec![1, 2, 3], vec![], vec![10], vec![20, 21]];
-        assert_eq!(alternate(lists), [1, 10, 20, 2, 21, 3]);
+        let lists = vec![vec![1, 2, 3], vec![], vec![10], vec![20, 2, 21]];
+        assert_eq!(alternate(lists, |n| *n), [1, 10, 20, 2, 3, 21]);
     }
 
     #[test]

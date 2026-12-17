@@ -81,9 +81,15 @@ impl ActiveStream {
         self.waiting_ms(now) >= timeout_ms && self.market_is_open(now)
     }
 
+    /// Whether quotes should arrive all the time. Delayed ones, such as closing
+    /// prices, come rarely, so silence says nothing about their feed.
+    fn is_live(&self) -> bool {
+        !self.adapter.license().delayed
+    }
+
     /// Whether to give up on it whatever the probe says.
     fn is_dead(&self, now: i64) -> bool {
-        self.waiting_ms(now) >= DEAD_FEED_MS && self.market_is_open(now)
+        self.is_live() && self.waiting_ms(now) >= DEAD_FEED_MS && self.market_is_open(now)
     }
 }
 
@@ -464,7 +470,10 @@ impl DataHub {
                 if (silent && !healthy) || dead {
                     self.out.report(shared.health.mark_down(id));
                 }
-            } else if shared.health.probed(id, healthy && !silent, now) {
+            } else if shared
+                .health
+                .probed(id, healthy && !(silent && stream.is_live()), now)
+            {
                 self.out
                     .report(shared.health.show(id, ProviderHealthState::Ok));
             }
