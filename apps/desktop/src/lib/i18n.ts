@@ -70,6 +70,21 @@ export function detectInitialLocale(): Locale {
   return "en";
 }
 
+/**
+ * Resolves the startup locale without overwriting an already-saved preference.
+ * Returns `shouldPersist: false` when `saved` is a supported locale so startup
+ * never clobbers the user's choice with the OS-detected locale.
+ */
+export function resolveInitialLocale(
+  saved: string | null | undefined,
+  detected: Locale,
+): { locale: Locale; shouldPersist: boolean } {
+  if (saved && (LOCALES as readonly string[]).includes(saved)) {
+    return { locale: saved as Locale, shouldPersist: false };
+  }
+  return { locale: detected, shouldPersist: true };
+}
+
 export function formatMessage(
   locale: Locale,
   key: string,

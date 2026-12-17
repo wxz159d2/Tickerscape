@@ -12,6 +12,7 @@ import type {
   ProviderTestResult,
   ShioajiDownloadProgress,
   ShioajiServiceState,
+  WallpaperEnabledEvent,
   WallpaperState,
   WatchProblem,
 } from "@tickerscape/contracts";
@@ -89,6 +90,14 @@ export async function setWallpaperEnabled(enabled: boolean): Promise<void> {
   return invoke<void>("set_wallpaper_enabled", { enabled });
 }
 
+export async function getLocale(): Promise<string | null> {
+  return invoke<string | null>("get_locale");
+}
+
+export async function setLocale(locale: string): Promise<void> {
+  return invoke<void>("set_locale", { locale });
+}
+
 export async function getWallpaperState(): Promise<WallpaperState> {
   return invoke<WallpaperState>("get_wallpaper_state");
 }
@@ -135,6 +144,14 @@ export async function listenShioajiDownload(
   handler: (progress: ShioajiDownloadProgress) => void,
 ): Promise<UnlistenFn> {
   return listen<ShioajiDownloadProgress>("service://shioaji-download", (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenWallpaperEnabled(
+  handler: (event: WallpaperEnabledEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<WallpaperEnabledEvent>("wallpaper://enabled", (event) => {
     handler(event.payload);
   });
 }
