@@ -804,25 +804,28 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let status = status.to_string();
         tokio::spawn(async move {
-            for _ in 0..4 {
-                let Ok((mut sock, _)) = listener.accept().await else {
-                    break;
-                };
-                let mut req = Vec::with_capacity(1024);
-                let mut buf = [0u8; 1024];
-                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match sock.read(&mut buf).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => req.extend_from_slice(&buf[..n]),
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let status = status.clone();
+                let body = body.clone();
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
                     }
-                }
-                let resp = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                let _ = sock.write_all(resp.as_bytes()).await;
-                let _ = sock.flush().await;
-                let _ = sock.shutdown().await;
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    let mut drain = [0u8; 64];
+                    while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                    let _ = sock.shutdown().await;
+                });
             }
         });
         format!("http://{addr}/v2")
