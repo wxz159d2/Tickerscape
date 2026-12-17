@@ -109,16 +109,16 @@ void main() {
 
   vec3 day = sky(c);
 
-  // Golden-hour crepuscular sunbeams sweeping across the open valley on rally
+  // Rising markets: rays fan upward from the sun, which sits just behind the far ridge.
   float sunAmt = smoothstep(0.45, 0.96, uWarmth);
   if (sunAmt > 0.01) {
-    vec2 sunOrigin = vec2(320.0, -140.0);
-    vec2 toSun = q - sunOrigin;
-    float rayAngle = toSun.x / max(toSun.y, 80.0);
-    float rays = tsValueNoise(vec2(rayAngle * 7.5 - uPhase * 0.12, uTime * 0.06))
-               * tsValueNoise(vec2(rayAngle * 16.0 + uPhase * 0.08, uTime * 0.04 + 5.1));
-    rays = smoothstep(0.18, 0.65, rays) * smoothstep(780.0, 120.0, q.y) * smoothstep(1.8, 0.15, abs(rayAngle - 0.55));
-    day += vec3(1.0, 0.78, 0.42) * rays * sunAmt * 0.28 * (1.0 - smoothstep(0.65, 0.95, near));
+    vec2 fromSun = q - vec2(800.0, 470.0);
+    float rayAngle = atan(fromSun.x, -fromSun.y);
+    float rays = tsValueNoise(vec2(rayAngle * 5.0 - uPhase * 0.05, uTime * 0.05)) * 0.6
+               + tsValueNoise(vec2(rayAngle * 11.0 + uPhase * 0.04, uTime * 0.04 + 5.1)) * 0.4;
+    rays = smoothstep(0.38, 0.80, rays) * smoothstep(1.45, 0.75, abs(rayAngle));
+    rays *= exp(-length(fromSun) / 330.0) * smoothstep(20.0, 130.0, length(fromSun));
+    day += vec3(1.0, 0.74, 0.40) * rays * sunAmt * 0.34 * (1.0 - smoothstep(0.05, 0.25, near));
   }
 
   // Sea of clouds: dramatic surge on crash, parting low & golden on rally.

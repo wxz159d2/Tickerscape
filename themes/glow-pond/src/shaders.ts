@@ -62,10 +62,9 @@ void main() {
   vec2 src = mix(q, leafCand, smoothstep(0.12, 0.55, candLeaf) * smoothstep(0.12, 0.55, m.g));
   src = foxSource(src, near);
 
-  // Lily pads: ultra-gentle swell drift clamped off open water edges
-  float pads = smoothstep(560.0, 600.0, q.y) * smoothstep(900.0, 1000.0, q.x) * (1.0 - near * 0.8) * (1.0 - water);
-  vec2 padCand = src + vec2(sin(uTime * 0.6 + q.y * 0.02), sin(uTime * 0.85 + q.x * 0.013)) * vec2(0.75, 0.55) * pads * smoothstep(540.0, 800.0, q.y);
-  src = mix(src, padCand, (1.0 - texture(uMasks, tsTexel(padCand)).r) * pads);
+  // Lily pads lie on the water and ride its slow swell together, so their outlines stay whole.
+  float pads = smoothstep(560.0, 600.0, q.y) * smoothstep(900.0, 1000.0, q.x) * (1.0 - near * 0.8);
+  src += vec2(sin(uTime * 0.6 + q.y * 0.02), sin(uTime * 0.85 + q.x * 0.013)) * vec2(1.3, 1.0) * pads * smoothstep(540.0, 800.0, q.y);
 
   // Opening lilies: subtle core pulse + radiant bloom light halo
   float bloom = 0.0;

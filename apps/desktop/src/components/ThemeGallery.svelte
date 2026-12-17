@@ -353,7 +353,10 @@
                 type="button"
                 class="seg-btn"
                 class:active={previewMode === mode}
-                onclick={() => (previewMode = mode)}
+                onclick={() => {
+                  previewMode = mode;
+                  if (mode === "replay") startMs = 0;
+                }}
               >
                 {t(`theme.gallery.mode.${mode}`)}
               </button>
@@ -363,10 +366,10 @@
 
         <div class="action-buttons">
           {#if previewMode === "replay"}
-            <select bind:value={scenario} aria-label={t("theme.gallery.replay")} class="scenario-select">
-              <option value="rally-day">rally-day</option>
-              <option value="crash-day">crash-day</option>
-              <option value="sideways-day">sideways-day</option>
+            <select bind:value={scenario} aria-label={t("theme.gallery.replay")} class="scenario-select" onchange={() => (startMs = 0)}>
+              <option value="rally-day">{t("layerStudio.preview.scenario.rally")}</option>
+              <option value="crash-day">{t("layerStudio.preview.scenario.crash")}</option>
+              <option value="sideways-day">{t("layerStudio.preview.scenario.sideways")}</option>
             </select>
           {/if}
 

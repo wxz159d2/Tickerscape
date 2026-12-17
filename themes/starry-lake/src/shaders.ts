@@ -94,12 +94,21 @@ void main() {
   col *= mix(vec3(1.0), moodTint, 0.65 + skyMask * 0.35);
   col *= mix(0.62, 1.18, uClarity);
 
-  if (skyMask > 0.01) {
+  if (skyMask > 0.01 || uv.y > 0.66) {
     // 1. Drifting night clouds (heavy storm deck on crash, parting crystal clear on rally)
     float cloudCover = clamp((1.0 - uClarity) * 0.92 + uMist * 0.38, 0.04, 0.96);
     float c1 = tsAdvectedFog(uv, 0.74, 0.26, vec2(uWindPhase * 0.14, 0.0), 4.0, cloudCover);
     float c2 = tsAdvectedFog(uv, 0.60, 0.20, vec2(uWindPhase * 0.22 + 3.1, 0.0), 6.2, cloudCover * 0.78);
+    // Falling markets close the whole sky: the painted stars, Milky Way and moon go behind the deck.
+    float storm = smoothstep(0.45, 0.08, uClarity);
+    // The mask is soft around the trees. Above the peaks, the blue of the painting tells sky from needles.
+    vec3 painted = texture(uPlate, sampleUv).rgb;
+    float blueSky = max(smoothstep(0.018, 0.034, painted.b - 0.4 * painted.g), smoothstep(0.70, 0.88, skyMask));
+    float open = mix(skyMask * skyMask, blueSky, smoothstep(0.66, 0.72, uv.y));
+    vec2 deckAt = vec2(uv.x * 2.6 - uWindPhase * 0.10, uv.y * 5.2 + uTime * 0.006);
+    float deck = tsFbm(deckAt + tsFbm(deckAt * 1.7 + 4.0) * 0.8);
     float cloudDensity = clamp((c1 + c2) * skyMask, 0.0, 0.92);
+    cloudDensity = max(cloudDensity, storm * mix(1.0, 0.80, smoothstep(0.50, 0.75, deck)) * open);
     float skyOpen = 1.0 - cloudDensity * 0.84;
 
     // 2. Flowing Milky Way luminescence along diagonal band (0.42, 0.56) -> (0.76, 0.99)
@@ -151,7 +160,9 @@ void main() {
 
     // 6. Composite night clouds over sky
     vec3 cloudCol = mix(vec3(0.045, 0.075, 0.135), vec3(0.11, 0.13, 0.19), uClarity);
-    col = mix(col, cloudCol, cloudDensity * mix(0.86, 0.58, uClarity));
+    cloudCol = mix(cloudCol, mix(vec3(0.022, 0.040, 0.080), vec3(0.080, 0.118, 0.185), smoothstep(0.25, 0.75, deck)), storm);
+    cloudCol += vec3(0.07, 0.10, 0.15) * exp(-moonDist * 6.5) * storm;
+    col = mix(col, cloudCol, cloudDensity * mix(mix(0.86, 0.58, uClarity), 0.96, storm));
 
     // 7. Live shooting stars & meteor_shower streaks (automatically reflected in lake!)
     for (int i = 0; i < 8; i++) {
