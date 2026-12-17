@@ -3940,8 +3940,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "rust_decimal",
+ "serde",
  "tickerscape-provider",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -136,5 +136,8 @@
   "settings.bindings.restoreDefaults": "Restore Defaults",
   "settings.bindings.saved": "Bindings saved and applied to live wallpaper.",
   "settings.bindings.restored": "Restored default bindings.",
-  "settings.bindings.saveError": "Could not save bindings: {error}"
+  "settings.bindings.saveError": "Could not save bindings: {error}",
+  "settings.health.ok": "Online",
+  "settings.health.delayed": "Delayed",
+  "settings.health.down": "Disconnected"
 }

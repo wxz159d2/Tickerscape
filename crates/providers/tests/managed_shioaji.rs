@@ -10,6 +10,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use tickerscape_hub::DataHub;
 use tickerscape_provider::{
     AdapterError, AssetId, ProviderAdapter, ProviderTestResult, Quote, Secret,
 };
@@ -31,6 +32,7 @@ fn main() {
         .build()
         .unwrap();
     runtime.block_on(whole_life());
+    runtime.block_on(watched_by_the_hub());
     println!("managed Shioaji service: ok");
 }
 
@@ -141,6 +143,79 @@ async fn whole_life() {
     assert!(matches!(refused, Err(AdapterError::Network(_))));
 }
 
+/// The hub's periodic checks never log in. After a wrong key nothing does until
+/// the user acts; after a crash the adapter's own stream does, once.
+async fn watched_by_the_hub() {
+    let home = tempfile::tempdir().unwrap();
+    let dir: PathBuf = home.path().join("shioaji");
+    let service = Arc::new(Service::new(dir.clone()));
+    if !service.state().available {
+        return;
+    }
+    install_stand_in(&dir);
+    let adapter = Arc::new(Shioaji::new("http://127.0.0.1:9", service.clone()));
+    // Every check finds the stream silent.
+    let mut hub = DataHub::with_timeouts(1, 0);
+    hub.register(adapter.clone());
+    let mut quotes = hub.quotes();
+    let watchlist: [AssetId; 1] = ["TWSE:2330".parse().unwrap()];
+
+    adapter.set_key(Some(Secret::new("BadKey123:BadSecret456")));
+    assert!(hub.set_watchlist(&watchlist).await.is_empty());
+    until(|| service.state().problem == Some(StartError::InvalidKey)).await;
+    for _ in 0..20 {
+        hub.check_health_and_reconcile(far_future()).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(starts(&dir), 1, "a wrong key was tried again");
+
+    adapter.set_key(Some(Secret::new(GOOD)));
+    assert!(hub.set_watchlist(&watchlist).await.is_empty());
+    let wait = Duration::from_secs(30);
+    let quote = tokio::time::timeout(wait, quotes.recv()).await;
+    quote.expect("no quote").unwrap();
+    assert_eq!(starts(&dir), 2);
+
+    std::fs::write(dir.join("run/crash"), "").unwrap();
+    until(|| !dir.join("run/crash").exists()).await;
+    until(|| service.state().phase == Phase::Stopped).await;
+    for _ in 0..20 {
+        hub.check_health_and_reconcile(far_future()).await;
+    }
+    assert_eq!(starts(&dir), 2, "a check started the program");
+    until(|| starts(&dir) == 3).await;
+    while quotes.try_recv().is_ok() {}
+    let quote = tokio::time::timeout(wait, quotes.recv()).await;
+    quote.expect("did not recover").unwrap();
+    // What lets the hub switch back from a backup.
+    let health = adapter.probe().await.unwrap();
+    assert!(
+        matches!(health, ProviderTestResult::Ok { .. }),
+        "{health:?}"
+    );
+    assert_eq!(starts(&dir), 3);
+
+    adapter.set_key(None);
+    drop(hub);
+    service.uninstall().await.unwrap();
+}
+
+/// Long enough from now to make any stream look silent.
+fn far_future() -> i64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.unwrap().as_millis() as i64 + 60_000
+}
+
+async fn until(done: impl Fn() -> bool) {
+    for _ in 0..1500 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("waited too long");
+}
+
 mod stand_in {
     use super::*;
 
@@ -226,6 +301,9 @@ mod stand_in {
                     .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n")
                     .ok()?;
                 loop {
+                    if std::fs::remove_file("crash").is_ok() {
+                        std::process::exit(3);
+                    }
                     let tick = r#"{"code":"2330","date":"2026-12-15","time":"09:30:01.25","close":"2010","price_chg":"-40","total_volume":5}"#;
                     write!(socket, "event: tick_stk\ndata: {tick}\n\n").ok()?;
                     std::thread::sleep(Duration::from_millis(200));

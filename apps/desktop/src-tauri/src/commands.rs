@@ -439,6 +439,64 @@ pub fn start_quote_forwarding(
     });
 }
 
+/// Returns the current connection health state of all tracked providers (`get_health`).
+#[tauri::command]
+pub async fn get_health(
+    core: State<'_, Core>,
+) -> Result<Vec<tickerscape_hub::HealthEvent>, String> {
+    Ok(core.hub.lock().await.health_snapshot())
+}
+
+/// Periodically checks active streams for disconnects/timeouts and probes
+/// failed-over primaries for sustained recovery (W02). Network probes run
+/// outside the hub mutex so UI commands never stall during slow networks.
+pub fn start_health_watchdog(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(15));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        interval.tick().await; // skip immediate tick at startup
+        loop {
+            interval.tick().await;
+            let now = || {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis() as i64)
+            };
+            let plan = {
+                let core = tauri::Manager::state::<Core>(&app);
+                let mut hub = core.hub.lock().await;
+                hub.begin_health_check(now())
+            };
+            let report = tickerscape_hub::execute_health_probes(plan).await;
+            let core = tauri::Manager::state::<Core>(&app);
+            let mut hub = core.hub.lock().await;
+            hub.finish_health_check(report, now()).await;
+        }
+    });
+}
+
+/// Forwards provider connection health events (`data://health`) to the settings window.
+pub fn start_health_forwarding(
+    app: AppHandle,
+    mut rx: tokio::sync::broadcast::Receiver<tickerscape_hub::HealthEvent>,
+) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(ev) => {
+                    if let Err(e) = app.emit_to("settings", "data://health", &ev) {
+                        tracing::warn!("cannot emit health: {e}");
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::warn!("settings UI skipped {n} health events");
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
+}
+
 /// Checks a folder of layer PNGs against docs/contracts/layer-pack.md.
 /// Problems are returned as codes; the UI localizes them.
 #[tauri::command]
