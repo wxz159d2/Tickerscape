@@ -4,6 +4,7 @@
 
 pub mod alpaca;
 pub mod binance;
+pub mod coinbase;
 pub mod finnhub;
 pub mod gold_api;
 pub mod shioaji;
@@ -18,6 +19,7 @@ use tickerscape_provider::ProviderAdapter;
 pub fn all(shioaji: Arc<shioaji_service::Service>) -> Vec<Arc<dyn ProviderAdapter>> {
     vec![
         Arc::new(binance::Binance::new()),
+        Arc::new(coinbase::Coinbase::new()),
         Arc::new(gold_api::GoldApi::new()),
         Arc::new(finnhub::Finnhub::new()),
         Arc::new(alpaca::Alpaca::new()),
