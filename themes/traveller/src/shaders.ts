@@ -12,9 +12,9 @@ float gustAt(float x) {
   return exp(-d * d);
 }
 vec3 sky(vec3 c) {
-  vec3 cold = vec3(0.50, 0.66, 0.98), warm = vec3(1.20, 1.04, 0.84);
+  vec3 cold = vec3(0.42, 0.58, 0.96), warm = vec3(1.28, 1.06, 0.78);
   vec3 tint = uWarmth < 0.5 ? mix(cold, vec3(1.0), uWarmth * 2.0) : mix(vec3(1.0), warm, uWarmth * 2.0 - 1.0);
-  return c * tint * mix(0.82, 1.06, uWarmth);
+  return c * tint * mix(0.70, 1.14, uWarmth);
 }
 // Paper grain belongs to the screen, so nothing looks like a sliding sticker.
 float paper(vec2 q) {
@@ -57,24 +57,28 @@ void main() {
   float gust = gustAt(q.x);
   float force = uWind + gust * 1.1;
 
-  // Grass: waves roll over the hill from left to right.
+  // Edge-safe grass micro-sway: clamped inside m.g so ridges & cloak never smear; wind reads via light waves
   float roll = sin(q.x * 0.014 + q.y * 0.010 - uPhase * 3.4) * 0.6 + sin(q.x * 0.037 - uPhase * 5.9 + q.y * 0.02) * 0.4;
   float blades = tsValueNoise(vec2(q.x * 0.09 - uPhase * 2.0, q.y * 0.03)) - 0.5;
-  vec2 src = q - vec2((1.2 + roll) * 4.2 * force + blades * 4.0 * force, (roll * 0.8 + gust) * force) * m.g;
+  vec2 grassCand = q - vec2((0.6 + roll) * 1.15 * force + blades * 0.95 * force, (roll * 0.35 + gust * 0.4) * force) * m.g;
+  float candGrass = texture(uMasks, tsTexel(grassCand)).g;
+  vec2 src = mix(q, grassCand, smoothstep(0.15, 0.55, candGrass) * smoothstep(0.15, 0.55, m.g));
 
-  // Cloth: a wave starts at the shoulder and grows toward the hem.
+  // Edge-safe cloth & hair micro-ripple: strictly interior-clamped to m.r so watercolor silhouette stays razor-sharp
   vec2 along = normalize(vec2(0.72, 0.69));
   float run = dot(q - vec2(1180.0, 470.0), along);
-  float beat = uPhase * 4.6 + uTime * 0.9;
+  float beat = uPhase * 4.2 + uTime * 0.85;
   float fold = sin(run * 0.034 - beat) * 0.65 + sin(run * 0.061 - beat * 1.45 + q.x * 0.01) * 0.35;
-  float hairWave = sin(q.x * 0.10 - beat * 1.9 + q.y * 0.05) * 0.7 + sin(q.y * 0.16 - beat * 1.3) * 0.5;
-  vec2 cloth = vec2(-along.y, along.x) * fold * (5.0 + 13.0 * force) + along * force * 7.0;
-  vec2 hair = vec2(2.5 + hairWave, hairWave * 0.9 - 1.0) * (1.2 + 3.6 * force);
-  src -= mix(hair, cloth, smoothstep(405.0, 450.0, q.y)) * m.r;
+  float hairWave = sin(q.x * 0.10 - beat * 1.8 + q.y * 0.05) * 0.7 + sin(q.y * 0.16 - beat * 1.2) * 0.5;
+  vec2 cloth = vec2(-along.y, along.x) * fold * (0.9 + 1.4 * force) + along * force * 0.7;
+  vec2 hair = vec2(0.6 + hairWave * 0.6, hairWave * 0.45) * (0.45 + 0.75 * force);
+  vec2 clothCand = src - mix(hair, cloth, smoothstep(405.0, 450.0, q.y)) * m.r;
+  float candCloth = texture(uMasks, tsTexel(clothCand)).r;
+  src = mix(src, clothCand, smoothstep(0.18, 0.62, candCloth) * smoothstep(0.18, 0.62, m.r));
 
-  // Slow breathing in the shoulders.
+  // Subtle interior breathing in the shoulders
   vec2 back = q - vec2(1190.0, 500.0);
-  src -= back * 0.008 * (0.5 + 0.5 * sin(uTime * 1.35)) * exp(-dot(back / vec2(110.0, 95.0), back / vec2(110.0, 95.0)));
+  src -= back * 0.004 * (0.5 + 0.5 * sin(uTime * 1.35)) * exp(-dot(back / vec2(85.0, 75.0), back / vec2(85.0, 75.0))) * m.r;
 
   vec3 c = texture(uPlate, tsTexel(src)).rgb;
   float near = texture(uMasks, tsTexel(src)).b;
@@ -99,15 +103,28 @@ void main() {
   // Cloud shadows travel over the hills and the meadow.
   float shade = tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060));
   c *= mix(1.0, 0.80 + 0.42 * smoothstep(0.25, 0.75, shade), smoothstep(0.1, 0.25, near) * 0.8);
-  // Wind turns the pale side of the grass up.
-  c *= 1.0 + m.g * (max(roll, 0.0) * 0.30 * force + gust * 0.22);
+  // Wind turns the pale side of the grass up, and travels as soft fabric-fold shading across the cloak.
+  c *= 1.0 + m.g * (max(roll, 0.0) * 0.36 * force + gust * 0.26);
+  c *= 1.0 + m.r * (fold * 0.095 * (0.6 + force * 0.65));
 
   vec3 day = sky(c);
 
-  // Sea of clouds: banks fill the valley between the ridges and cover them in turn.
-  float rise = (uClouds - 0.35) * 120.0;
-  vec3 cream = sky(mix(vec3(0.60, 0.47, 0.30), vec3(0.83, 0.68, 0.45), 0.5 + 0.3 * uWarmth));
-  vec3 blue = sky(vec3(0.24, 0.30, 0.38));
+  // Rising markets: rays fan upward from the sun, which sits just behind the far ridge.
+  float sunAmt = smoothstep(0.45, 0.96, uWarmth);
+  if (sunAmt > 0.01) {
+    vec2 fromSun = q - vec2(800.0, 470.0);
+    float rayAngle = atan(fromSun.x, -fromSun.y);
+    float rays = tsValueNoise(vec2(rayAngle * 5.0 - uPhase * 0.05, uTime * 0.05)) * 0.6
+               + tsValueNoise(vec2(rayAngle * 11.0 + uPhase * 0.04, uTime * 0.04 + 5.1)) * 0.4;
+    rays = smoothstep(0.38, 0.80, rays) * smoothstep(1.45, 0.75, abs(rayAngle));
+    rays *= exp(-length(fromSun) / 330.0) * smoothstep(20.0, 130.0, length(fromSun));
+    day += vec3(1.0, 0.74, 0.40) * rays * sunAmt * 0.34 * (1.0 - smoothstep(0.05, 0.25, near));
+  }
+
+  // Sea of clouds: dramatic surge on crash, parting low & golden on rally.
+  float rise = (uClouds - 0.35) * 165.0 + (0.5 - uWarmth) * 65.0;
+  vec3 cream = sky(mix(vec3(0.48, 0.44, 0.48), vec3(0.94, 0.74, 0.46), uWarmth));
+  vec3 blue = sky(mix(vec3(0.16, 0.22, 0.34), vec3(0.32, 0.34, 0.40), uWarmth));
   vec3 fogged = day;
   for (int i = 0; i < 4; i++) {
     float k = float(i);
@@ -116,19 +133,19 @@ void main() {
     float behind = 1.0 - smoothstep(depth - 0.06, depth + 0.04, near);
     if (behind < 0.01) continue;
     vec2 cloud = bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
-    vec3 tone = mix(blue, cream, clamp(0.30 + cloud.x * 0.62 + k * 0.03, 0.0, 1.12));
-    fogged = mix(fogged, tone, cloud.y * behind * (0.62 + 0.10 * k));
+    vec3 tone = mix(blue, cream, clamp(0.28 + cloud.x * 0.65 + k * 0.03, 0.0, 1.15));
+    fogged = mix(fogged, tone, cloud.y * behind * (0.66 + 0.10 * k));
   }
   c = fogged * (1.0 + paper(q));
 
-  // The lantern breathes light onto the cloak, boots and grass.
+  // The lantern breathes light onto the cloak, boots and grass (stands out vividly as a beacon on crash).
   vec2 d = q - LANTERN;
   float r = length(d * vec2(1.0, 1.15));
-  float reach = exp(-r * r / (150.0 * 150.0)) * smoothstep(0.75, 0.95, near);
-  float dusk = mix(1.25, 0.75, uWarmth);
-  c *= 1.0 + reach * vec3(1.0, 0.62, 0.24) * (uFlame - 0.62) * 1.9 * dusk;
-  c += vec3(1.0, 0.60, 0.20) * exp(-pow(length((d - vec2(0.0, -6.0)) / vec2(24.0, 32.0)), 2.0)) * (uFlame - 0.55) * 0.75;
-  c += vec3(1.0, 0.58, 0.22) * exp(-r / 60.0) * 0.07 * uFlame * dusk;
+  float reach = exp(-r * r / (165.0 * 165.0)) * smoothstep(0.75, 0.95, near);
+  float dusk = mix(1.65, 0.78, uWarmth);
+  c *= 1.0 + reach * vec3(1.0, 0.62, 0.24) * (uFlame - 0.58) * 2.1 * dusk;
+  c += vec3(1.0, 0.60, 0.20) * exp(-pow(length((d - vec2(0.0, -6.0)) / vec2(26.0, 34.0)), 2.0)) * (uFlame - 0.52) * 0.85 * dusk;
+  c += vec3(1.0, 0.58, 0.22) * exp(-r / 68.0) * 0.085 * uFlame * dusk;
 
   o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.13)), gl_FragCoord.xy, uTime), 1.0);
 }

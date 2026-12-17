@@ -62,15 +62,15 @@ float warm() {
   return uSun * (1.0 - uRain * 0.78);
 }
 vec3 sunLight() {
-  return mix(vec3(0.16, 0.20, 0.28), vec3(5.2, 2.5, 0.95), warm()) * (1.0 - uRain * 0.58) * uDim;
+  return mix(vec3(0.11, 0.16, 0.26), vec3(6.2, 3.0, 1.05), warm()) * (1.0 - uRain * 0.64) * uDim;
 }
 vec3 skyLight() {
-  return mix(vec3(0.18, 0.22, 0.29), vec3(0.30, 0.26, 0.32), warm()) * uDim;
+  return mix(vec3(0.14, 0.19, 0.28), vec3(0.34, 0.28, 0.30), warm()) * uDim;
 }
 vec3 gradePlate(vec3 c) {
   float l = dot(c, vec3(0.3, 0.6, 0.1));
-  c = mix(c, l * vec3(0.72, 0.86, 1.06), (1.0 - warm()) * 0.75);
-  return c * mix(0.62, 1.12, uSun) * (1.0 - uRain * 0.24) * uDim;
+  c = mix(c, l * vec3(0.64, 0.80, 1.08), (1.0 - warm()) * 0.82);
+  return c * mix(0.46, 1.18, uSun) * (1.0 - uRain * 0.30) * uDim;
 }
 `;
 
@@ -81,7 +81,7 @@ vec3 haze(vec3 col, float z, vec2 world) {
   vec2 uv = gl_FragCoord.xy / uRes;
   vec3 air = gradePlate(textureLod(uPlate, vec2(cover(uv).x, 0.47), 6.0).rgb);
   float mist = fbm(world * 0.09 - vec2(uWindPhase * 0.22 + uTime * 0.04, 0.0));
-  float density = 0.011 + uRain * 0.021;
+  float density = 0.011 + uRain * 0.032;
   float a = 1.0 - exp(-density * z * (0.55 + mist * 1.1));
   float toSun = exp(-abs(cover(uv).x - 0.365) * 4.2);
   a = clamp(a * (1.0 + toSun * warm() * 0.8), 0.0, 1.0);
@@ -100,7 +100,7 @@ void main() {
   float cloudMask = smoothstep(0.48, 0.88, cuv.y);
   float cloud = fbm(vec2(cuv.x * 3.8 - uWindPhase * 0.09, cuv.y * 5.2));
   vec3 cloudTint = mix(vec3(0.14, 0.18, 0.25), vec3(0.95, 0.74, 0.56), warm()) * uDim;
-  col = mix(col, cloudTint, smoothstep(0.45, 0.85, cloud) * cloudMask * (0.14 + uRain * 0.28));
+  col = mix(col, cloudTint, smoothstep(0.40, 0.82, cloud) * cloudMask * (0.14 + uRain * 0.44));
   o = vec4(col, 120.0);
 }
 `;

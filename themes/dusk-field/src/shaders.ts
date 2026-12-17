@@ -80,7 +80,7 @@ void main() {
   float fine = smoothstep(0.5, 1.0, uWarmth);
 
   vec4 cloud = texture(uClouds, uv);
-  vec3 skyTone = mix(vec3(1.0), vec3(0.40, 0.46, 0.58), g) * mix(vec3(1.0), vec3(1.16, 1.02, 0.88), fine);
+  vec3 skyTone = mix(vec3(1.0), vec3(0.30, 0.37, 0.52), g) * mix(vec3(1.0), vec3(1.28, 1.04, 0.76), fine);
   vec3 skyColour = mix(c * skyTone, cloud.rgb, cloud.a);
   // Sunbeams: gaps between the clouds next to the sun, smeared outward.
   vec2 here = uv, at = toScreen(SUN);
@@ -92,14 +92,14 @@ void main() {
   }
   beam = beam / 10.0;
   vec2 fromSun = q - SUN;
-  float fan = exp(-length(fromSun) / 330.0);
+  float fan = exp(-length(fromSun) / 360.0);
   float breath = 0.92 + 0.08 * sin(uTime * 0.23);
-  vec3 sunlight = mix(vec3(1.0, 0.56, 0.22), vec3(0.55, 0.50, 0.50), g);
-  vec3 glow = sunlight * fan * smoothstep(0.25, 0.95, beam) * mix(0.34, 0.12, g) * breath;
+  vec3 sunlight = mix(vec3(1.0, 0.58, 0.20), vec3(0.45, 0.44, 0.48), g);
+  vec3 glow = sunlight * fan * smoothstep(0.22, 0.92, beam) * mix(0.52, 0.08, g) * breath;
 
   // The field: cloud shadows, a warm sheen on bent grass, cooler when overcast.
   float shadow = deck(vec2(ground.x * 0.55 + 3.0, ground.y * 0.16 + 1.0));
-  vec3 land = c * mix(vec3(1.0), vec3(0.56, 0.66, 0.82), g) * mix(vec3(1.0), vec3(1.22, 1.08, 0.88), fine);
+  vec3 land = c * mix(vec3(1.0), vec3(0.42, 0.54, 0.72), g) * mix(vec3(1.0), vec3(1.30, 1.12, 0.80), fine);
   land *= 1.0 - shadow * 0.46 * (1.0 - g * 0.6);
   float open = smoothstep(0.25, 0.32, near) * (1.0 - lens);
   float crest = smoothstep(0.0, 0.5, wave) * uWind;
@@ -122,7 +122,7 @@ void main() {
     float curtain = smoothstep(0.30, 0.85, tsValueNoise(vec2(slant * 0.0052, 3.0)) * 0.85 + 0.15 * tsValueNoise(vec2(slant * 0.021, 9.0)));
     float thread = 0.90 + 0.20 * tsValueNoise(vec2(slant * 0.30, q.y * 0.030 - uTime * 2.6));
     float reach = smoothstep(120.0, 400.0, q.y) * (1.0 - smoothstep(0.22, 0.34, near));
-    c = mix(c, vec3(0.150, 0.165, 0.195), curtain * thread * reach * rainy * 0.55);
+    c = mix(c, vec3(0.140, 0.160, 0.195), curtain * thread * reach * rainy * 0.72);
   }
 
   // Valley mist: creeps between the hills and spills over the low edge of the field.

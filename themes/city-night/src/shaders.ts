@@ -21,8 +21,8 @@ void main() {
   float lamp = smoothstep(0.04, 0.3, l - around) * (1.0 - sky);   // small and brighter than their surroundings
   float on = smoothstep(-0.12, 0.06, lit - hash2(floor(p * vec2(96.0, 60.0))));
   c *= mix(1.0, mix(0.12, 1.0 + 9.0 * l * l, on), lamp);          // switch lamps, then restore their range
-  c = mix(vec3(lum(c)), c, mix(0.6, 1.12, warmth));               // falling markets lose colour
-  c *= mix(vec3(1.0), tint, 0.75) * mix(0.62, 1.12, warmth);
+  c = mix(vec3(lum(c)), c, mix(0.45, 1.18, warmth));               // falling markets lose colour
+  c *= mix(vec3(1.0), tint, 0.82) * mix(0.48, 1.18, warmth);
   c += glow * (0.35 * exp(-toStreet * 7.0) + l * 1.2);            // air and wet surfaces pick up the sky
 
   float up = (p.y - vp.y) / (1.0 - vp.y);
