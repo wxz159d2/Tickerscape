@@ -39,6 +39,7 @@ pub fn run() {
             scenery::get_wallpaper_state,
             scenery::get_bindings,
             scenery::set_bindings,
+            scenery::reset_bindings,
             wallpaper::set_wallpaper_enabled,
         ])
         .setup(|app| {

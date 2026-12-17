@@ -27,6 +27,7 @@
     listenQuotes,
     listProviders,
     removeApiKey,
+    resetBindings,
     saveApiKey,
     searchAssets,
     setBindings,
@@ -326,47 +327,39 @@
     "BINANCE:BTCUSDT.change_pct",
   ] as const;
 
-  const DEFAULT_BINDINGS_BY_THEME: Record<string, Binding[]> = {
+  // Fallback preview defaults used ONLY in browser preview mode (when Tauri core is unavailable).
+  // In the desktop app, `get_bindings` and `reset_bindings` are the sole source of truth.
+  const PREVIEW_BINDINGS_BY_THEME: Record<string, Binding[]> = {
     "leek-field": [
       { param: "growth", signal: "watchlist.change", invert: false },
       { param: "wind", signal: "watchlist.volatility", invert: false },
       { param: "sunlight", signal: "watchlist.breadth", invert: false },
-      { param: "rain", signal: "watchlist.change", invert: true },
+      { param: "rain", signal: "portfolio_pnl", invert: true },
     ],
     "city-night": [
       { param: "lights", signal: "watchlist.breadth", invert: false },
       { param: "traffic", signal: "watchlist.volatility", invert: false },
       { param: "skyGlow", signal: "watchlist.change", invert: false },
-      { param: "fog", signal: "watchlist.change", invert: true },
+      { param: "fog", signal: "portfolio_pnl", invert: true },
     ],
     aquarium: [
       { param: "activity", signal: "watchlist.volatility", invert: false },
       { param: "buoyancy", signal: "watchlist.change", invert: false },
       { param: "clarity", signal: "watchlist.breadth", invert: false },
-      { param: "bubbles", signal: "watchlist.volatility", invert: false },
+      { param: "bubbles", signal: "portfolio_pnl", invert: false },
     ],
     "ink-flow": [
       { param: "flow", signal: "watchlist.volatility", invert: false },
       { param: "warmth", signal: "watchlist.change", invert: false },
       { param: "streams", signal: "watchlist.breadth", invert: false },
-      { param: "glow", signal: "watchlist.change", invert: false },
-    ],
-    "layered-scene": [
-      { param: "mood", signal: "watchlist.change", invert: false },
-      { param: "energy", signal: "watchlist.volatility", invert: false },
-      { param: "wind", signal: "watchlist.volatility", invert: false },
-      { param: "light", signal: "watchlist.breadth", invert: false },
-      { param: "weather", signal: "portfolio_pnl", invert: true },
-      { param: "calm", signal: "market_session", invert: false },
+      { param: "glow", signal: "portfolio_pnl", invert: false },
     ],
   };
 
-  let bindingTheme = $state<
-    "leek-field" | "city-night" | "aquarium" | "ink-flow" | "layered-scene"
-  >("city-night");
+  let bindingTheme = $state<"leek-field" | "city-night" | "aquarium" | "ink-flow">("city-night");
   let bindingsByTheme = $state<Record<string, Binding[]>>(
     Object.fromEntries(
-      Object.entries(DEFAULT_BINDINGS_BY_THEME).map(([k, list]) => [
+      Object.entries(PREVIEW_BINDINGS_BY_THEME).map(([k, list]) => [
         k,
         list.map((b) => ({ ...b })),
       ]),
@@ -377,37 +370,49 @@
   const activeBindings = $derived(bindingsByTheme[bindingTheme] ?? []);
 
   async function loadThemeBindings(themeId: string): Promise<void> {
-    if (!isTauriRuntime() || themeId === "layered-scene") return;
+    if (!isTauriRuntime()) return;
     try {
       const loaded = await getBindings(themeId);
       if (!destroyed && loaded.length > 0) {
         bindingsByTheme = { ...bindingsByTheme, [themeId]: loaded };
       }
     } catch {
-      // Keep local defaults if theme is not registered in core
+      // Keep current list if theme is unavailable
     }
   }
 
-  async function saveThemeBindings(
-    themeId: string,
-    next: Binding[],
-    restored = false,
-  ): Promise<void> {
+  async function saveThemeBindings(themeId: string, next: Binding[]): Promise<void> {
     bindingsByTheme = { ...bindingsByTheme, [themeId]: next };
-    if (!isTauriRuntime() || themeId === "layered-scene") {
-      bindingFeedback = {
-        ok: true,
-        text: restored ? t("settings.bindings.restored") : t("settings.bindings.saved"),
-      };
+    if (!isTauriRuntime()) {
+      bindingFeedback = { ok: true, text: t("settings.bindings.saved") };
       return;
     }
     try {
       await setBindings(themeId, next);
       if (!destroyed) {
-        bindingFeedback = {
-          ok: true,
-          text: restored ? t("settings.bindings.restored") : t("settings.bindings.saved"),
-        };
+        bindingFeedback = { ok: true, text: t("settings.bindings.saved") };
+      }
+    } catch (err) {
+      if (!destroyed) {
+        const msg = err instanceof Error ? err.message : String(err);
+        bindingFeedback = { ok: false, text: t("settings.bindings.saveError", { error: msg }) };
+        void loadThemeBindings(themeId);
+      }
+    }
+  }
+
+  async function restoreDefaultBindings(): Promise<void> {
+    if (!isTauriRuntime()) {
+      const defaults = (PREVIEW_BINDINGS_BY_THEME[bindingTheme] ?? []).map((b) => ({ ...b }));
+      bindingsByTheme = { ...bindingsByTheme, [bindingTheme]: defaults };
+      bindingFeedback = { ok: true, text: t("settings.bindings.restored") };
+      return;
+    }
+    try {
+      const defaults = await resetBindings(bindingTheme);
+      if (!destroyed) {
+        bindingsByTheme = { ...bindingsByTheme, [bindingTheme]: defaults };
+        bindingFeedback = { ok: true, text: t("settings.bindings.restored") };
       }
     } catch (err) {
       if (!destroyed) {
@@ -415,11 +420,6 @@
         bindingFeedback = { ok: false, text: t("settings.bindings.saveError", { error: msg }) };
       }
     }
-  }
-
-  function restoreDefaultBindings(): void {
-    const defaults = (DEFAULT_BINDINGS_BY_THEME[bindingTheme] ?? []).map((b) => ({ ...b }));
-    void saveThemeBindings(bindingTheme, defaults, true);
   }
 
   $effect(() => {
@@ -889,10 +889,9 @@
               <option value="city-night">{t("theme.cityNight.name")}</option>
               <option value="aquarium">{t("theme.aquarium.name")}</option>
               <option value="ink-flow">{t("theme.inkFlow.name")}</option>
-              <option value="layered-scene">{t("theme.layeredScene.name")}</option>
             </select>
           </label>
-          <button type="button" class="btn-ghost" onclick={restoreDefaultBindings}>
+          <button type="button" class="btn-ghost" onclick={() => void restoreDefaultBindings()}>
             {t("settings.bindings.restoreDefaults")}
           </button>
         </div>

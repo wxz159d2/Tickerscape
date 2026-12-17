@@ -343,6 +343,39 @@ pub fn set_bindings(
     })
 }
 
+/// Clears custom binding overrides for `theme_id` and restores the theme's built-in
+/// `bindings.default.json`, immediately updating the wallpaper if active.
+#[tauri::command]
+pub fn reset_bindings(
+    app: AppHandle,
+    scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
+    theme_id: String,
+) -> Result<Vec<Binding>, String> {
+    let defaults = reset_bindings_inner(&scenery, &store, &theme_id, now_ms())?;
+    let t = now_ms();
+    let frame = scenery.tick(t);
+    if scenery.lock().theme_id == theme_id && (!frame.params.is_empty() || !frame.events.is_empty())
+    {
+        emit_to_wallpapers(&app, FRAME_EVENT, FramePayload { t, frame });
+    }
+    Ok(defaults)
+}
+
+fn reset_bindings_inner(
+    scenery: &Scenery,
+    store: &Store,
+    theme_id: &str,
+    now: i64,
+) -> Result<Vec<Binding>, String> {
+    let defaults = default_bindings(theme_id)?;
+    scenery.reload_active_bindings(theme_id, &defaults, now)?;
+    store.update(|s| {
+        s.bindings.remove(theme_id);
+    })?;
+    Ok(defaults)
+}
+
 /// What a wallpaper window needs when it loads, and what the settings UI shows.
 #[tauri::command]
 pub fn get_wallpaper_state(app: AppHandle, scenery: State<'_, Scenery>) -> WallpaperState {
@@ -470,6 +503,32 @@ mod tests {
             .unwrap()
             .expect("active theme should emit immediate frame");
         assert!(after.params["growth"] < 0.2);
+    }
+
+    #[test]
+    fn reset_bindings_restores_exact_default_and_clears_custom_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path());
+        let s = Scenery::new("leek-field").unwrap();
+
+        let defaults = default_bindings("leek-field").unwrap();
+        let mut custom = defaults.clone();
+        custom[0].invert = true;
+        store
+            .update(|st| {
+                st.bindings.insert("leek-field".into(), custom.clone());
+            })
+            .unwrap();
+        assert!(store.get().bindings.contains_key("leek-field"));
+
+        let restored = reset_bindings_inner(&s, &store, "leek-field", 2_000).unwrap();
+        assert_eq!(restored, defaults);
+        assert!(!store.get().bindings.contains_key("leek-field"));
+        // Verify on-disk persistence after reopening store
+        assert!(!Store::open(dir.path())
+            .get()
+            .bindings
+            .contains_key("leek-field"));
     }
 
     #[test]

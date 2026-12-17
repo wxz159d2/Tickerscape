@@ -168,6 +168,7 @@ export interface IpcCommands {
   get_wallpaper_state: { args: Record<string, never>; result: WallpaperState };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
+  reset_bindings: { args: { themeId: string }; result: Binding[] };
   get_power_state: { args: Record<string, never>; result: PowerState };
   inspect_layer_pack: { args: { dir: string }; result: ImportReport };
 }

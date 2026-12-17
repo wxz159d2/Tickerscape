@@ -100,6 +100,10 @@ export async function setBindings(themeId: string, bindings: Binding[]): Promise
   return invoke<void>("set_bindings", { themeId, bindings });
 }
 
+export async function resetBindings(themeId: string): Promise<Binding[]> {
+  return invoke<Binding[]>("reset_bindings", { themeId });
+}
+
 export async function getPowerState(): Promise<PowerState> {
   return invoke<PowerState>("get_power_state");
 }
