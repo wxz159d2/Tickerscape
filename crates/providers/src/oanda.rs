@@ -27,9 +27,8 @@ use crate::time::local_to_ms;
 const REST_BASE: &str = "https://api-fxpractice.oanda.com";
 const STREAM_BASE: &str = "https://stream-fxpractice.oanda.com";
 const PREFIXES: [&str; 1] = ["OANDA"];
-/// Conservative client-side cap (OANDA allows 120 req/sec on REST, 20 stream connections).
+/// Conservative client-side cap (OANDA allows 120 req/sec on REST).
 const PER_MINUTE: u32 = 120;
-const MAX_INSTRUMENTS: usize = 20;
 /// OANDA streams a `HEARTBEAT` every 5 seconds; 30 seconds of silence means a dead stream.
 const STREAM_SILENCE: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
@@ -268,6 +267,16 @@ fn bearer_header(token: &str) -> Result<reqwest::header::HeaderValue, AdapterErr
     Ok(val)
 }
 
+/// Distinguishes OANDA HTTP 400 invalid-accountID errors from instrument errors.
+fn is_invalid_account_error(body: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else {
+        return false;
+    };
+    val.get("errorMessage")
+        .and_then(|v| v.as_str())
+        .is_some_and(|msg| msg.contains("accountID"))
+}
+
 fn http_error(err: reqwest::Error) -> AdapterError {
     if err.is_timeout() {
         AdapterError::Network("request timed out".into())
@@ -309,8 +318,34 @@ impl Client {
         match response.status().as_u16() {
             200..=299 => Ok(response),
             401 | 403 => Err(AdapterError::InvalidKey),
+            400 => {
+                let body = response.text().await.unwrap_or_default();
+                if is_invalid_account_error(&body) {
+                    Err(AdapterError::InvalidKey)
+                } else {
+                    Err(AdapterError::Rejected("HTTP 400".into()))
+                }
+            }
             429 => Err(AdapterError::RateLimited),
             code => Err(AdapterError::Rejected(format!("HTTP {code}"))),
+        }
+    }
+
+    /// Probes whether one instrument is available on the user's OANDA account.
+    /// Returns `Ok(false)` when OANDA rejects that instrument with HTTP 400.
+    async fn instrument_available(
+        &self,
+        account_id: &str,
+        instrument: &str,
+        token: &str,
+    ) -> Result<bool, AdapterError> {
+        let path = format!("/v3/accounts/{account_id}/pricing?instruments={instrument}");
+        match self.rest_get(&path, token).await {
+            Ok(_) => Ok(true),
+            Err(AdapterError::Rejected(msg)) if msg == "HTTP 400" => Ok(false),
+            Err(AdapterError::InvalidKey) => Err(AdapterError::InvalidKey),
+            // Transient network/rate-limit errors shouldn't permanently drop an instrument.
+            Err(_) => Ok(true),
         }
     }
 
@@ -407,7 +442,7 @@ impl ProviderAdapter for Oanda {
         RateLimit {
             per_minute: Some(PER_MINUTE),
             per_day: None,
-            max_subscriptions: Some(MAX_INSTRUMENTS as u32),
+            max_subscriptions: None,
         }
     }
 
@@ -490,7 +525,6 @@ impl ProviderAdapter for Oanda {
                 instruments.push(sym);
             }
         }
-        instruments.truncate(MAX_INSTRUMENTS);
 
         let (handle, cancel) = SubscriptionHandle::new();
         let client = Arc::clone(&self.client);
@@ -507,6 +541,7 @@ impl ProviderAdapter for Oanda {
 enum StreamOutcome {
     ChannelClosed,
     AuthFailed,
+    BadInstruments,
     Disconnected { saw_data: bool },
 }
 
@@ -517,17 +552,20 @@ async fn run_session(
     by_instrument: HashMap<String, AssetId>,
     tx: QuoteSender,
 ) {
-    let Some((_, token)) = split_credentials(&secret) else {
+    let Some((account_id, token)) = split_credentials(&secret) else {
         return;
     };
-    // Seed daily previous closes before starting the pricing stream.
-    for sym in &instruments {
-        if let Err(AdapterError::InvalidKey) = client.fetch_prev_close(sym, token).await {
-            return;
-        }
-    }
+    let account_id = account_id.to_string();
+    let token = token.to_string();
 
+    // Fetch daily previous closes concurrently while the pricing stream connects
+    // immediately — slow or failing candle lookups never delay streaming.
     let refresh_loop = async {
+        for sym in &instruments {
+            if let Err(AdapterError::InvalidKey) = client.fetch_prev_close(sym, &token).await {
+                return;
+            }
+        }
         let mut next_full = Instant::now() + CANDLE_REFRESH;
         let mut missing_delay = MISSING_RETRY_BASE;
         while !tx.is_closed() {
@@ -537,7 +575,8 @@ async fn run_session(
                 missing_delay = MISSING_RETRY_BASE;
                 tokio::time::sleep_until(next_full).await;
                 for sym in &instruments {
-                    if let Err(AdapterError::InvalidKey) = client.fetch_prev_close(sym, token).await
+                    if let Err(AdapterError::InvalidKey) =
+                        client.fetch_prev_close(sym, &token).await
                     {
                         return;
                     }
@@ -547,7 +586,8 @@ async fn run_session(
                 let next_missing = now + missing_delay;
                 tokio::time::sleep_until(next_missing.min(next_full)).await;
                 for sym in &missing {
-                    if let Err(AdapterError::InvalidKey) = client.fetch_prev_close(sym, token).await
+                    if let Err(AdapterError::InvalidKey) =
+                        client.fetch_prev_close(sym, &token).await
                     {
                         return;
                     }
@@ -558,10 +598,32 @@ async fn run_session(
     };
 
     let stream_loop = async {
+        let mut active = instruments.clone();
         let mut backoff = Backoff::default();
-        while !tx.is_closed() {
-            match stream_once(&client, &secret, &instruments, &by_instrument, &tx).await {
+        while !tx.is_closed() && !active.is_empty() {
+            match stream_once(&client, &secret, &active, &by_instrument, &tx).await {
                 StreamOutcome::ChannelClosed | StreamOutcome::AuthFailed => break,
+                StreamOutcome::BadInstruments => {
+                    // One or more regional instruments are unavailable: probe individually
+                    // and exclude unavailable ones so the remaining instruments keep streaming.
+                    let mut filtered = Vec::with_capacity(active.len());
+                    for sym in &active {
+                        match client.instrument_available(&account_id, sym, &token).await {
+                            Ok(true) => filtered.push(sym.clone()),
+                            Ok(false) => {}
+                            Err(AdapterError::InvalidKey) => return,
+                            Err(_) => filtered.push(sym.clone()),
+                        }
+                    }
+                    if filtered.is_empty() {
+                        break;
+                    }
+                    let removed_any = filtered.len() < active.len();
+                    active = filtered;
+                    if !removed_any {
+                        tokio::time::sleep(backoff.next_delay()).await;
+                    }
+                }
                 StreamOutcome::Disconnected { saw_data } => {
                     if saw_data {
                         backoff.reset();
@@ -615,6 +677,13 @@ async fn stream_once(
     match resp.status().as_u16() {
         200..=299 => {}
         401 | 403 => return StreamOutcome::AuthFailed,
+        400 => {
+            let body = resp.text().await.unwrap_or_default();
+            if is_invalid_account_error(&body) {
+                return StreamOutcome::AuthFailed;
+            }
+            return StreamOutcome::BadInstruments;
+        }
         _ => return StreamOutcome::Disconnected { saw_data: false },
     }
 
@@ -682,6 +751,8 @@ mod tests {
     const FIXTURE_CANDLES: &str = include_str!("../tests/fixtures/oanda/candles.json");
     const FIXTURE_STREAM_PRICE: &str = include_str!("../tests/fixtures/oanda/stream_price.json");
     const FIXTURE_STREAM_HB: &str = include_str!("../tests/fixtures/oanda/stream_heartbeat.json");
+    const FIXTURE_ERR_ACCOUNT: &str =
+        include_str!("../tests/fixtures/oanda/error_invalid_account.json");
 
     async fn spawn_rest_mock() -> (String, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -700,6 +771,13 @@ mod tests {
                     let req_str = String::from_utf8_lossy(&req);
                     let (status, body) = if !req_str.contains("Bearer demo-token") {
                         ("401 Unauthorized", r#"{"errorMessage":"Unauthorized"}"#)
+                    } else if req_str.contains("/accounts/bad-account/") {
+                        ("400 Bad Request", FIXTURE_ERR_ACCOUNT)
+                    } else if req_str.contains("REGIONAL_BLOCKED") {
+                        (
+                            "400 Bad Request",
+                            r#"{"errorMessage":"Invalid value specified for 'instruments'"}"#,
+                        )
                     } else if req_str.contains("/candles") {
                         ("200 OK", FIXTURE_CANDLES)
                     } else {
@@ -724,29 +802,45 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = tokio::spawn(async move {
-            if let Ok((mut sock, _)) = listener.accept().await {
-                let mut req = Vec::with_capacity(1024);
-                let mut buf = [0u8; 1024];
-                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match sock.read(&mut buf).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => req.extend_from_slice(&buf[..n]),
+            while let Ok((mut sock, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut req = Vec::with_capacity(1024);
+                    let mut buf = [0u8; 1024];
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match sock.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => req.extend_from_slice(&buf[..n]),
+                        }
                     }
-                }
-                let payload = format!(
-                    "{}\n{}\n",
-                    FIXTURE_STREAM_HB.trim(),
-                    FIXTURE_STREAM_PRICE.trim()
-                );
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
-                    payload.len()
-                );
-                let _ = sock.write_all(resp.as_bytes()).await;
-                let _ = sock.flush().await;
-                let mut drain = [0u8; 64];
-                while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
-                let _ = sock.shutdown().await;
+                    let req_str = String::from_utf8_lossy(&req);
+                    if req_str.contains("REGIONAL_BLOCKED") {
+                        let body =
+                            r#"{"errorMessage":"Invalid value specified for 'instruments'"}"#;
+                        let resp = format!(
+                            "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                        let _ = sock.flush().await;
+                        let mut drain = [0u8; 64];
+                        while matches!(sock.read(&mut drain).await, Ok(n) if n > 0) {}
+                        let _ = sock.shutdown().await;
+                        return;
+                    }
+                    // Write headers, then stream heartbeat + price lines with a brief pause
+                    // so concurrent candle fetch has populated prev_close.
+                    let header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n";
+                    let _ = sock.write_all(header.as_bytes()).await;
+                    let hb = format!("{}\n", FIXTURE_STREAM_HB.trim());
+                    let _ = sock.write_all(hb.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    let price = format!("{}\n", FIXTURE_STREAM_PRICE.trim());
+                    let _ = sock.write_all(price.as_bytes()).await;
+                    let _ = sock.flush().await;
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    let _ = sock.shutdown().await;
+                });
             }
         });
         (format!("http://{addr}"), handle)
@@ -847,5 +941,46 @@ mod tests {
             .unwrap()
             .iter()
             .any(|a| a.id.to_string() == "OANDA:SPX500_USD"));
+    }
+
+    #[tokio::test]
+    async fn invalid_account_id_400_returns_invalid_key_unlike_instrument_400() {
+        let (rest, h) = spawn_rest_mock().await;
+        let oanda = Oanda::at(&rest, "http://127.0.0.1:1");
+        let bad_account = Secret::new("bad-account:demo-token");
+        assert_eq!(
+            oanda.test(Some(&bad_account)).await.unwrap(),
+            ProviderTestResult::InvalidKey
+        );
+        // Instrument-400 must NOT be misclassified as InvalidKey.
+        assert!(!is_invalid_account_error(
+            r#"{"errorMessage":"Invalid value specified for 'instruments'"}"#
+        ));
+        assert!(is_invalid_account_error(FIXTURE_ERR_ACCOUNT));
+        h.abort();
+    }
+
+    #[tokio::test]
+    async fn excludes_unavailable_instrument_on_400_and_streams_remaining() {
+        let (rest, h1) = spawn_rest_mock().await;
+        let (stream, h2) = spawn_stream_mock().await;
+        let oanda = Oanda::at(&rest, &stream);
+        oanda.set_key(Some(Secret::new("101-001-123:demo-token")));
+
+        let eur = AssetId::new("OANDA", "EUR_USD").unwrap();
+        let blocked = AssetId::new("OANDA", "REGIONAL_BLOCKED").unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+        let handle = oanda.subscribe(&[eur.clone(), blocked], tx).await.unwrap();
+
+        let q = timeout(Duration::from_secs(3), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(q.asset, eur);
+        assert!((q.change_pct - 1.0).abs() < 1e-4);
+
+        drop(handle);
+        h1.abort();
+        h2.abort();
     }
 }
