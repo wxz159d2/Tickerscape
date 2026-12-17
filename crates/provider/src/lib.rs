@@ -188,12 +188,22 @@ pub trait ProviderAdapter: Send + Sync {
     fn license(&self) -> LicenseInfo;
     fn rate_limit(&self) -> RateLimit;
     async fn test(&self, key: Option<&Secret>) -> Result<ProviderTestResult, AdapterError>;
+    /// Health check using the adapter's currently saved credentials and active
+    /// connection, without starting new services or prompting a re-login.
+    /// Defaults to `test(None)` for keyless public adapters.
+    async fn probe(&self) -> Result<ProviderTestResult, AdapterError> {
+        self.test(None).await
+    }
     async fn search(&self, query: &str) -> Result<Vec<AssetInfo>, AdapterError>;
     /// Which of `assets` this provider does not offer. Adapters that cannot
     /// tell return an empty list.
     async fn unknown_assets(&self, _assets: &[AssetId]) -> Result<Vec<AssetId>, AdapterError> {
         Ok(Vec::new())
     }
+    /// Returns at once, without waiting for the network. The stream reconnects
+    /// by itself after connection problems. An error, or a stream that ends by
+    /// itself, means that only the user can help (a wrong key, for example): the
+    /// hub then uses the next provider and does not subscribe again on its own.
     async fn subscribe(
         &self,
         assets: &[AssetId],
