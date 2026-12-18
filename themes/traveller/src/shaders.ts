@@ -69,6 +69,13 @@ void main() {
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
   float hillMask = m.g;
   float near = m.b;
+  // The depth mask runs a little past the grass at the hill's edge, onto pale painted mist.
+  // There, pale pixels belong to the distance, so the sea of clouds meets the grass itself.
+  float edge = 1.0 - smoothstep(0.92, 1.0, textureLod(uMasks, tsTexel(q), 4.0).b);
+  float pale = smoothstep(0.42, 0.62, dot(c, vec3(0.3, 0.6, 0.1)));
+  near *= 1.0 - edge * pale;
+  // Cloud cover meets the hill through a soft, slightly ragged edge rather than the mask's cut.
+  float nearSoft = mix(near, min(near, textureLod(uMasks, tsTexel(q), 2.0).b * (1.0 - edge * pale)), 0.6);
 
   // Sky: soft watercolor washes drift and swirl while paper grain stays fixed.
   float open = 1.0 - smoothstep(0.02, 0.14, textureLod(uMasks, tsTexel(q), 5.0).b);
@@ -128,7 +135,7 @@ void main() {
     float k = float(i);
     float level = 548.0 + k * 58.0 - rise * (0.6 + k * 0.2) + (q.x - 500.0) * 0.022;
     float depth = 0.36 + k * 0.17;
-    float behind = 1.0 - smoothstep(depth - 0.06, depth + 0.04, near);
+    float behind = 1.0 - smoothstep(depth - 0.10, depth + 0.06, nearSoft);
     if (behind < 0.01) continue;
     vec2 cloud = bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
     vec3 tone = mix(blue, cream, clamp(0.28 + cloud.x * 0.65 + k * 0.03, 0.0, 1.15));
