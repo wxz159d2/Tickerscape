@@ -143,9 +143,18 @@ void main() {
   float mistLum = dot(fogged, vec3(0.3, 0.6, 0.1));
   vec3 mistTone = mix(blue, cream, 0.55);
   float pale = smoothstep(0.22, 0.45, mistLum) * hillEdge;
-  float moodMist = mix(0.85, 0.25, uWarmth) * pale;
+  float moodMist = mix(0.95, 0.30, uWarmth) * pale;
   float toneLum = max(dot(mistTone, vec3(0.3, 0.6, 0.1)), 1e-3);
-  fogged = mix(fogged, mistTone * mix(1.0, mistLum / toneLum, 0.35), moodMist);
+  fogged = mix(fogged, mistTone * mix(1.0, mistLum / toneLum, 0.15), moodMist);
+  // A veil of drifting mist rolls over the hill's edge from the valley side, half hiding where
+  // the painted grass meets the clouds. It sits in front of the grass tips and keeps moving.
+  float edgeBand = textureLod(uMasks, tsTexel(q), 4.5).g;
+  float veilBand = exp(-pow((edgeBand - 0.55) / 0.34, 2.0)) * smoothstep(440.0, 520.0, q.y);
+  vec2 vq = q * vec2(0.0055, 0.011) + vec2(uPhase * 0.10 + uTime * 0.012, -uTime * 0.006);
+  float wisp = tsFbm(vq + tsFbm(vq * 1.7 + 3.1) * 0.9);
+  float veil = veilBand * smoothstep(0.22, 0.66, wisp) * mix(1.15, 0.50, uWarmth) * (0.80 + 0.5 * uClouds);
+  vec3 veilTone = mix(blue, cream, clamp(0.35 + wisp * 0.5, 0.0, 1.0));
+  fogged = mix(fogged, veilTone, clamp(veil, 0.0, 0.88));
   c = fogged * (1.0 + paper(q));
 
   // Full radial lantern ground illumination lives strictly in the background pass (zero rect seam!).
