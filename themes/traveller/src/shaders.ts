@@ -67,13 +67,16 @@ void main() {
   vec3 c = texture(uPlate, tsTexel(q)).rgb;
   float rawNear = texture(uMasks, tsTexel(q)).b;
 
-  // Exclude the old painted traveller silhouette from background cloud occlusion:
-  // above the hillside slope, clamp nearness so clouds flow cleanly behind the live cutout.
+  // The masks still mark where the painted traveller stood. Only there, above the slope,
+  // treat the picture as distant land so clouds can pass behind the live cutout.
   float hillSlopeY = 930.0 - q.x * 0.255;
-  float near = q.y < hillSlopeY ? min(rawNear, 0.44) : rawNear;
+  float crest = 668.0 - (q.x - 800.0) * 0.20;   // grass line of the clean background
+  float oldFigure = smoothstep(830.0, 880.0, q.x) * smoothstep(1500.0, 1460.0, q.x) * smoothstep(260.0, 290.0, q.y)
+    * smoothstep(crest + 12.0, crest - 12.0, q.y);
+  float near = mix(rawNear, min(rawNear, 0.44), oldFigure);
 
   // Sky: soft watercolor washes drift and swirl while paper grain stays fixed.
-  float open = 1.0 - smoothstep(0.02, 0.14, min(textureLod(uMasks, tsTexel(q), 5.0).b, q.y < hillSlopeY ? 0.44 : 1.0));
+  float open = 1.0 - smoothstep(0.02, 0.14, mix(textureLod(uMasks, tsTexel(q), 5.0).b, 0.0, oldFigure));
   open *= smoothstep(470.0, 330.0, q.y);
   if (open > 0.01) {
     float lod = 3.2;
@@ -103,16 +106,16 @@ void main() {
 
   vec3 day = sky(c);
 
-  // Golden-hour crepuscular sunbeams sweeping across the open valley on rally.
+  // Rising markets: rays fan upward from the sun, which sits just behind the far ridge.
   float sunAmt = smoothstep(0.45, 0.96, uWarmth);
   if (sunAmt > 0.01) {
-    vec2 sunOrigin = vec2(320.0, -140.0);
-    vec2 toSun = q - sunOrigin;
-    float rayAngle = toSun.x / max(toSun.y, 80.0);
-    float rays = tsValueNoise(vec2(rayAngle * 7.5 - uPhase * 0.12, uTime * 0.06))
-               * tsValueNoise(vec2(rayAngle * 16.0 + uPhase * 0.08, uTime * 0.04 + 5.1));
-    rays = smoothstep(0.18, 0.65, rays) * smoothstep(780.0, 120.0, q.y) * smoothstep(1.8, 0.15, abs(rayAngle - 0.55));
-    day += vec3(1.0, 0.78, 0.42) * rays * sunAmt * 0.28 * (1.0 - smoothstep(0.65, 0.95, near));
+    vec2 fromSun = q - vec2(800.0, 470.0);
+    float rayAngle = atan(fromSun.x, -fromSun.y);
+    float rays = tsValueNoise(vec2(rayAngle * 5.0 - uPhase * 0.05, uTime * 0.05)) * 0.6
+               + tsValueNoise(vec2(rayAngle * 11.0 + uPhase * 0.04, uTime * 0.04 + 5.1)) * 0.4;
+    rays = smoothstep(0.38, 0.80, rays) * smoothstep(1.45, 0.75, abs(rayAngle));
+    rays *= exp(-length(fromSun) / 330.0) * smoothstep(20.0, 130.0, length(fromSun));
+    day += vec3(1.0, 0.74, 0.40) * rays * sunAmt * 0.34 * (1.0 - smoothstep(0.05, 0.25, near));
   }
 
   // Sea of clouds: dramatic surge on crash, parting low & golden on rally.
@@ -248,77 +251,6 @@ void main() {
 
   vec3 srgb = tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.13)), gl_FragCoord.xy, uTime);
   o = vec4(srgb * tex.a, tex.a);
-}
-`;
-
-/**
- * Pass 3: Procedural watercolor hillside grass blades swaying cleanly in the breeze.
- * Replaces painted-grass UV stretching with crisp, organic tapered geometry blades.
- */
-export const GRASS_VS = /* glsl */ `${HEAD}
-layout(location = 0) in vec4 aBlade; // rootX, rootY, height, lean
-layout(location = 1) in vec4 aStyle; // width, seed, hueShift, depth
-out vec2 vLocal;
-out vec2 vQ;
-out float vSeed;
-out float vHue;
-
-void main() {
-  // 5-segment tapered ribbon (12 vertices per blade, triangle strip via indexed or quad? Use 6-vertex triangle pair per segment? No, 10 verts -> 8 triangles)
-  // Using TRIANGLE_STRIP with 10 vertices per blade (5 levels, t = 0..1)
-  float t = float(gl_VertexID >> 1) / 4.0;
-  float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
-
-  vec2 root = aBlade.xy;
-  float h = aBlade.z;
-  float lean = aBlade.w;
-  float w = aStyle.x * (1.0 - t * 0.88);
-  float seed = aStyle.y;
-
-  float gust = gustAt(root.x);
-  float force = uWind + gust * 1.25;
-  float sway = sin(uPhase * 3.2 - root.x * 0.015 + seed * 6.283) * 0.65
-             + sin(uPhase * 5.6 - root.x * 0.032 + seed * 11.0) * 0.35;
-  float bend = (lean + (0.28 + sway * 0.55) * force) * t * t;
-
-  // Constant-length arc approximation so blades bend gracefully without stretching
-  float dx = sin(bend) * h * t;
-  float dy = -cos(bend * 0.72) * h * t;
-  vec2 tangent = normalize(vec2(cos(bend) * bend * 0.4 + sin(bend), -cos(bend * 0.72)));
-  vec2 normal = vec2(-tangent.y, tangent.x);
-
-  vec2 q = root + vec2(dx, dy) + normal * (side * w * 0.5);
-  vLocal = vec2(side, t);
-  vQ = q;
-  vSeed = seed;
-  vHue = aStyle.z;
-  gl_Position = tsClip(q);
-}
-`;
-
-export const GRASS_FS = /* glsl */ `${HEAD}
-in vec2 vLocal;
-in vec2 vQ;
-in float vSeed;
-in float vHue;
-out vec4 o;
-
-void main() {
-  float edge = abs(vLocal.x);
-  float tipFade = smoothstep(1.0, 0.88, vLocal.y);
-  float aa = smoothstep(1.0, 0.72, edge) * smoothstep(0.0, 0.08, vLocal.y) * tipFade;
-  if (aa < 0.02) discard;
-
-  // Watercolor olive/sage blade fill with subtle hand-inked outer edge
-  vec3 base = mix(vec3(0.085, 0.125, 0.072), vec3(0.165, 0.195, 0.095), vLocal.y * 0.75 + vHue * 0.25);
-  vec3 ink = vec3(0.032, 0.045, 0.035);
-  vec3 c = mix(base, ink, smoothstep(0.55, 0.92, edge) * 0.68);
-  c = sky(c) * (1.0 + paper(vQ) * 1.4);
-  c = applyLantern(c, vQ, 1.0);
-
-  vec3 srgb = tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.13)), gl_FragCoord.xy, uTime);
-  float a = aa * 0.88;
-  o = vec4(srgb * a, a);
 }
 `;
 
