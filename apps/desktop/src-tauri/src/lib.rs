@@ -46,6 +46,7 @@ pub fn run() {
             scenery::list_themes,
             scenery::apply_theme,
             scenery::get_wallpaper_state,
+            scenery::set_wallpaper_preview,
             scenery::get_bindings,
             scenery::set_bindings,
             scenery::reset_bindings,

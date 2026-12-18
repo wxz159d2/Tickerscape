@@ -18,6 +18,7 @@
     isTauriRuntime,
     listenWallpaperEnabled,
     setWallpaperEnabled,
+    setWallpaperPreview,
   } from "../lib/ipc.ts";
 
   interface Props {
@@ -83,6 +84,8 @@
   let togglingWallpaper = $state(false);
   let applyError = $state("");
   let applying = $state(false);
+  let previewingOnWallpaper = $state(false);
+  let wallpaperPreviewUntil = $state<number | null>(null);
   let previewMode = $state<PreviewMode>("rally");
   let scenario = $state<"rally-day" | "crash-day" | "sideways-day">("rally-day");
   let frozen = $state(false);
@@ -149,6 +152,81 @@
       weather: sample.params.weather ?? 0.2,
       session: sample.session,
     };
+  }
+
+  function themeParamsFromSample(id: ThemeId, s: StaticMoodPreset): Record<string, number> {
+    if (isLiving(id)) {
+      const theme = LIVING[id];
+      const values = [s.mood, s.energy, s.light, s.weather];
+      return Object.fromEntries(Object.keys(theme.defaults).map((name, i) => [name, values[i]!]));
+    }
+    if (id === "leek-field") {
+      return { growth: s.mood, wind: s.wind, sunlight: s.light, rain: s.weather };
+    }
+    if (id === "city-night") {
+      return { lights: s.light, traffic: s.energy, skyGlow: s.mood, fog: s.weather };
+    }
+    if (id === "ink-flow") {
+      return { flow: s.energy, warmth: s.mood, streams: s.light, glow: 1 - s.weather };
+    }
+    if (id === "starry-lake") {
+      return { clarity: s.mood, waves: s.energy, starlight: s.light, mist: s.weather };
+    }
+    return { activity: s.energy, buoyancy: s.mood, bubbles: s.wind, clarity: s.light };
+  }
+
+  async function previewStateOnWallpaper(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    previewingOnWallpaper = true;
+    applyError = "";
+    try {
+      if (activeWallpaperTheme !== selected) {
+        await applyTheme(selected);
+        activeWallpaperTheme = selected;
+      }
+      const sample = resolveSample(performance.now());
+      const params = themeParamsFromSample(selected, sample);
+      const res = await setWallpaperPreview(
+        params,
+        180,
+        eventPulse > 0.2 ? activeMeta.eventName : null,
+      );
+      wallpaperPreviewUntil = res.expiresAt;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      applyError =
+        msg === "unsupported_platform"
+          ? t("theme.gallery.unsupportedPlatform")
+          : t("theme.gallery.applyError", { error: msg });
+    } finally {
+      previewingOnWallpaper = false;
+    }
+  }
+
+  // Hide "restore live market" once the preview has expired on its own.
+  $effect(() => {
+    const until = wallpaperPreviewUntil;
+    if (until === null) return;
+    const timer = window.setTimeout(
+      () => (wallpaperPreviewUntil = null),
+      Math.max(0, until - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  });
+
+  async function clearWallpaperPreview(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    previewingOnWallpaper = true;
+    applyError = "";
+    try {
+      const res = await setWallpaperPreview(null);
+      wallpaperPreviewUntil = res.expiresAt;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      applyError = t("theme.gallery.applyError", { error: msg });
+    } finally {
+      previewingOnWallpaper = false;
+    }
   }
 
   function frame(nowMs: number): void {
@@ -228,6 +306,7 @@
           if (!galleryDestroyed) {
             wallpaperEnabled = state.enabled;
             activeWallpaperTheme = state.themeId;
+            wallpaperPreviewUntil = state.previewExpiresAt ?? null;
           }
         })
         .catch(() => {
@@ -296,7 +375,12 @@
         </div>
 
         <div class="wallpaper-actions">
-          <div class="wallpaper-pill" title={!wallpaperEnabled && isTauriRuntime() ? t("theme.gallery.applySavedNote") : undefined}>
+          <div
+            class="wallpaper-pill"
+            title={!wallpaperEnabled && isTauriRuntime()
+              ? t("theme.gallery.applySavedNote")
+              : undefined}
+          >
             <span class="dot" class:on={wallpaperEnabled} aria-hidden="true"></span>
             <span>
               {wallpaperEnabled ? t("theme.gallery.wallpaperOn") : t("theme.gallery.wallpaperOff")}
@@ -366,7 +450,12 @@
 
         <div class="action-buttons">
           {#if previewMode === "replay"}
-            <select bind:value={scenario} aria-label={t("theme.gallery.replay")} class="scenario-select" onchange={() => (startMs = 0)}>
+            <select
+              bind:value={scenario}
+              aria-label={t("theme.gallery.replay")}
+              class="scenario-select"
+              onchange={() => (startMs = 0)}
+            >
               <option value="rally-day">{t("layerStudio.preview.scenario.rally")}</option>
               <option value="crash-day">{t("layerStudio.preview.scenario.crash")}</option>
               <option value="sideways-day">{t("layerStudio.preview.scenario.sideways")}</option>
@@ -386,6 +475,29 @@
           >
             {t("theme.gallery.freeze")}
           </button>
+
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={!isTauriRuntime() || !wallpaperEnabled || previewingOnWallpaper}
+            title={isTauriRuntime()
+              ? t("theme.gallery.previewOnWallpaperHint")
+              : t("theme.gallery.applyUnavailable")}
+            onclick={() => void previewStateOnWallpaper()}
+          >
+            {t("theme.gallery.previewOnWallpaper")}
+          </button>
+
+          {#if wallpaperPreviewUntil !== null}
+            <button
+              type="button"
+              class="btn-secondary active"
+              disabled={previewingOnWallpaper}
+              onclick={() => void clearWallpaperPreview()}
+            >
+              {t("theme.gallery.restoreLive")}
+            </button>
+          {/if}
         </div>
       </div>
     </div>

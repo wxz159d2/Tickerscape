@@ -17,12 +17,15 @@ export const BUILTIN_THEME_IDS = [
 
 const KNOWN = new Set<string>(BUILTIN_THEME_IDS);
 
+declare const __THEME_FRAME_BUILD__: string | undefined;
+
 const id = new URLSearchParams(location.search).get("theme") ?? "";
 if (!KNOWN.has(id)) {
   console.error("theme-frame: unknown theme", id);
 } else {
+  const version = typeof __THEME_FRAME_BUILD__ === "string" ? `?v=${__THEME_FRAME_BUILD__}` : "";
   const script = document.createElement("script");
-  script.src = `./themes/${id}.js`;
+  script.src = `./themes/${id}.js${version}`;
   script.async = false;
   document.body.append(script);
 }

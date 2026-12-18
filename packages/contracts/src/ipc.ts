@@ -109,6 +109,11 @@ export interface WallpaperState {
   params: Record<string, number>;
   pause: PauseReason;
   frozen: boolean;
+  previewExpiresAt?: number | null;
+}
+
+export interface WallpaperPreviewResult {
+  expiresAt: number | null;
 }
 
 export interface BossHotkeyState {

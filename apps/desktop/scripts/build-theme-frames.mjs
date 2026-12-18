@@ -18,12 +18,17 @@ const entryFiles = fs
 fs.rmSync(themesOutDir, { recursive: true, force: true });
 fs.mkdirSync(themesOutDir, { recursive: true });
 
+const buildVersion = String(Date.now());
+
 // 1. Tiny loader script -> public/theme-frame.js
 await build({
   configFile: false,
   root: desktopDir,
   publicDir: false,
   logLevel: "warn",
+  define: {
+    __THEME_FRAME_BUILD__: JSON.stringify(buildVersion),
+  },
   build: {
     outDir: publicDir,
     emptyOutDir: false,

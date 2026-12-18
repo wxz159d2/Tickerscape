@@ -15,6 +15,7 @@ import type {
   ShioajiDownloadProgress,
   ShioajiServiceState,
   WallpaperEnabledEvent,
+  WallpaperPreviewResult,
   WallpaperState,
   WatchProblem,
 } from "@tickerscape/contracts";
@@ -102,6 +103,18 @@ export async function setLocale(locale: string): Promise<void> {
 
 export async function getWallpaperState(): Promise<WallpaperState> {
   return invoke<WallpaperState>("get_wallpaper_state");
+}
+
+export async function setWallpaperPreview(
+  params: Record<string, number> | null,
+  durationSecs = 180,
+  event: string | null = null,
+): Promise<WallpaperPreviewResult> {
+  return invoke<WallpaperPreviewResult>("set_wallpaper_preview", {
+    params,
+    durationSecs,
+    event,
+  });
 }
 
 export async function getBossHotkey(): Promise<BossHotkeyState> {

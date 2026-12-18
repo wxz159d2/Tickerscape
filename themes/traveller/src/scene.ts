@@ -2,28 +2,63 @@ import * as G from "@tickerscape/theme-sdk/webgl";
 import type { TravellerParams } from "./index.ts";
 import { gustFront } from "./gust.ts";
 import { FLECKS, PETALS, Petals } from "./petals.ts";
-import { PICTURE_FS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
+import {
+  FOREGROUND_FS,
+  FOREGROUND_VS,
+  HILL_FS,
+  PICTURE_FS,
+  SPRITE_FS,
+  SPRITE_VS,
+  TRAVELLER_FS,
+  TRAVELLER_VS,
+} from "./shaders.ts";
 
 const BIRDS = 5;
+/** Exact 1600x900 picture-space rectangles of `traveller.webp` and `foreground.webp`. */
+const TRAVELLER_RECT: [number, number, number, number] = [792.5, 276.25, 668.75, 548.125];
+const FOREGROUND_RECT: [number, number, number, number] = [1174.375, 676.25, 241.25, 138.125];
 
 export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
   private readonly gl: WebGL2RenderingContext;
   private readonly plate: G.Texture;
+  private readonly hill: G.Texture;
+  private readonly figure: G.Texture;
+  private readonly foreground: G.Texture;
   private readonly masks: G.Texture;
   private readonly picture: G.Program;
+  private readonly hillProg: G.Program;
+  private readonly travellerProg: G.Program;
+  private readonly foregroundProg: G.Program;
   private readonly sprite: G.Program;
+  private readonly figureMesh: G.MeshGrid;
+  private readonly foregroundMesh: G.MeshGrid;
   private readonly sprites: G.QuadBatch;
   private readonly empty: WebGLVertexArrayObject;
   private readonly wind = new G.WindField();
   private readonly petals = new Petals();
   private time = 0;
 
-  constructor(gl: WebGL2RenderingContext, hill: HTMLImageElement, masks: HTMLImageElement) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    bg: HTMLImageElement,
+    hill: HTMLImageElement,
+    figure: HTMLImageElement,
+    foreground: HTMLImageElement,
+    masks: HTMLImageElement,
+  ) {
     this.gl = gl;
-    this.plate = G.createImageTexture(gl, hill, true);
+    this.plate = G.createImageTexture(gl, bg, true);
+    this.hill = G.createImageTexture(gl, hill, true);
+    this.figure = G.createImageTexture(gl, figure, true);
+    this.foreground = G.createImageTexture(gl, foreground, true);
     this.masks = G.createImageTexture(gl, masks, false);
     this.picture = G.createProgram(gl, PICTURE_FS);
+    this.hillProg = G.createProgram(gl, HILL_FS);
+    this.travellerProg = G.createProgram(gl, TRAVELLER_FS, TRAVELLER_VS);
+    this.foregroundProg = G.createProgram(gl, FOREGROUND_FS, FOREGROUND_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
+    this.figureMesh = new G.MeshGrid(gl, 32, 32);
+    this.foregroundMesh = new G.MeshGrid(gl, 16, 12);
     this.sprites = new G.QuadBatch(gl, PETALS + FLECKS + BIRDS, [4, 4]);
     this.empty = gl.createVertexArray();
   }
@@ -52,9 +87,10 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
 
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
-    const frame = G.frameAround(16 / 9, w / h, [0.69, 0.4]);
+    const frame = G.frameAround(16 / 9, w / h, [0.69, 0.435]);
     const shared = {
       uPlate: this.plate,
+      uHill: this.hill,
       uMasks: this.masks,
       uScale: frame.scale,
       uOffset: frame.offset,
@@ -66,23 +102,59 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
       uFront: front,
       uFlame: flame,
     };
+
+    // Pass 1: Distant sky, ridges, valley floor, sunset rays, and 4-layer sea of clouds
     G.use(gl, this.picture, null, shared);
     gl.bindVertexArray(this.empty);
     G.fill(gl);
 
+    // Pass 2: Independent color-decontaminated foreground hillside drawn OVER the sea of clouds
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    G.use(gl, this.hillProg, null, shared);
+    gl.bindVertexArray(this.empty);
+    G.fill(gl);
+
+    // Pass 3: Live2D-style deformable triangle mesh for the grass-free transparent traveller cutout
+    G.use(gl, this.travellerProg, null, {
+      ...shared,
+      uFigure: this.figure,
+      uRect: TRAVELLER_RECT,
+    });
+    this.figureMesh.draw();
+
+    // Pass 4: Independent foreground wildflowers & grass tufts drawn OVER the cloak hem
+    G.use(gl, this.foregroundProg, null, {
+      ...shared,
+      uForeground: this.foreground,
+      uRect: FOREGROUND_RECT,
+    });
+    this.foregroundMesh.draw();
+
+    // Pass 5: Distant gliding birds, golden embers, and fluttering petals
     sprites.reset();
     if (petals.birds >= 0) {
       for (let i = 0; i < BIRDS; i += 1) {
         const side = i === 0 ? 0 : i % 2 ? 1 : -1;
         const back = Math.ceil(i / 2);
         const x = 1750 - petals.birds * 1950 + back * 34 + Math.sin(t * 0.7 + i) * 5;
-        const y = petals.birdY + side * back * 13 + Math.sin(t * 0.5 + i * 2) * 5 - petals.birds * 60;
+        const y =
+          petals.birdY + side * back * 13 + Math.sin(t * 0.5 + i * 2) * 5 - petals.birds * 60;
         sprites.push(x, y, 9, 2, Math.sin(t * (5.2 + i * 0.23) + i * 1.3), 0, 0.75, 0);
       }
     }
     for (const fleck of petals.flecks) {
       const glint = Math.max(0, Math.sin(t * (0.8 + (fleck.seed % 1.4)) + fleck.seed * 5));
-      sprites.push(fleck.x, fleck.y, fleck.size * 2.6, 1, 0, 0, fleck.presence * (0.25 + 0.9 * glint ** 3), 0.4);
+      sprites.push(
+        fleck.x,
+        fleck.y,
+        fleck.size * 2.6,
+        1,
+        0,
+        0,
+        fleck.presence * (0.25 + 0.9 * glint ** 3),
+        0.4,
+      );
     }
     for (const p of petals.petals) {
       sprites.push(p.x, p.y, 15 * p.size, 0, p.turn, p.flip, p.presence, p.size > 0.62 ? 1 : 0.5);
