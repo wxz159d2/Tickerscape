@@ -69,13 +69,11 @@ void main() {
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
   float hillMask = m.g;
   float near = m.b;
-  // The depth mask runs a little past the grass at the hill's edge, onto pale painted mist.
-  // There, pale pixels belong to the distance, so the sea of clouds meets the grass itself.
-  float edge = 1.0 - smoothstep(0.92, 1.0, textureLod(uMasks, tsTexel(q), 4.0).b);
-  float pale = smoothstep(0.42, 0.62, dot(c, vec3(0.3, 0.6, 0.1)));
-  near *= 1.0 - edge * pale;
-  // Cloud cover meets the hill through a soft, slightly ragged edge rather than the mask's cut.
-  float nearSoft = mix(near, min(near, textureLod(uMasks, tsTexel(q), 2.0).b * (1.0 - edge * pale)), 0.6);
+  // The near hill's painted edge mixes grass with the old sky, so nothing may be laid behind it.
+  // A blurred grass mask says how close a pixel is to that hill; the sea of clouds stays in the
+  // valley and thins out before it, and the painted mist along the edge takes the mood instead.
+  float byHill = smoothstep(0.06, 0.40, textureLod(uMasks, tsTexel(q), 5.0).g);
+  float hillEdge = byHill * (1.0 - smoothstep(0.90, 1.0, textureLod(uMasks, tsTexel(q), 3.0).g));
 
   // Sky: soft watercolor washes drift and swirl while paper grain stays fixed.
   float open = 1.0 - smoothstep(0.02, 0.14, textureLod(uMasks, tsTexel(q), 5.0).b);
@@ -135,12 +133,19 @@ void main() {
     float k = float(i);
     float level = 548.0 + k * 58.0 - rise * (0.6 + k * 0.2) + (q.x - 500.0) * 0.022;
     float depth = 0.36 + k * 0.17;
-    float behind = 1.0 - smoothstep(depth - 0.10, depth + 0.06, nearSoft);
+    float behind = (1.0 - smoothstep(depth - 0.06, depth + 0.04, near)) * (1.0 - byHill);
     if (behind < 0.01) continue;
     vec2 cloud = bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
     vec3 tone = mix(blue, cream, clamp(0.28 + cloud.x * 0.65 + k * 0.03, 0.0, 1.15));
     fogged = mix(fogged, tone, cloud.y * behind * (0.66 + 0.10 * k));
   }
+  // Painted mist along the hill's edge turns to the colour of the clouds, keeping its own brushwork.
+  float mistLum = dot(fogged, vec3(0.3, 0.6, 0.1));
+  vec3 mistTone = mix(blue, cream, 0.55);
+  float pale = smoothstep(0.22, 0.45, mistLum) * hillEdge;
+  float moodMist = mix(0.85, 0.25, uWarmth) * pale;
+  float toneLum = max(dot(mistTone, vec3(0.3, 0.6, 0.1)), 1e-3);
+  fogged = mix(fogged, mistTone * mix(1.0, mistLum / toneLum, 0.35), moodMist);
   c = fogged * (1.0 + paper(q));
 
   // Full radial lantern ground illumination lives strictly in the background pass (zero rect seam!).
