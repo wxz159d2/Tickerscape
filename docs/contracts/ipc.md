@@ -20,7 +20,8 @@
 | `list_themes` | — | `string[]` | 目前可套用的主題代號 |
 | `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題並存檔；不認得的代號回傳錯誤。桌布未開啟時只會記住選擇。`monitorId`（各螢幕不同主題）待 W09 |
 | `set_wallpaper_enabled` | `enabled: boolean` | `void` | 在所有螢幕開啟或關閉動態桌布並存檔，下次啟動會還原。目前只支援 Windows，其他平台回傳錯誤 `unsupported_platform` |
-| `get_wallpaper_state` | — | `{ enabled, themeId, params, pause, frozen }` | `enabled` 為桌布視窗是否開啟、`frozen` 為目前是否處於靜止狀態。桌布視窗載入時與設定介面都用它取得目前狀態 |
+| `get_wallpaper_state` | — | `{ enabled, themeId, params, pause, frozen, previewExpiresAt }` | `enabled` 為桌布視窗是否開啟、`frozen` 為目前是否處於靜止狀態、`previewExpiresAt` 為暫時預覽狀態到期時間（Unix 毫秒，未啟用時為 `null`）。桌布視窗載入時與設定介面都用它取得目前狀態 |
+| `set_wallpaper_preview` | `params: Record<string, number> \| null, durationSecs?: number, event?: string \| null` | `{ expiresAt: number \| null }` | 將預覽頁所選狀態暫時套用到實際桌布以便比對（數值夾緊於 0..1，僅保留當前主題宣告的參數，可選觸發一次 `event`）。預設維持 180 秒（範圍 10..600 秒），到期自動恢復實際行情；傳入 `params: null` 或切換主題時立即恢復 |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本；單一主題的映射損壞時忽略該主題並回退至預設值，不影響其他設定 |
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `get_boss_hotkey` | — | `{ accelerator: string \| null, frozen: boolean, conflict: boolean }` | 讀取目前設定的全域靜止快捷鍵、靜止狀態，以及啟動註冊時是否與其他程式衝突 |

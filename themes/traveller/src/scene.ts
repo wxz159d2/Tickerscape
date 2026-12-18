@@ -2,20 +2,33 @@ import * as G from "@tickerscape/theme-sdk/webgl";
 import type { TravellerParams } from "./index.ts";
 import { gustFront } from "./gust.ts";
 import { FLECKS, PETALS, Petals } from "./petals.ts";
-import { PICTURE_FS, SPRITE_FS, SPRITE_VS, TRAVELLER_FS, TRAVELLER_VS } from "./shaders.ts";
+import {
+  FOREGROUND_FS,
+  FOREGROUND_VS,
+  PICTURE_FS,
+  SPRITE_FS,
+  SPRITE_VS,
+  TRAVELLER_FS,
+  TRAVELLER_VS,
+} from "./shaders.ts";
 
 const BIRDS = 5;
-/** Exact 1600x900 picture-space rectangle of `traveller.webp`. */
-const TRAVELLER_RECT: [number, number, number, number] = [755.625, 272.5, 731.875, 561.875];
+/** Exact 1600x900 picture-space rectangles of `traveller.webp` and `foreground.webp`. */
+const TRAVELLER_RECT: [number, number, number, number] = [792.5, 276.25, 668.75, 548.125];
+const FOREGROUND_RECT: [number, number, number, number] = [1174.375, 676.25, 241.25, 138.125];
+
 export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
   private readonly gl: WebGL2RenderingContext;
   private readonly plate: G.Texture;
   private readonly figure: G.Texture;
+  private readonly foreground: G.Texture;
   private readonly masks: G.Texture;
   private readonly picture: G.Program;
   private readonly travellerProg: G.Program;
+  private readonly foregroundProg: G.Program;
   private readonly sprite: G.Program;
   private readonly figureMesh: G.MeshGrid;
+  private readonly foregroundMesh: G.MeshGrid;
   private readonly sprites: G.QuadBatch;
   private readonly empty: WebGLVertexArrayObject;
   private readonly wind = new G.WindField();
@@ -26,16 +39,20 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     gl: WebGL2RenderingContext,
     bg: HTMLImageElement,
     figure: HTMLImageElement,
+    foreground: HTMLImageElement,
     masks: HTMLImageElement,
   ) {
     this.gl = gl;
     this.plate = G.createImageTexture(gl, bg, true);
     this.figure = G.createImageTexture(gl, figure, true);
+    this.foreground = G.createImageTexture(gl, foreground, true);
     this.masks = G.createImageTexture(gl, masks, false);
     this.picture = G.createProgram(gl, PICTURE_FS);
     this.travellerProg = G.createProgram(gl, TRAVELLER_FS, TRAVELLER_VS);
+    this.foregroundProg = G.createProgram(gl, FOREGROUND_FS, FOREGROUND_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.figureMesh = new G.MeshGrid(gl, 32, 32);
+    this.foregroundMesh = new G.MeshGrid(gl, 16, 12);
     this.sprites = new G.QuadBatch(gl, PETALS + FLECKS + BIRDS, [4, 4]);
     this.empty = gl.createVertexArray();
   }
@@ -79,12 +96,12 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
       uFlame: flame,
     };
 
-    // Pass 1: Clean inpainted landscape background (sky, sunbeams, sea of clouds, zero UV warping)
+    // Pass 1: Clean inpainted landscape background (sky, sunbeams, sea of clouds, ground lantern glow)
     G.use(gl, this.picture, null, shared);
     gl.bindVertexArray(this.empty);
     G.fill(gl);
 
-    // Pass 2: Live2D-style deformable triangle mesh for the transparent RGBA traveller cutout
+    // Pass 2: Live2D-style deformable triangle mesh for the grass-free transparent traveller cutout
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     G.use(gl, this.travellerProg, null, {
@@ -93,6 +110,14 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
       uRect: TRAVELLER_RECT,
     });
     this.figureMesh.draw();
+
+    // Pass 3: Independent foreground wildflowers & grass tufts drawn OVER the cloak hem
+    G.use(gl, this.foregroundProg, null, {
+      ...shared,
+      uForeground: this.foreground,
+      uRect: FOREGROUND_RECT,
+    });
+    this.foregroundMesh.draw();
 
     // Pass 4: Distant gliding birds, golden embers, and fluttering petals
     sprites.reset();

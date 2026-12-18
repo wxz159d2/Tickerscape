@@ -138,12 +138,23 @@ fn load_engine(
     Ok((theme.id, BindingEngine::new(codebook, declared)))
 }
 
+const DEFAULT_PREVIEW_SECS: u64 = 180;
+const MIN_PREVIEW_SECS: u64 = 10;
+const MAX_PREVIEW_SECS: u64 = 600;
+
+struct PreviewOverride {
+    params: BTreeMap<String, f64>,
+    expires_at: i64,
+}
+
 struct Inner {
     signals: SignalEngine,
     theme_id: &'static str,
     bindings: BindingEngine,
     /// Latest params, so a window that loads late starts from the current look.
     params: BTreeMap<String, f64>,
+    /// Temporary user-selected preview override shown on the live wallpaper.
+    preview: Option<PreviewOverride>,
 }
 
 /// Shared scenery state managed by Tauri.
@@ -165,6 +176,7 @@ impl Scenery {
             theme_id,
             bindings,
             params: BTreeMap::new(),
+            preview: None,
         })))
     }
 
@@ -182,10 +194,67 @@ impl Scenery {
 
     fn tick(&self, now: i64) -> Frame {
         let mut inner = self.lock();
+        if let Some(preview) = &inner.preview {
+            if now < preview.expires_at {
+                let params = preview.params.clone();
+                inner.params.clone_from(&params);
+                return Frame {
+                    params,
+                    events: Vec::new(),
+                };
+            }
+            inner.preview = None;
+        }
         let signals = inner.signals.compute(now);
         let frame = inner.bindings.tick(&signals, now);
         inner.params.clone_from(&frame.params);
         frame
+    }
+
+    fn set_preview(
+        &self,
+        params: Option<BTreeMap<String, f64>>,
+        duration_secs: Option<u64>,
+        event: Option<String>,
+        now: i64,
+    ) -> Result<(Option<i64>, Frame), String> {
+        let mut inner = self.lock();
+        let Some(raw) = params else {
+            inner.preview = None;
+            let signals = inner.signals.compute(now);
+            let frame = inner.bindings.tick(&signals, now);
+            inner.params.clone_from(&frame.params);
+            return Ok((None, frame));
+        };
+        let theme = find_theme(inner.theme_id)?;
+        let declared = declared_params(theme)?;
+        let mut filtered = BTreeMap::new();
+        for (k, v) in raw {
+            if declared.contains(&k) && v.is_finite() {
+                filtered.insert(k, v.clamp(0.0, 1.0));
+            }
+        }
+        let secs = duration_secs
+            .unwrap_or(DEFAULT_PREVIEW_SECS)
+            .clamp(MIN_PREVIEW_SECS, MAX_PREVIEW_SECS);
+        let expires_at = now.saturating_add((secs as i64).saturating_mul(1_000));
+        inner.params.clone_from(&filtered);
+        inner.preview = Some(PreviewOverride {
+            params: filtered.clone(),
+            expires_at,
+        });
+        let events = event
+            .map(|e| e.trim().to_string())
+            .filter(|e| !e.is_empty())
+            .into_iter()
+            .collect();
+        Ok((
+            Some(expires_at),
+            Frame {
+                params: filtered,
+                events,
+            },
+        ))
     }
 
     fn apply_theme(
@@ -198,6 +267,7 @@ impl Scenery {
         inner.theme_id = theme_id;
         inner.bindings = bindings;
         inner.params.clear();
+        inner.preview = None;
         Ok(theme_id)
     }
 
@@ -253,6 +323,13 @@ pub struct WallpaperState {
     params: BTreeMap<String, f64>,
     pause: Option<tickerscape_wallpaper::PauseReason>,
     frozen: bool,
+    preview_expires_at: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallpaperPreviewResult {
+    expires_at: Option<i64>,
 }
 
 fn emit_to_wallpapers<P: Serialize + Clone>(app: &AppHandle, event: &str, payload: P) {
@@ -387,6 +464,24 @@ fn reset_bindings_inner(
     Ok(defaults)
 }
 
+/// Temporarily displays the settings preview state on the live wallpaper and
+/// automatically reverts to real-time market signals when the timer expires.
+#[tauri::command]
+pub fn set_wallpaper_preview(
+    app: AppHandle,
+    scenery: State<'_, Scenery>,
+    params: Option<BTreeMap<String, f64>>,
+    duration_secs: Option<u64>,
+    event: Option<String>,
+) -> Result<WallpaperPreviewResult, String> {
+    let t = now_ms();
+    let (expires_at, frame) = scenery.set_preview(params, duration_secs, event, t)?;
+    if !frame.params.is_empty() || !frame.events.is_empty() {
+        emit_to_wallpapers(&app, FRAME_EVENT, FramePayload { t, frame });
+    }
+    Ok(WallpaperPreviewResult { expires_at })
+}
+
 /// What a wallpaper window needs when it loads, and what the settings UI shows.
 #[tauri::command]
 pub fn get_wallpaper_state(
@@ -395,13 +490,18 @@ pub fn get_wallpaper_state(
     hotkey: State<'_, crate::hotkey::HotkeyState>,
 ) -> WallpaperState {
     let enabled = wallpaper::is_open(&app);
-    let inner = scenery.lock();
+    let now = now_ms();
+    let mut inner = scenery.lock();
+    if inner.preview.as_ref().is_some_and(|p| now >= p.expires_at) {
+        inner.preview = None;
+    }
     WallpaperState {
         enabled,
         theme_id: inner.theme_id,
         params: inner.params.clone(),
         pause: tickerscape_wallpaper::power_state().pause_reason(),
         frozen: hotkey.is_frozen(),
+        preview_expires_at: inner.preview.as_ref().map(|p| p.expires_at),
     }
 }
 
@@ -552,5 +652,47 @@ mod tests {
         let m = |s: &str| market_of(&s.parse().unwrap(), &[Market::TwStock]);
         assert_eq!(m("TWSE:IX0001"), Some(Market::GlobalIndex));
         assert_eq!(m("TWSE:2330"), Some(Market::TwStock));
+    }
+
+    #[test]
+    fn wallpaper_preview_overrides_until_expiry_and_clears_cleanly() {
+        let s = Scenery::new("traveller").unwrap();
+        let mut params = BTreeMap::new();
+        params.insert("warmth".into(), 1.5); // clamped to 1.0
+        params.insert("clouds".into(), -0.5); // clamped to 0.0
+        params.insert("undeclared".into(), 0.5); // ignored
+
+        let (expires_at, immediate) = s
+            .set_preview(Some(params), Some(60), Some("petal_gust".into()), 10_000)
+            .unwrap();
+        assert_eq!(expires_at, Some(70_000));
+        assert_eq!(immediate.params.get("warmth"), Some(&1.0));
+        assert_eq!(immediate.params.get("clouds"), Some(&0.0));
+        assert!(!immediate.params.contains_key("undeclared"));
+        assert_eq!(immediate.events, vec!["petal_gust"]);
+
+        // Active before expiry
+        let during = s.tick(30_000);
+        assert_eq!(during.params.get("warmth"), Some(&1.0));
+        assert!(during.events.is_empty());
+
+        // Auto-reverts once expired
+        let after = s.tick(70_000);
+        assert!(s.lock().preview.is_none());
+        assert_ne!(after.params.get("warmth"), Some(&1.0));
+
+        // Explicit clear with None
+        let (exp2, _) = s
+            .set_preview(
+                Some(BTreeMap::from([("warmth".into(), 0.08)])),
+                Some(120),
+                None,
+                80_000,
+            )
+            .unwrap();
+        assert_eq!(exp2, Some(200_000));
+        let (cleared, _) = s.set_preview(None, None, None, 81_000).unwrap();
+        assert_eq!(cleared, None);
+        assert!(s.lock().preview.is_none());
     }
 }
