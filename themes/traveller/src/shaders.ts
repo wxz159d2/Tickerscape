@@ -32,10 +32,9 @@ vec3 applyLantern(vec3 c, vec2 q, float nearWeight) {
 `;
 
 /**
- * Pass 1: Cleanly inpainted background landscape (zero UV warping!).
- * Depth & hillside masks come directly from `masks.webp` computed from `bg.webp`.
- * Renders sky wash, cloud shadows, sunset rays fanning upward on rally, 4-layer sea of clouds,
- * soft seated contact shadows under the boots/lantern, and full ground lantern illumination.
+ * Pass 1: Distant sky, mountain ridges, and valley floor (`bg.webp`) + 4-layer sea of clouds.
+ * The foreground hillside is now its own RGBA layer (`hill.webp`) drawn in Pass 2, so the sea
+ * of clouds flows naturally behind the distant ridges with zero mask-edge hacks.
  */
 export const PICTURE_FS = /* glsl */ `${HEAD}
 uniform sampler2D uPlate, uMasks;
@@ -66,14 +65,8 @@ vec2 bank(vec2 q, float level, float scale, float speed, float seed) {
 void main() {
   vec2 q = tsPicture(uv);
   vec3 c = texture(uPlate, tsTexel(q)).rgb;
-  vec3 m = texture(uMasks, tsTexel(q)).rgb;
-  float hillMask = m.g;
-  float near = m.b;
-  // The near hill's painted edge mixes grass with the old sky, so nothing may be laid behind it.
-  // A blurred grass mask says how close a pixel is to that hill; the sea of clouds stays in the
-  // valley and thins out before it, and the painted mist along the edge takes the mood instead.
-  float byHill = smoothstep(0.06, 0.40, textureLod(uMasks, tsTexel(q), 5.0).g);
-  float hillEdge = byHill * (1.0 - smoothstep(0.90, 1.0, textureLod(uMasks, tsTexel(q), 3.0).g));
+  // B channel of 2560x1440 masks.webp = distant mountain/ridge depth (0 sky, ~0.3 distant ridges).
+  float near = texture(uMasks, tsTexel(q)).b;
 
   // Sky: soft watercolor washes drift and swirl while paper grain stays fixed.
   float open = 1.0 - smoothstep(0.02, 0.14, textureLod(uMasks, tsTexel(q), 5.0).b);
@@ -93,22 +86,9 @@ void main() {
     c = mix(c, wash + grain, open);
   }
 
-  // Cloud shadows travel over the hills and meadow.
+  // Cloud shadows travel over the distant ridges.
   float shade = tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060));
   c *= mix(1.0, 0.80 + 0.42 * smoothstep(0.25, 0.75, shade), smoothstep(0.1, 0.25, near) * 0.8);
-
-  // Wind sheen ripples across the hillside grass without stretching a single background pixel.
-  float gust = gustAt(q.x);
-  float force = uWind + gust * 1.1;
-  float roll = sin(q.x * 0.014 + q.y * 0.010 - uPhase * 3.4) * 0.6 + sin(q.x * 0.037 - uPhase * 5.9 + q.y * 0.02) * 0.4;
-  c *= 1.0 + hillMask * (max(roll, 0.0) * 0.22 * force + gust * 0.18);
-
-  // Soft grounded contact shadows on the grass beneath the boots, seated hip, cloak hem, and lantern base.
-  float sBoots = exp(-dot((q - vec2(888.0, 770.0)) / vec2(82.0, 22.0), (q - vec2(888.0, 770.0)) / vec2(82.0, 22.0)));
-  float sBody = exp(-dot((q - vec2(1210.0, 750.0)) / vec2(195.0, 34.0), (q - vec2(1210.0, 750.0)) / vec2(195.0, 34.0)));
-  float sLantern = exp(-dot((q - vec2(1078.0, 804.0)) / vec2(44.0, 14.0), (q - vec2(1078.0, 804.0)) / vec2(44.0, 14.0)));
-  float contactShadow = clamp(sBoots * 0.36 + sBody * 0.32 + sLantern * 0.42, 0.0, 0.48) * hillMask;
-  c *= 1.0 - contactShadow;
 
   vec3 day = sky(c);
 
@@ -124,7 +104,7 @@ void main() {
     day += vec3(1.0, 0.74, 0.40) * rays * sunAmt * 0.34 * (1.0 - smoothstep(0.05, 0.25, near));
   }
 
-  // Sea of clouds: dramatic surge on crash, parting low & golden on rally.
+  // Sea of clouds: fills the valley cleanly behind hill.webp (no hill mask needed!).
   float rise = (uClouds - 0.35) * 165.0 + (0.5 - uWarmth) * 65.0;
   vec3 cream = sky(mix(vec3(0.48, 0.44, 0.48), vec3(0.94, 0.74, 0.46), uWarmth));
   vec3 blue = sky(mix(vec3(0.16, 0.22, 0.34), vec3(0.32, 0.34, 0.40), uWarmth));
@@ -133,45 +113,68 @@ void main() {
     float k = float(i);
     float level = 548.0 + k * 58.0 - rise * (0.6 + k * 0.2) + (q.x - 500.0) * 0.022;
     float depth = 0.36 + k * 0.17;
-    float behind = (1.0 - smoothstep(depth - 0.06, depth + 0.04, near)) * (1.0 - byHill);
+    float behind = 1.0 - smoothstep(depth - 0.06, depth + 0.04, near);
     if (behind < 0.01) continue;
     vec2 cloud = bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
     vec3 tone = mix(blue, cream, clamp(0.28 + cloud.x * 0.65 + k * 0.03, 0.0, 1.15));
     fogged = mix(fogged, tone, cloud.y * behind * (0.66 + 0.10 * k));
   }
-  // Painted mist along the hill's edge turns to the colour of the clouds, keeping its own brushwork.
-  float mistLum = dot(fogged, vec3(0.3, 0.6, 0.1));
-  vec3 mistTone = mix(blue, cream, 0.55);
-  float pale = smoothstep(0.22, 0.45, mistLum) * hillEdge;
-  float moodMist = mix(0.95, 0.30, uWarmth) * pale;
-  float toneLum = max(dot(mistTone, vec3(0.3, 0.6, 0.1)), 1e-3);
-  fogged = mix(fogged, mistTone * mix(1.0, mistLum / toneLum, 0.15), moodMist);
-  // A veil of drifting mist rolls over the hill's edge from the valley side, half hiding where
-  // the painted grass meets the clouds. It sits in front of the grass tips and keeps moving.
-  float edgeBand = textureLod(uMasks, tsTexel(q), 4.5).g;
-  float veilBand = exp(-pow((edgeBand - 0.55) / 0.34, 2.0)) * smoothstep(440.0, 520.0, q.y);
-  vec2 vq = q * vec2(0.0055, 0.011) + vec2(uPhase * 0.10 + uTime * 0.012, -uTime * 0.006);
-  float wisp = tsFbm(vq + tsFbm(vq * 1.7 + 3.1) * 0.9);
-  float veil = veilBand * smoothstep(0.22, 0.66, wisp) * mix(1.15, 0.50, uWarmth) * (0.80 + 0.5 * uClouds);
-  vec3 veilTone = mix(blue, cream, clamp(0.35 + wisp * 0.5, 0.0, 1.0));
-  fogged = mix(fogged, veilTone, clamp(veil, 0.0, 0.88));
   c = fogged * (1.0 + paper(q));
-
-  // Full radial lantern ground illumination lives strictly in the background pass (zero rect seam!).
-  c = applyLantern(c, q, hillMask);
-  vec2 gd = q - vec2(1080.0, 790.0);
-  float dusk = mix(1.65, 0.78, uWarmth);
-  float groundPool = exp(-dot(gd / vec2(130.0, 48.0), gd / vec2(130.0, 48.0))) * hillMask;
-  c += vec3(0.42, 0.26, 0.08) * groundPool * uFlame * dusk * 0.36;
 
   o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.13)), gl_FragCoord.xy, uTime), 1.0);
 }
 `;
 
 /**
- * Pass 2: Live2D-style deformable triangle mesh for the grass-free transparent traveller cutout.
- * Restrained natural motion: boots, lantern, and shoulders stay anchored; cloak hem ripples
- * smoothly in the wind (amplifying on petal_gust); hair strands micro-flutter against the sky.
+ * Pass 2: Independent color-decontaminated foreground hillside (`hill.webp`, 2560x1440 RGBA).
+ * Drawn directly over the sea of clouds so clouds show cleanly between fine grass stems.
+ * Carries wind-sheen light waves, grounded contact shadows, and full radial lantern ground light.
+ */
+export const HILL_FS = /* glsl */ `${HEAD}
+uniform sampler2D uHill;
+in vec2 uv;
+out vec4 o;
+
+void main() {
+  vec2 q = tsPicture(uv);
+  vec4 tex = texture(uHill, tsTexel(q));
+  if (tex.a < 0.005) discard;
+
+  vec3 c = tex.rgb;
+
+  // Cloud shadows drifting over the grassy hillside.
+  float shade = tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060));
+  c *= 0.84 + 0.34 * smoothstep(0.25, 0.75, shade);
+
+  // Wind sheen ripples across the grass without stretching pixels.
+  float gust = gustAt(q.x);
+  float force = uWind + gust * 1.1;
+  float roll = sin(q.x * 0.014 + q.y * 0.010 - uPhase * 3.4) * 0.6 + sin(q.x * 0.037 - uPhase * 5.9 + q.y * 0.02) * 0.4;
+  c *= 1.0 + max(roll, 0.0) * 0.22 * force + gust * 0.18;
+
+  // Soft grounded contact shadows beneath the boots, seated hip, cloak hem, and lantern base.
+  float sBoots = exp(-dot((q - vec2(888.0, 770.0)) / vec2(82.0, 22.0), (q - vec2(888.0, 770.0)) / vec2(82.0, 22.0)));
+  float sBody = exp(-dot((q - vec2(1210.0, 750.0)) / vec2(195.0, 34.0), (q - vec2(1210.0, 750.0)) / vec2(195.0, 34.0)));
+  float sLantern = exp(-dot((q - vec2(1078.0, 804.0)) / vec2(44.0, 14.0), (q - vec2(1078.0, 804.0)) / vec2(44.0, 14.0)));
+  float contactShadow = clamp(sBoots * 0.36 + sBody * 0.32 + sLantern * 0.42, 0.0, 0.48);
+  c *= 1.0 - contactShadow;
+
+  c = sky(c) * (1.0 + paper(q));
+
+  // Full radial lantern ground illumination lives strictly on the hillside layer (zero rect seam!).
+  c = applyLantern(c, q, 1.0);
+  vec2 gd = q - vec2(1080.0, 790.0);
+  float dusk = mix(1.65, 0.78, uWarmth);
+  float groundPool = exp(-dot(gd / vec2(130.0, 48.0), gd / vec2(130.0, 48.0)));
+  c += vec3(0.42, 0.26, 0.08) * groundPool * uFlame * dusk * 0.36;
+
+  vec3 srgb = tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.13)), gl_FragCoord.xy, uTime);
+  o = vec4(srgb * tex.a, tex.a);
+}
+`;
+
+/**
+ * Pass 3: Live2D-style deformable triangle mesh for the grass-free transparent traveller cutout.
  */
 export const TRAVELLER_VS = /* glsl */ `${HEAD}
 ${DEFORM_GLSL}
@@ -274,7 +277,7 @@ void main() {
 `;
 
 /**
- * Pass 3: Independent foreground wildflowers & grass tufts drawn OVER the lower cloak hem.
+ * Pass 4: Independent foreground wildflowers & grass tufts drawn OVER the lower cloak hem.
  * Roots stay 100% anchored at the bottom (aLocal.y = 1); flower tips sway gently in the breeze
  * independently of the cloak behind them.
  */
@@ -342,12 +345,14 @@ void main() {
 `;
 
 export const SPRITE_FS = /* glsl */ `${HEAD}
-uniform sampler2D uMasks;
+uniform sampler2D uMasks, uHill;
 in vec2 vP, vQ;
 flat in vec4 vPlace, vLook;
 out vec4 o;
 void main() {
-  float near = texture(uMasks, tsTexel(vQ)).b;
+  float ridgeNear = texture(uMasks, tsTexel(vQ)).b;
+  float hillAlpha = texture(uHill, tsTexel(vQ)).a;
+  float near = max(ridgeNear, hillAlpha);
   float open = vLook.w > 0.9 ? 1.0 : 1.0 - smoothstep(0.5, 0.75, near);
   float lamp = exp(-length(vQ - LANTERN) / 130.0) * uFlame;
   if (vPlace.w > 1.5) {

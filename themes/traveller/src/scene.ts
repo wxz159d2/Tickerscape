@@ -5,6 +5,7 @@ import { FLECKS, PETALS, Petals } from "./petals.ts";
 import {
   FOREGROUND_FS,
   FOREGROUND_VS,
+  HILL_FS,
   PICTURE_FS,
   SPRITE_FS,
   SPRITE_VS,
@@ -20,10 +21,12 @@ const FOREGROUND_RECT: [number, number, number, number] = [1174.375, 676.25, 241
 export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
   private readonly gl: WebGL2RenderingContext;
   private readonly plate: G.Texture;
+  private readonly hill: G.Texture;
   private readonly figure: G.Texture;
   private readonly foreground: G.Texture;
   private readonly masks: G.Texture;
   private readonly picture: G.Program;
+  private readonly hillProg: G.Program;
   private readonly travellerProg: G.Program;
   private readonly foregroundProg: G.Program;
   private readonly sprite: G.Program;
@@ -38,16 +41,19 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
   constructor(
     gl: WebGL2RenderingContext,
     bg: HTMLImageElement,
+    hill: HTMLImageElement,
     figure: HTMLImageElement,
     foreground: HTMLImageElement,
     masks: HTMLImageElement,
   ) {
     this.gl = gl;
     this.plate = G.createImageTexture(gl, bg, true);
+    this.hill = G.createImageTexture(gl, hill, true);
     this.figure = G.createImageTexture(gl, figure, true);
     this.foreground = G.createImageTexture(gl, foreground, true);
     this.masks = G.createImageTexture(gl, masks, false);
     this.picture = G.createProgram(gl, PICTURE_FS);
+    this.hillProg = G.createProgram(gl, HILL_FS);
     this.travellerProg = G.createProgram(gl, TRAVELLER_FS, TRAVELLER_VS);
     this.foregroundProg = G.createProgram(gl, FOREGROUND_FS, FOREGROUND_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
@@ -84,6 +90,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     const frame = G.frameAround(16 / 9, w / h, [0.69, 0.435]);
     const shared = {
       uPlate: this.plate,
+      uHill: this.hill,
       uMasks: this.masks,
       uScale: frame.scale,
       uOffset: frame.offset,
@@ -96,14 +103,19 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
       uFlame: flame,
     };
 
-    // Pass 1: Clean inpainted landscape background (sky, sunbeams, sea of clouds, ground lantern glow)
+    // Pass 1: Distant sky, ridges, valley floor, sunset rays, and 4-layer sea of clouds
     G.use(gl, this.picture, null, shared);
     gl.bindVertexArray(this.empty);
     G.fill(gl);
 
-    // Pass 2: Live2D-style deformable triangle mesh for the grass-free transparent traveller cutout
+    // Pass 2: Independent color-decontaminated foreground hillside drawn OVER the sea of clouds
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    G.use(gl, this.hillProg, null, shared);
+    gl.bindVertexArray(this.empty);
+    G.fill(gl);
+
+    // Pass 3: Live2D-style deformable triangle mesh for the grass-free transparent traveller cutout
     G.use(gl, this.travellerProg, null, {
       ...shared,
       uFigure: this.figure,
@@ -111,7 +123,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     });
     this.figureMesh.draw();
 
-    // Pass 3: Independent foreground wildflowers & grass tufts drawn OVER the cloak hem
+    // Pass 4: Independent foreground wildflowers & grass tufts drawn OVER the cloak hem
     G.use(gl, this.foregroundProg, null, {
       ...shared,
       uForeground: this.foreground,
@@ -119,7 +131,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     });
     this.foregroundMesh.draw();
 
-    // Pass 4: Distant gliding birds, golden embers, and fluttering petals
+    // Pass 5: Distant gliding birds, golden embers, and fluttering petals
     sprites.reset();
     if (petals.birds >= 0) {
       for (let i = 0; i < BIRDS; i += 1) {
