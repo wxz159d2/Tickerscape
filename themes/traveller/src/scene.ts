@@ -81,7 +81,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
 
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
-    const frame = G.frameAround(16 / 9, w / h, [0.69, 0.4]);
+    const frame = G.frameAround(16 / 9, w / h, [0.69, 0.435]);
     const shared = {
       uPlate: this.plate,
       uMasks: this.masks,
