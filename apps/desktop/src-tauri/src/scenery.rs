@@ -155,6 +155,8 @@ struct Inner {
     params: BTreeMap<String, f64>,
     /// Temporary user-selected preview override shown on the live wallpaper.
     preview: Option<PreviewOverride>,
+    /// A preview just ended; the wallpaper still shows it until it gets live params.
+    preview_ended: bool,
 }
 
 /// Shared scenery state managed by Tauri.
@@ -177,6 +179,7 @@ impl Scenery {
             bindings,
             params: BTreeMap::new(),
             preview: None,
+            preview_ended: false,
         })))
     }
 
@@ -204,6 +207,7 @@ impl Scenery {
                 };
             }
             inner.preview = None;
+            inner.preview_ended = true;
         }
         let signals = inner.signals.compute(now);
         let frame = inner.bindings.tick(&signals, now);
@@ -220,7 +224,7 @@ impl Scenery {
     ) -> Result<(Option<i64>, Frame), String> {
         let mut inner = self.lock();
         let Some(raw) = params else {
-            inner.preview = None;
+            inner.preview_ended |= inner.preview.take().is_some();
             let signals = inner.signals.compute(now);
             let frame = inner.bindings.tick(&signals, now);
             inner.params.clone_from(&frame.params);
@@ -239,6 +243,7 @@ impl Scenery {
             .clamp(MIN_PREVIEW_SECS, MAX_PREVIEW_SECS);
         let expires_at = now.saturating_add((secs as i64).saturating_mul(1_000));
         inner.params.clone_from(&filtered);
+        inner.preview_ended = false;
         inner.preview = Some(PreviewOverride {
             params: filtered.clone(),
             expires_at,
@@ -257,6 +262,14 @@ impl Scenery {
         ))
     }
 
+    /// Whether a preview ended since the last call, leaving the wallpaper on the
+    /// previewed look. With no live params to replace it, the wallpaper must reload.
+    fn take_preview_ended(&self) -> Option<&'static str> {
+        let mut inner = self.lock();
+        let ended = std::mem::take(&mut inner.preview_ended);
+        (ended && inner.params.is_empty()).then_some(inner.theme_id)
+    }
+
     fn apply_theme(
         &self,
         theme_id: &str,
@@ -268,6 +281,7 @@ impl Scenery {
         inner.bindings = bindings;
         inner.params.clear();
         inner.preview = None;
+        inner.preview_ended = false;
         Ok(theme_id)
     }
 
@@ -359,10 +373,19 @@ pub fn start(app: AppHandle, mut rx: Receiver<Quote>) {
                     if !frame.params.is_empty() || !frame.events.is_empty() {
                         emit_to_wallpapers(&app, FRAME_EVENT, FramePayload { t, frame });
                     }
+                    reload_after_preview(&app);
                 }
             }
         }
     });
+}
+
+/// After a preview, a wallpaper with no live params would keep the previewed look;
+/// reloading the theme returns it to the theme's own resting look.
+fn reload_after_preview(app: &AppHandle) {
+    if let Some(theme_id) = app.state::<Scenery>().take_preview_ended() {
+        emit_to_wallpapers(app, THEME_EVENT, ThemePayload { theme_id });
+    }
 }
 
 fn now_ms() -> i64 {
@@ -479,6 +502,7 @@ pub fn set_wallpaper_preview(
     if !frame.params.is_empty() || !frame.events.is_empty() {
         emit_to_wallpapers(&app, FRAME_EVENT, FramePayload { t, frame });
     }
+    reload_after_preview(&app);
     Ok(WallpaperPreviewResult { expires_at })
 }
 
@@ -694,5 +718,8 @@ mod tests {
         let (cleared, _) = s.set_preview(None, None, None, 81_000).unwrap();
         assert_eq!(cleared, None);
         assert!(s.lock().preview.is_none());
+        // No quotes yet, so nothing replaces the previewed look: the wallpaper must reload once.
+        assert_eq!(s.take_preview_ended(), Some("traveller"));
+        assert_eq!(s.take_preview_ended(), None);
     }
 }

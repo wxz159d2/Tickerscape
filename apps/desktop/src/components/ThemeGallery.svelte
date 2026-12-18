@@ -154,16 +154,11 @@
     };
   }
 
-  function themeParamsFromSample(
-    id: ThemeId,
-    s: StaticMoodPreset,
-  ): Record<string, number> {
+  function themeParamsFromSample(id: ThemeId, s: StaticMoodPreset): Record<string, number> {
     if (isLiving(id)) {
       const theme = LIVING[id];
       const values = [s.mood, s.energy, s.light, s.weather];
-      return Object.fromEntries(
-        Object.keys(theme.defaults).map((name, i) => [name, values[i]!]),
-      );
+      return Object.fromEntries(Object.keys(theme.defaults).map((name, i) => [name, values[i]!]));
     }
     if (id === "leek-field") {
       return { growth: s.mood, wind: s.wind, sunlight: s.light, rain: s.weather };
@@ -191,7 +186,11 @@
       }
       const sample = resolveSample(performance.now());
       const params = themeParamsFromSample(selected, sample);
-      const res = await setWallpaperPreview(params, 180, eventPulse > 0.2 ? activeMeta.eventName : null);
+      const res = await setWallpaperPreview(
+        params,
+        180,
+        eventPulse > 0.2 ? activeMeta.eventName : null,
+      );
       wallpaperPreviewUntil = res.expiresAt;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -203,6 +202,17 @@
       previewingOnWallpaper = false;
     }
   }
+
+  // Hide "restore live market" once the preview has expired on its own.
+  $effect(() => {
+    const until = wallpaperPreviewUntil;
+    if (until === null) return;
+    const timer = window.setTimeout(
+      () => (wallpaperPreviewUntil = null),
+      Math.max(0, until - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  });
 
   async function clearWallpaperPreview(): Promise<void> {
     if (!isTauriRuntime()) return;
@@ -365,7 +375,12 @@
         </div>
 
         <div class="wallpaper-actions">
-          <div class="wallpaper-pill" title={!wallpaperEnabled && isTauriRuntime() ? t("theme.gallery.applySavedNote") : undefined}>
+          <div
+            class="wallpaper-pill"
+            title={!wallpaperEnabled && isTauriRuntime()
+              ? t("theme.gallery.applySavedNote")
+              : undefined}
+          >
             <span class="dot" class:on={wallpaperEnabled} aria-hidden="true"></span>
             <span>
               {wallpaperEnabled ? t("theme.gallery.wallpaperOn") : t("theme.gallery.wallpaperOff")}
@@ -435,7 +450,12 @@
 
         <div class="action-buttons">
           {#if previewMode === "replay"}
-            <select bind:value={scenario} aria-label={t("theme.gallery.replay")} class="scenario-select" onchange={() => (startMs = 0)}>
+            <select
+              bind:value={scenario}
+              aria-label={t("theme.gallery.replay")}
+              class="scenario-select"
+              onchange={() => (startMs = 0)}
+            >
               <option value="rally-day">{t("layerStudio.preview.scenario.rally")}</option>
               <option value="crash-day">{t("layerStudio.preview.scenario.crash")}</option>
               <option value="sideways-day">{t("layerStudio.preview.scenario.sideways")}</option>
@@ -460,7 +480,9 @@
             type="button"
             class="btn-secondary"
             disabled={!isTauriRuntime() || !wallpaperEnabled || previewingOnWallpaper}
-            title={isTauriRuntime() ? t("theme.gallery.previewOnWallpaperHint") : t("theme.gallery.applyUnavailable")}
+            title={isTauriRuntime()
+              ? t("theme.gallery.previewOnWallpaperHint")
+              : t("theme.gallery.applyUnavailable")}
             onclick={() => void previewStateOnWallpaper()}
           >
             {t("theme.gallery.previewOnWallpaper")}
