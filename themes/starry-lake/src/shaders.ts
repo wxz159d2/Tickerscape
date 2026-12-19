@@ -1,11 +1,32 @@
-// WebGL2 GLSL ES 3.00 shaders for starry-lake (W08h Step 1).
+// WebGL2 GLSL ES 3.00 shaders for starry-lake (W08k-4 multi-layer extraction).
 import { FOG_GLSL, WATER_REFLECTION_GLSL } from "@tickerscape/theme-sdk/webgl";
 
+const MOOD_HELPER = /* glsl */ `
+vec3 starryMoodTint(float clarity) {
+  vec3 coldTint = vec3(0.58, 0.74, 1.12);
+  vec3 neutralTint = vec3(0.96, 0.99, 1.04);
+  vec3 warmTint = vec3(1.22, 1.08, 0.90);
+  return clarity < 0.5
+    ? mix(coldTint, neutralTint, clarity * 2.0)
+    : mix(neutralTint, warmTint, (clarity - 0.5) * 2.0);
+}
+
+vec3 acesToneMap(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+`;
+
 /**
- * Pass 1: Renders the living upper world (sky, twinkling stars, flowing Milky Way,
- * aurora on rally, drifting night clouds, meteors, wind-bent pines, flickering cabin
- * lantern, and occluded mountain-foot valley mist) into an offscreen RGBA16F target
- * so Pass 2 can reflect everything in real time on the rippling lake.
+ * Pass 1a: Renders the living upper background world (sky, twinkling stars, flowing Milky Way,
+ * aurora on rally, storm cloud deck on crash, meteors, flickering cabin lantern, and
+ * mountain-foot valley mist) into `upperTarget`.
+ * Foreground pines are drawn on top in Pass 1b (into the same `upperTarget` so swaying pines
+ * reflect live in the alpine lake without any UV-warp or `fgOcclude` edge hacks).
  */
 export const UPPER_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -14,7 +35,7 @@ in vec2 uv;
 out vec4 fragColor;
 
 uniform sampler2D uPlate;
-uniform sampler2D uMasks; // R=sky, G=water, B=sway, A=fgOcclude
+uniform sampler2D uMasks; // 2560x1440 lossless RGB: R=sky, G=water, B=unused(0)
 uniform float uTime;
 uniform vec2 uWind;
 uniform float uWindPhase;
@@ -26,6 +47,7 @@ uniform vec4 uMeteors[8];     // (headX, headY, tailX, tailY)
 uniform float uMeteorAlpha[8];
 
 ${FOG_GLSL}
+${MOOD_HELPER}
 
 float starLayer(vec2 p, float scale, float time, float density) {
   vec2 gv = fract(p * scale) - 0.5;
@@ -38,7 +60,6 @@ float starLayer(vec2 p, float scale, float time, float density) {
   float d = length(gv - offset);
   float size = mix(0.025, 0.085, h3 * h3);
   float core = smoothstep(size, 0.0, d);
-  // Each star twinkles at its own frequency and phase
   float freq = mix(1.2, 5.4, h2);
   float twinkle = 0.52 + 0.48 * sin(time * freq + h1 * 62.8318);
   return core * core * twinkle * mix(0.45, 1.35, h3);
@@ -56,41 +77,16 @@ void main() {
   vec4 masks = texture(uMasks, uv);
   float skyMask = masks.r;
   float waterMask = masks.g;
-  float swayMask = masks.b;
-  float fgOcclude = clamp(
-    (smoothstep(0.24, 0.16, uv.x) + smoothstep(0.81, 0.89, uv.x)) * (1.0 - skyMask) * (1.0 - waterMask),
-    0.0,
-    1.0
-  );
 
-  // Edge-safe micro-sway for pine crowns: clamped strictly inside swayMask so sky never smears
-  vec2 sampleUv = uv;
-  if (swayMask > 0.01 && waterMask < 0.5) {
-    float gustWave = sin(uv.x * 8.5 - uWindPhase * 3.1 + uv.y * 2.2) * 0.65
-                   + sin(uv.x * 16.5 - uWindPhase * 5.2) * 0.35;
-    float wLen = min(length(uWind), 1.4);
-    float bendX = (uWind.x * 0.0014 + gustWave * 0.0018 * wLen) * swayMask;
-    float bendY = sin(uv.x * 10.0 - uWindPhase * 3.6) * 0.0007 * swayMask * wLen;
-    vec2 cand = clamp(uv - vec2(bendX, bendY), vec2(0.001), vec2(0.999));
-    float candSway = texture(uMasks, cand).b;
-    float safe = smoothstep(0.08, 0.45, candSway) * smoothstep(0.08, 0.45, swayMask);
-    sampleUv = mix(uv, cand, safe);
-  }
-
-  vec3 col = texture(uPlate, sampleUv).rgb;
+  vec3 col = texture(uPlate, uv).rgb;
 
   // Causal drifting moonlight cloud-shadow mottling across mountains & shoreline
   float moonShift = tsFbm(vec2(uv.x * 4.2 - uWindPhase * 0.38, uv.y * 3.0 + uTime * 0.04));
   float lightMod = mix(0.84, 1.18, moonShift);
   col *= mix(1.0, lightMod, (1.0 - skyMask) * 0.68);
 
-  // Strong mood grading: crash = brooding stormy slate-blue, flat = balanced night, rally = clear deep indigo + warm moon
-  vec3 coldTint = vec3(0.58, 0.74, 1.12);
-  vec3 neutralTint = vec3(0.96, 0.99, 1.04);
-  vec3 warmTint = vec3(1.22, 1.08, 0.90);
-  vec3 moodTint = uClarity < 0.5
-    ? mix(coldTint, neutralTint, uClarity * 2.0)
-    : mix(neutralTint, warmTint, (uClarity - 0.5) * 2.0);
+  // Mood grading: crash = brooding stormy slate-blue, flat = balanced night, rally = clear deep indigo + warm moon
+  vec3 moodTint = starryMoodTint(uClarity);
   col *= mix(vec3(1.0), moodTint, 0.65 + skyMask * 0.35);
   col *= mix(0.62, 1.18, uClarity);
 
@@ -99,10 +95,9 @@ void main() {
     float cloudCover = clamp((1.0 - uClarity) * 0.92 + uMist * 0.38, 0.04, 0.96);
     float c1 = tsAdvectedFog(uv, 0.74, 0.26, vec2(uWindPhase * 0.14, 0.0), 4.0, cloudCover);
     float c2 = tsAdvectedFog(uv, 0.60, 0.20, vec2(uWindPhase * 0.22 + 3.1, 0.0), 6.2, cloudCover * 0.78);
-    // Falling markets close the whole sky: the painted stars, Milky Way and moon go behind the deck.
+    // Preserved storm deck (closes sky behind cloud deck on crash; blue-sky key protects distant peaks)
     float storm = smoothstep(0.45, 0.08, uClarity);
-    // The mask is soft around the trees. Above the peaks, the blue of the painting tells sky from needles.
-    vec3 painted = texture(uPlate, sampleUv).rgb;
+    vec3 painted = texture(uPlate, uv).rgb;
     float blueSky = max(smoothstep(0.018, 0.034, painted.b - 0.4 * painted.g), smoothstep(0.70, 0.88, skyMask));
     float open = mix(skyMask * skyMask, blueSky, smoothstep(0.66, 0.72, uv.y));
     vec2 deckAt = vec2(uv.x * 2.6 - uWindPhase * 0.10, uv.y * 5.2 + uTime * 0.006);
@@ -111,7 +106,7 @@ void main() {
     cloudDensity = max(cloudDensity, storm * mix(1.0, 0.80, smoothstep(0.50, 0.75, deck)) * open);
     float skyOpen = 1.0 - cloudDensity * 0.84;
 
-    // 2. Flowing Milky Way luminescence along diagonal band (0.42, 0.56) -> (0.76, 0.99)
+    // 2. Flowing Milky Way luminescence along diagonal band
     vec2 mwOrigin = vec2(0.56, 0.78);
     vec2 mwRel = uv - mwOrigin;
     float cs = 0.68, sn = 0.73;
@@ -123,7 +118,7 @@ void main() {
     float mwAmp = (0.14 + uStarlight * 0.44) * mix(0.35, 1.25, uClarity) * skyOpen * skyMask;
     col += mwColor * bandEnv * smoothstep(0.30, 0.82, mwFlow) * mwAmp;
 
-    // 3. Procedural multi-scale twinkling stars (keep upper third calm & readable)
+    // 3. Procedural multi-scale twinkling stars
     float density = mix(0.05, 0.30, uStarlight);
     float s1 = starLayer(uv, 46.0, uTime, density);
     float s2 = starLayer(uv + 0.37, 82.0, uTime * 1.15, density * 0.78);
@@ -138,7 +133,7 @@ void main() {
     vec3 moonCol = mix(vec3(0.42, 0.62, 0.92), vec3(1.0, 0.88, 0.64), uClarity);
     col += moonCol * exp(-moonDist * 5.2) * (0.10 + uClarity * 0.28) * moonBreath * (0.35 + 0.65 * skyOpen) * skyMask;
 
-    // 5. Flowing multi-ribbon Aurora Borealis on rally (automatically reflected in lake!)
+    // 5. Flowing multi-ribbon Aurora Borealis on rally
     float auroraAmt = smoothstep(0.50, 0.92, uClarity) * skyOpen * skyMask;
     if (auroraAmt > 0.01) {
       float wave1 = sin(uv.x * 5.2 + uTime * 0.28 + tsFbm(vec2(uv.x * 2.8 - uTime * 0.07, 1.2)) * 2.5);
@@ -158,13 +153,13 @@ void main() {
       col += (aurCol1 * curtain1 * shimmer1 * 0.46 + aurCol2 * curtain2 * shimmer2 * 0.28) * auroraAmt;
     }
 
-    // 6. Composite night clouds over sky
+    // 6. Composite night clouds & storm deck over sky
     vec3 cloudCol = mix(vec3(0.045, 0.075, 0.135), vec3(0.11, 0.13, 0.19), uClarity);
     cloudCol = mix(cloudCol, mix(vec3(0.022, 0.040, 0.080), vec3(0.080, 0.118, 0.185), smoothstep(0.25, 0.75, deck)), storm);
     cloudCol += vec3(0.07, 0.10, 0.15) * exp(-moonDist * 6.5) * storm;
     col = mix(col, cloudCol, cloudDensity * mix(mix(0.86, 0.58, uClarity), 0.96, storm));
 
-    // 7. Live shooting stars & meteor_shower streaks (automatically reflected in lake!)
+    // 7. Live shooting stars & meteor_shower streaks
     for (int i = 0; i < 8; i++) {
       float alpha = uMeteorAlpha[i];
       if (alpha <= 0.002) continue;
@@ -188,7 +183,7 @@ void main() {
   float cDist = length(cd);
   col += vec3(1.0, 0.58, 0.22) * exp(-cDist * 130.0) * uLanternGlow * 0.30;
 
-  // 9. Layered mountain-foot valley mist (occluded by foreground pines via fgOcclude!)
+  // 9. Layered mountain-foot valley mist (flows cleanly BEHIND foreground pines drawn in Pass 1b)
   float valleyMistDensity = clamp(0.22 + uMist * 0.68, 0.18, 0.88);
   float valleyMist = tsAdvectedFog(
     uv,
@@ -197,7 +192,7 @@ void main() {
     vec2(uWindPhase * 0.46, 0.0),
     5.5,
     valleyMistDensity
-  ) * (1.0 - fgOcclude) * (1.0 - waterMask * 0.7);
+  ) * (1.0 - waterMask * 0.7);
   vec3 mistCol = mix(vec3(0.11, 0.16, 0.24), vec3(0.18, 0.21, 0.28), uClarity);
   col = mix(col, mistCol, clamp(valleyMist * 0.68, 0.0, 0.78));
 
@@ -206,9 +201,74 @@ void main() {
 `;
 
 /**
- * Pass 2: Composites the live upper scene, real-time mirrored & rippled lake
- * reflection, moonlight & lantern glints, concentric boat & fish ripples,
- * low lake mist, bobbing wooden rowboat, and ACES filmic tone mapping.
+ * Pass 1b: Foreground pine trees (`pines-left.webp`, `pines-right.webp`) rendered on
+ * tight-cropped MeshGrid quads into `upperTarget` OVER storm clouds & valley mist.
+ * Trunks stay anchored at the base while crowns bend smoothly with the shared wind field.
+ */
+export const PINE_VS = /* glsl */ `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aLocal; // (0,0)=top-left .. (1,1)=bottom-right
+uniform vec4 uUvBox;                 // WebGL bottom-up plate UV [x0, y0, x1, y1]
+uniform vec2 uWind;
+uniform float uWindPhase;
+
+out vec2 vUv;
+out vec2 vPlateUv;
+
+void main() {
+  // UNPACK_FLIP_Y_WEBGL = true -> v=1 is top of image, v=0 is bottom
+  vUv = vec2(aLocal.x, 1.0 - aLocal.y);
+  vec2 puv = vec2(mix(uUvBox.x, uUvBox.z, aLocal.x), mix(uUvBox.w, uUvBox.y, aLocal.y));
+
+  // Root-pinned bend: zero displacement at trunk base (aLocal.y = 1), rising smoothly to treetop
+  float height = clamp(1.0 - aLocal.y, 0.0, 1.0);
+  float env = height * height;
+  float gust = sin(puv.x * 10.0 - uWindPhase * 2.4 + height * 2.0) * 0.65
+             + sin(puv.x * 19.0 - uWindPhase * 4.1) * 0.35;
+  float wLen = min(length(uWind), 1.4);
+  float dx = (uWind.x * 0.0022 + gust * 0.0032 * (0.35 + wLen)) * env;
+  float dy = -abs(dx) * 0.18;
+
+  vec2 moved = puv + vec2(dx, dy);
+  vPlateUv = moved;
+  gl_Position = vec4(moved * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+export const PINE_FS = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+in vec2 vPlateUv;
+out vec4 fragColor;
+
+uniform sampler2D uLayer;
+uniform float uTime;
+uniform float uWindPhase;
+uniform float uClarity;
+
+${FOG_GLSL}
+${MOOD_HELPER}
+
+void main() {
+  vec4 tex = texture(uLayer, vUv);
+  if (tex.a < 0.008) discard;
+  vec3 col = tex.rgb;
+
+  float moonShift = tsFbm(vec2(vPlateUv.x * 4.2 - uWindPhase * 0.38, vPlateUv.y * 3.0 + uTime * 0.04));
+  col *= mix(1.0, mix(0.84, 1.18, moonShift), 0.68);
+  col *= mix(vec3(1.0), starryMoodTint(uClarity), 0.65);
+  col *= mix(0.62, 1.18, uClarity);
+
+  fragColor = vec4(col, tex.a);
+}
+`;
+
+/**
+ * Pass 2a: Composites the live upper scene (including swaying pines), real-time mirrored &
+ * rippled lake reflection, moonlight & lantern glints, concentric boat & fish ripples,
+ * low lake mist, bobbing wooden rowboat, shoreline fireflies, and ACES filmic tone mapping.
  */
 export const COMPOSITE_FS = /* glsl */ `#version 300 es
 precision highp float;
@@ -234,8 +294,8 @@ uniform vec4 uFishRipple; // (x, y, radius, alpha)
 
 ${WATER_REFLECTION_GLSL}
 ${FOG_GLSL}
+${MOOD_HELPER}
 
-// Boat UV bounding box in plate coordinates (bottom-up)
 const vec2 BOAT_MIN = vec2(0.6398, 0.0806);
 const vec2 BOAT_MAX = vec2(0.8918, 0.2924);
 const vec2 BOAT_PIVOT = vec2(0.766, 0.145);
@@ -243,7 +303,6 @@ const vec2 BOAT_PIVOT = vec2(0.766, 0.145);
 vec2 toBoatUv(vec2 puv, float heave, float roll, bool mirrorY) {
   vec2 p = puv;
   if (mirrorY) {
-    // Mirror below the boat's waterline
     p.y = 0.142 + (0.142 - p.y);
   }
   p.y -= heave;
@@ -255,41 +314,17 @@ vec2 toBoatUv(vec2 puv, float heave, float roll, bool mirrorY) {
   return (q - BOAT_MIN) / (BOAT_MAX - BOAT_MIN);
 }
 
-vec3 acesToneMap(vec3 x) {
-  const float a = 2.51;
-  const float b = 0.03;
-  const float c = 2.43;
-  const float d = 0.59;
-  const float e = 0.14;
-  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-}
-
 void main() {
   vec2 puv = uFitOffset + (uv - 0.5) * uFitScale;
   vec4 masks = texture(uMasks, clamp(puv, 0.001, 0.999));
   float waterMask = masks.g;
-  float swayMask = masks.b;
 
-  // Edge-safe micro-sway on foreground reeds (strictly inside swayMask, never pulling lake water)
-  vec2 landUv = puv;
-  if (swayMask > 0.01 && puv.y < 0.38 && waterMask < 0.5) {
-    float reedWave = sin(puv.x * 14.0 - uWindPhase * 3.8 + puv.y * 4.5) * 0.65
-                   + sin(puv.x * 26.0 - uWindPhase * 6.2) * 0.35;
-    float wLen = min(length(uWind), 1.4);
-    float dx = (uWind.x * 0.0014 + reedWave * 0.0018 * wLen) * swayMask;
-    vec2 cand = clamp(vec2(puv.x - dx, puv.y), vec2(0.001), vec2(0.999));
-    vec4 candM = texture(uMasks, cand);
-    float safe = smoothstep(0.08, 0.45, candM.b) * (1.0 - smoothstep(0.1, 0.45, candM.g));
-    landUv = mix(puv, cand, safe);
-  }
+  vec3 col = texture(uUpper, clamp(puv, 0.001, 0.999)).rgb;
 
-  vec3 col = texture(uUpper, clamp(landUv, 0.001, 0.999)).rgb;
-
-  // Real-time mirrored lake reflection
+  // Real-time mirrored lake reflection (automatically reflects swaying pines from uUpper!)
   if (waterMask > 0.005) {
     const float HORIZON_Y = 0.425;
     float depth = clamp((HORIZON_Y - puv.y) / HORIZON_Y, 0.0, 1.0);
-    // Waves stay visibly alive even when calm/closed (floor 0.48)
     float waveAmp = mix(0.48, 1.38, uWaves);
     vec2 normal = tsWaterNormal(puv, depth, uWindPhase * 1.75 + uTime * 0.62, uWind, waveAmp);
 
@@ -300,7 +335,7 @@ void main() {
                    + tsRingRipple(puv, vec2(0.755, 0.145), 1.777, uTime, 0.05 + boatCycle2 * 0.14, 95.0) * (1.0 - boatCycle2);
     normal += vec2(boatWake * 0.35, boatWake * 0.55) * mix(0.45, 1.0, uWaves);
 
-    // Bonus: occasional fish-jump concentric ring ripple
+    // Occasional fish-jump concentric ring ripple
     float fishGlint = 0.0;
     if (uFishRipple.w > 0.005) {
       float fWave = tsRingRipple(puv, uFishRipple.xy, 1.777, uTime * 1.2, uFishRipple.z, 130.0) * uFishRipple.w;
@@ -316,7 +351,7 @@ void main() {
     vec3 moonGlintCol = mix(vec3(0.45, 0.66, 0.96), vec3(1.0, 0.88, 0.62), uClarity);
     waterCol += moonGlintCol * moonSparkle * (0.16 + uClarity * 0.62);
 
-    // Causal warm lantern shimmer column under cabin lantern (x = 0.673), synced to uLanternGlow
+    // Causal warm lantern shimmer column under cabin lantern (x = 0.673)
     float lanternShimmer = tsWaterGlint(puv, 0.673, HORIZON_Y, normal, 7.0);
     waterCol += vec3(1.0, 0.62, 0.24) * lanternShimmer * uLanternGlow * 0.42 * smoothstep(0.18, 0.42, puv.y);
 
@@ -331,7 +366,7 @@ void main() {
       waterCol = mix(waterCol, br.rgb * 0.34, br.a * 0.55 * fadeDown);
     }
 
-    // Subtle low lake-surface mist drifting across the water
+    // Subtle low lake-surface mist drifting across the water (behind foreground reeds!)
     float lakeMist = tsAdvectedFog(
       puv,
       0.37,
@@ -368,7 +403,6 @@ void main() {
       float fd = length((puv - center) * vec2(1.777, 1.0));
       float pulseGlow = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (1.4 + h2 * 2.1) + h1 * 31.0), 2.0);
       vec3 flyCol = mix(vec3(0.36, 0.80, 0.98), vec3(1.0, 0.84, 0.38), uClarity);
-      // The window keeps the glow inside its own cell, so it is never cut off.
       float spark = (exp(-fd * 620.0) * 1.15 + exp(-fd * 180.0) * 0.22) * smoothstep(0.0165, 0.005, fd);
       col += flyCol * spark * pulseGlow * mix(0.35, 1.35, uClarity) * (1.0 - waterMask);
     }
@@ -378,5 +412,73 @@ void main() {
   vec3 mapped = acesToneMap(col * 1.18);
   vec3 srgb = pow(max(mapped, 0.0), vec3(1.0 / 2.2));
   fragColor = vec4(srgb, 1.0);
+}
+`;
+
+/**
+ * Pass 2b: Foreground right reeds (`reeds-right.webp`) rendered on a tight-cropped
+ * MeshGrid directly onto the screen OVER lake reflections, lake mist, and boat wake.
+ */
+export const REED_VS = /* glsl */ `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aLocal;
+uniform vec4 uUvBox;
+uniform vec2 uFitScale;
+uniform vec2 uFitOffset;
+uniform vec2 uWind;
+uniform float uWindPhase;
+
+out vec2 vUv;
+out vec2 vPlateUv;
+
+void main() {
+  vUv = vec2(aLocal.x, 1.0 - aLocal.y);
+  vec2 puv = vec2(mix(uUvBox.x, uUvBox.z, aLocal.x), mix(uUvBox.w, uUvBox.y, aLocal.y));
+
+  // Anchor reed bases at bottom (aLocal.y = 1); sway blade tips with wind
+  float height = clamp(1.0 - aLocal.y, 0.0, 1.0);
+  float env = height * height;
+  float gust = sin(puv.x * 16.0 - uWindPhase * 3.4 + height * 2.5) * 0.65
+             + sin(puv.x * 29.0 - uWindPhase * 5.6) * 0.35;
+  float wLen = min(length(uWind), 1.4);
+  float dx = (uWind.x * 0.0028 + gust * 0.0044 * (0.4 + wLen)) * env;
+  vec2 moved = puv + vec2(dx, -abs(dx) * 0.15);
+  vPlateUv = moved;
+
+  // Map plate UV through inverse coverFit to screen clip space
+  vec2 screenUv = 0.5 + (moved - uFitOffset) / uFitScale;
+  gl_Position = vec4(screenUv * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+export const REED_FS = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+in vec2 vPlateUv;
+out vec4 fragColor;
+
+uniform sampler2D uLayer;
+uniform float uTime;
+uniform float uWindPhase;
+uniform float uClarity;
+
+${FOG_GLSL}
+${MOOD_HELPER}
+
+void main() {
+  vec4 tex = texture(uLayer, vUv);
+  if (tex.a < 0.008) discard;
+  vec3 col = tex.rgb;
+
+  float moonShift = tsFbm(vec2(vPlateUv.x * 4.2 - uWindPhase * 0.38, vPlateUv.y * 3.0 + uTime * 0.04));
+  col *= mix(1.0, mix(0.84, 1.18, moonShift), 0.68);
+  col *= mix(vec3(1.0), starryMoodTint(uClarity), 0.65);
+  col *= mix(0.62, 1.18, uClarity);
+
+  vec3 mapped = acesToneMap(col * 1.18);
+  vec3 srgb = pow(max(mapped, 0.0), vec3(1.0 / 2.2));
+  fragColor = vec4(srgb, tex.a);
 }
 `;

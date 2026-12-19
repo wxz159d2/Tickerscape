@@ -6,6 +6,19 @@ import { StarryLakeScene, type StarryLakeFrame } from "./scene.ts";
 export { coverFit, LANDMARKS, BOAT_UV_BOX } from "./plate.ts";
 export { SkySimulation, MAX_METEORS } from "./sky.ts";
 
+/**
+ * Multi-layer painting split (per docs/conventions/layer-extraction.md & ADR 0019):
+ * - `lake-plate.webp`: 2560x1440 RGB background plate (foreground left/right pines,
+ *   lower-right reeds, and rowboat inpainted out).
+ * - `pines-left.webp` & `pines-right.webp`: tight-cropped, edge-padded RGBA foreground
+ *   pine layers drawn into `upperTarget` over storm clouds & valley mist (and live-reflected).
+ * - `reeds-right.webp`: tight-cropped, edge-padded RGBA foreground reeds drawn over lake & mist.
+ * - `boat.webp`: live bobbing & rolling wooden rowboat sprite.
+ * - `masks.webp`: 2560x1440 lossless RGB packed masks aligned to `lake-plate.webp`:
+ *     - R: sky (extended seamlessly behind removed left & right pine crowns).
+ *     - G: open lake water (extended seamlessly behind removed bottom-right reeds).
+ *     - B: unused (0); pine & reed sway now run via root-pinned MeshGrid deformation.
+ */
 export interface StarryLakeParams {
   clarity: number;
   waves: number;
