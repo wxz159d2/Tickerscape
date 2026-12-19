@@ -256,8 +256,8 @@ void main() {
 
 /**
  * Pass 3: Foreground fox & mossy fallen log (`fox-log.webp`) rendered on a tight-cropped
- * MeshGrid(32, 24). Keeps paws and mossy log anchored while adding subtle torso breathing
- * and natural eyelid blink.
+ * MeshGrid(32, 24). Keeps paws and mossy log anchored while animating subtle torso
+ * breathing, head tracking toward the friend firefly, ear flicks, tail sway, and eyelid blink.
  */
 export const FOX_VS = /* glsl */ `${HEAD}
 layout(location = 0) in vec2 aLocal;
@@ -274,12 +274,32 @@ void main() {
   vUv = vec2(aLocal.x, 1.0 - aLocal.y);
   vOrigQ = q;
 
-  // Subtle ribcage & belly breathing (paws, mossy log, and lower-left ferns stay anchored).
+  // Keep paws, mossy fallen log, and lower-left ferns 100% anchored.
   float aboveLog = smoothstep(615.0, 565.0, q.y);
+  vec2 p = q;
+
+  // 1. Subtle ribcage & belly breathing
   vec2 breathDisp =
-    tsPinBreath(q, vec2(520.0, 560.0), vec2(58.0, 68.0), 0.016 * uFox.x) +
-    vec2(0.0, tsPinBreath(q, vec2(435.0, 565.0), vec2(74.0, 54.0), 0.014 * uFox.x).y);
-  vec2 p = q + breathDisp * aboveLog;
+    tsPinBreath(p, vec2(520.0, 560.0), vec2(58.0, 68.0), 0.016 * uFox.x) +
+    vec2(0.0, tsPinBreath(p, vec2(435.0, 565.0), vec2(74.0, 54.0), 0.014 * uFox.x).y);
+  p += breathDisp * aboveLog;
+
+  // 2. Gentle head turn following the friend firefly (neck pivot at 552, 492)
+  float headMask = smoothstep(515.0, 558.0, q.x) * smoothstep(522.0, 476.0, q.y);
+  p = tsPinPivotRotate(p, vec2(552.0, 492.0), -uFox.y * 1.15, headMask);
+
+  // 3. Independent ear flicks (back ear around 552, 434; front ear around 594, 424)
+  float leftEarMask = blob(q - vec2(548.0, 424.0), vec2(26.0, 24.0)) * smoothstep(446.0, 422.0, q.y);
+  float rightEarMask = blob(q - vec2(594.0, 418.0), vec2(24.0, 22.0)) * smoothstep(442.0, 418.0, q.y);
+  p = tsPinPivotRotate(p, vec2(555.0, 444.0), -uEars.x * 0.065, leftEarMask);
+  p = tsPinPivotRotate(p, vec2(596.0, 436.0), uEars.y * 0.065, rightEarMask);
+
+  // 4. Soft bushy tail sway (tail root at 384, 574; anchored well above the mossy log)
+  float tailMask =
+    smoothstep(392.0, 344.0, q.x) *
+    smoothstep(525.0, 568.0, q.y) *
+    smoothstep(692.0, 650.0, q.y);
+  p = tsPinPivotRotate(p, vec2(384.0, 574.0), uFox.w * 0.042, tailMask);
 
   vQ = p;
   gl_Position = tsClip(p);
