@@ -149,11 +149,14 @@ void main() {
   vec3 sum = c.rgb;
   float R = max(cc, 8.0 * uRes.y / 1080.0);
   int count = int(uSamples);
+  // Each sample turns by the golden angle (cos, sin of 2.39996).
+  const mat2 turn = mat2(-0.737368, 0.675491, -0.675491, -0.737368);
+  vec2 dir = vec2(1.0, 0.0);
   for (int i = 1; i < 36; i++) {
     if (i >= count) break;
     float r = sqrt(float(i) / max(uSamples, 1.0)) * R;
-    float a = float(i) * 2.39996;
-    vec4 s = texture(uTex, uv + vec2(cos(a), sin(a)) * r / uRes);
+    dir = turn * dir;
+    vec4 s = texture(uTex, uv + dir * r / uRes);
     float sc = coc(s.a);
     // Background pixels never bleed across sharp foreground edges.
     if (s.a > c.a) sc = min(sc, cc);
@@ -180,6 +183,16 @@ vec3 tsDefocus(vec4 sharp, sampler2D blur, vec2 uv, vec2 res, float focus, float
   float own = res.y / 1080.0 * (d > 0.0 ? d * farScale : -d * nearScale);
   // b.a: how far blurred neighbours in front spill over this pixel.
   return mix(sharp.rgb, b.rgb, smoothstep(0.6, 1.9, max(own, b.a)));
+}
+`;
+
+const COPY_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+in vec2 uv;
+out vec4 o;
+void main() {
+  o = texture(uTex, uv);
 }
 `;
 
@@ -233,6 +246,8 @@ export interface PostOptions {
   farScale?: number;
   bloomThreshold?: number;
   enableDof?: boolean;
+  /** Most lens samples per pixel; lower tiers may use fewer. */
+  dofSamples?: number;
   /** Optional override target to extract bloom from (e.g. custom lens pass). */
   sourceOverride?: Target;
 }
@@ -244,6 +259,7 @@ export class PostPipeline {
   private readonly gl: WebGL2RenderingContext;
   private readonly dofProg: Program;
   private readonly dofMixProg: Program;
+  private readonly copyProg: Program;
   private readonly brightProg: Program;
   private readonly blurProg: Program;
 
@@ -252,12 +268,14 @@ export class PostPipeline {
   dof: Target;
   /** Made on first use; themes with their own lens never need it. */
   private dofHalf: Target | undefined;
+  private halfScene?: Target;
   b1: Target;
   b2: Target;
 
   constructor(gl: WebGL2RenderingContext, w: number, h: number) {
     this.gl = gl;
     this.dofProg = createProgram(gl, DOF_FS);
+    this.copyProg = createProgram(gl, COPY_FS);
     this.dofMixProg = createProgram(gl, DOF_MIX_FS);
     this.brightProg = createProgram(gl, BRIGHT_FS);
     this.blurProg = createProgram(gl, BLUR_FS);
@@ -289,6 +307,8 @@ export class PostPipeline {
     deleteTarget(this.gl, this.dof);
     if (this.dofHalf) deleteTarget(this.gl, this.dofHalf);
     this.dofHalf = undefined;
+    if (this.halfScene) deleteTarget(this.gl, this.halfScene);
+    this.halfScene = undefined;
     deleteTarget(this.gl, this.b1);
     deleteTarget(this.gl, this.b2);
   }
@@ -315,8 +335,19 @@ export class PostPipeline {
     const { gl } = this;
     const { w, h } = this.scene;
     this.dofHalf ??= createTarget(gl, Math.max(1, w >> 1), Math.max(1, h >> 1), false);
-    const samples = tier === "high" ? 36 : tier === "medium" ? 20 : 12;
-    use(gl, this.dofProg, this.dofHalf, { ...this.lens(options), uSamples: samples });
+    const samples = Math.min(
+      options.dofSamples ?? 36,
+      tier === "high" ? 36 : tier === "medium" ? 20 : 12,
+    );
+    // Sampling a half-size copy keeps the scattered reads close together in memory.
+    this.halfScene ??= createTarget(gl, this.dofHalf.w, this.dofHalf.h, false);
+    use(gl, this.copyProg, this.halfScene, { uTex: this.scene });
+    fill(gl);
+    use(gl, this.dofProg, this.dofHalf, {
+      ...this.lens(options),
+      uTex: this.halfScene,
+      uSamples: samples,
+    });
     fill(gl);
     return this.dofHalf;
   }

@@ -8,6 +8,7 @@ import {
   BLADE_FLOATS,
   buildLeekBlades,
   buildMeadowParticles,
+  LENS,
   ROW_DIR,
   ROW_SPACING,
   type LeafRing,
@@ -17,12 +18,18 @@ import type { LeekPlate } from "./plate.ts";
 import {
   AIR_FS,
   BLADE_FS,
+  BLADE_SOLID_FS,
   BLADE_VS,
+  CLOUD_FS,
   FINAL_FS,
+  HAZE_FS,
+  MACRO_CELLS,
+  MACRO_FS,
   PARTICLE_FS,
   PARTICLE_VS,
   SKY_FS,
   SOIL_FS,
+  SOIL_SLOPE_FS,
   SOIL_TILE_FS,
   SOIL_VS,
 } from "./shaders.ts";
@@ -39,12 +46,36 @@ export interface LeekFrame {
   frozen: boolean;
 }
 
-const SOIL_GRID: [number, number] = [96, 110];
+const SOIL_GRID: [number, number] = [64, 80];
 /** Size of the map that holds gusts, mist and cloud shadows. */
-const AIR_MAP = 256;
+const AIR_MAP = 192;
+const HAZE_MAP = 128;
 const SOIL_PIXELS = 1024;
+/** Size of the map that holds the high clouds. */
+const CLOUD_MAP: [number, number] = [256, 144];
+/** The half-size picture hides the gaps between the lens samples. */
+const LENS_OPTIONS = { focus: 2.7, nearScale: 17, farScale: 9.5, dofSamples: 12 };
 const CUT_SWEEP_SEC = 1.1;
 const CUT_REGROW_SEC = 4.5;
+
+type Rgb = [number, number, number];
+const blend = (a: Rgb, b: Rgb, t: number, gain: number): Rgb => [
+  (a[0] + (b[0] - a[0]) * t) * gain,
+  (a[1] + (b[1] - a[1]) * t) * gain,
+  (a[2] + (b[2] - a[2]) * t) * gain,
+];
+
+/** Sun and sky light are the same for the whole field, so they are worked out once per frame. */
+function fieldLight(f: LeekFrame, aspect: number): Record<string, Rgb> {
+  const warm = f.sunlight * (1 - f.rain * 0.78);
+  const sun: Rgb = [(-0.27 * aspect) / LENS, 0.075, 1];
+  const length = Math.hypot(...sun);
+  return {
+    uSunDir: [sun[0] / length, sun[1] / length, sun[2] / length],
+    uSunLight: blend([0.11, 0.16, 0.26], [6.2, 3.0, 1.05], warm, (1 - f.rain * 0.64) * f.dim),
+    uSkyLight: blend([0.14, 0.19, 0.28], [0.34, 0.28, 0.3], warm, f.dim),
+  };
+}
 
 export class LeekFieldScene implements G.Scene<LeekFrame> {
   private readonly gl: WebGL2RenderingContext;
@@ -54,12 +85,19 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
   private readonly skyProg: G.Program;
   private readonly soilProg: G.Program;
   private readonly bladeProg: G.Program;
+  private readonly solidBladeProg: G.Program;
   private readonly particleProg: G.Program;
   private readonly finalProg: G.Program;
 
   private readonly airProg: G.Program;
   private readonly airMap: G.Target;
+  private readonly hazeProg: G.Program;
+  private readonly hazeMap: G.Target;
+  private readonly cloudProg: G.Program;
+  private readonly cloudMap: G.Target;
   private readonly soilTile: G.Target;
+  private readonly slopeTile: G.Target;
+  private readonly macroTile: G.Target;
 
   private readonly bladeBuf: WebGLBuffer;
   private rings: { ring: LeafRing; vao: WebGLVertexArrayObject }[] = [];
@@ -88,12 +126,19 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     this.skyProg = G.createProgram(gl, SKY_FS);
     this.soilProg = G.createProgram(gl, SOIL_FS, SOIL_VS);
     this.bladeProg = G.createProgram(gl, BLADE_FS, BLADE_VS);
+    this.solidBladeProg = G.createProgram(gl, BLADE_SOLID_FS, BLADE_VS);
     this.particleProg = G.createProgram(gl, PARTICLE_FS, PARTICLE_VS);
     this.finalProg = G.createProgram(gl, FINAL_FS);
 
     this.airProg = G.createProgram(gl, AIR_FS);
     this.airMap = G.createTarget(gl, AIR_MAP, AIR_MAP);
-    this.soilTile = this.drawSoilTile();
+    this.hazeProg = G.createProgram(gl, HAZE_FS);
+    this.hazeMap = G.createTarget(gl, HAZE_MAP, HAZE_MAP);
+    this.cloudProg = G.createProgram(gl, CLOUD_FS);
+    this.cloudMap = G.createTarget(gl, CLOUD_MAP[0], CLOUD_MAP[1]);
+    this.soilTile = this.drawTile(SOIL_TILE_FS, SOIL_PIXELS);
+    this.slopeTile = this.drawTile(SOIL_SLOPE_FS, SOIL_PIXELS, { uSoil: this.soilTile });
+    this.macroTile = this.drawTile(MACRO_FS, MACRO_CELLS * 8);
     this.bladeBuf = gl.createBuffer();
 
     this.particleData = buildMeadowParticles();
@@ -112,18 +157,19 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     this.post = new PostPipeline(gl, gl.drawingBufferWidth, gl.drawingBufferHeight);
   }
 
-  private drawSoilTile(): G.Target {
+  /** Draws a repeating texture once, with mipmaps. */
+  private drawTile(source: string, pixels: number, inputs: { uSoil?: G.Target } = {}): G.Target {
     const { gl } = this;
-    const tile = G.createTarget(gl, SOIL_PIXELS, SOIL_PIXELS, true);
+    const tile = G.createTarget(gl, pixels, pixels, true);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     // The soil is seen at a low angle; without this its grain smears sideways.
     const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
-    if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-    const program = G.createProgram(gl, SOIL_TILE_FS);
+    if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 2);
+    const program = G.createProgram(gl, source);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
-    G.use(gl, program, tile, {});
+    G.use(gl, program, tile, inputs);
     G.fill(gl);
     G.buildMipmaps(gl, tile);
     gl.bindVertexArray(null);
@@ -223,6 +269,7 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
       uCutFront: cutFront,
       uCutStrength: cutStrength,
       uDim: f.dim,
+      ...fieldLight(f, aspect),
       uGrid: SOIL_GRID,
       uRow: [ROW_SPACING, ROW_DIR],
     };
@@ -235,33 +282,55 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     gl.bindVertexArray(this.emptyVao);
     G.use(gl, this.airProg, this.airMap, shared);
     G.fill(gl);
-    const lit = { ...shared, uAir: this.airMap };
-
-    // 1. Sky & distant hills from plate
-    G.use(gl, this.skyProg, this.post.ms, shared);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.DEPTH_TEST);
-    gl.bindVertexArray(this.emptyVao);
+    G.use(gl, this.cloudProg, this.cloudMap, shared);
     G.fill(gl);
+    G.use(gl, this.hazeProg, this.hazeMap, { ...shared, uAir: this.airMap });
+    G.fill(gl);
+    const lit = { ...shared, uAir: this.airMap, uHaze: this.hazeMap };
 
-    // 2. Instanced 3D garlic-chive blades, nearest ring first
+    // 1. Instanced 3D garlic-chive blades, nearest ring first
     gl.enable(gl.DEPTH_TEST);
-    G.use(gl, this.bladeProg, this.post.ms, lit);
+    // Tall leaves hide the inner ones: those shrink away while the rest fill out,
+    // and once they are gone they are not drawn at all.
+    const x = Math.min(1, Math.max(0, (f.growth - 0.53) / 0.2));
+    const crowd = x * x * (3 - 2 * x);
+    let first = true;
     for (const { ring, vao } of this.rings) {
-      gl.uniform1f(this.bladeProg.uniforms.get("uSegments") ?? null, ring.segments);
+      const program = ring.solid ? this.solidBladeProg : this.bladeProg;
+      G.use(gl, program, this.post.ms, lit);
+      if (first) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      first = false;
+      gl.uniform1f(program.uniforms.get("uSegments") ?? null, ring.segments);
+      gl.uniform1f(program.uniforms.get("uCrowd") ?? null, crowd);
+      // Wider leaves cover for the missing ones; near ones are seen too well for much of it.
+      gl.uniform1f(program.uniforms.get("uFill") ?? null, ring.solid ? 0.2 : 0.5);
+      gl.uniform1i(program.uniforms.get("uCore") ?? null, ring.core);
       gl.bindVertexArray(vao);
       gl.drawArraysInstanced(
         gl.TRIANGLE_STRIP,
         0,
         (ring.segments + 1) * 2,
-        ring.counts[currentTier],
+        crowd === 1 ? Math.min(ring.core, ring.counts[currentTier]) : ring.counts[currentTier],
       );
     }
 
-    // 3. 3D furrowed soil + distant crop transition, only where no blade covers it
-    G.use(gl, this.soilProg, this.post.ms, { ...lit, uSoil: this.soilTile });
+    // 2. 3D furrowed soil + distant crop transition, only where no blade covers it
+    G.use(gl, this.soilProg, this.post.ms, {
+      ...lit,
+      uSoil: this.soilTile,
+      uSlope: this.slopeTile,
+      uMacro: this.macroTile,
+    });
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, SOIL_GRID[0] * SOIL_GRID[1] * 6);
+
+    // 3. Sky & distant hills from plate, at the far plane: only where the field leaves room
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthRange(1, 1);
+    G.use(gl, this.skyProg, this.post.ms, { ...shared, uClouds: this.cloudMap });
+    G.fill(gl);
+    gl.depthRange(0, 1);
+    gl.depthFunc(gl.LESS);
 
     // 4. Airborne golden pollen & sunlit meadow insects (depth-tested, alpha-blended)
     gl.depthMask(false);
@@ -274,19 +343,19 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);
 
-    // 5. Shared DoF + Bloom post-processing
+    // 5. Half-size lens blur; bloom is soft, so it starts from that
     gl.bindVertexArray(this.emptyVao);
-    const { color, bloom } = this.post.run(currentTier, {
-      focus: 2.7,
-      nearScale: 17.0,
-      farScale: 9.5,
-      bloomThreshold: 0.45,
-      enableDof: true,
-    });
+    G.resolveMultisampled(gl, this.post.ms, this.post.scene);
+    const blur = this.post.lensBlur(currentTier, LENS_OPTIONS);
+    const { bloom } = this.post.run(currentTier, { sourceOverride: blur, bloomThreshold: 0.45 });
 
-    // 6. Final rain streaks, vignette, tonemap, sRGB, and dither
+    // 6. Focus, rain streaks, vignette, tonemap, sRGB, and dither
     G.use(gl, this.finalProg, null, {
-      uTex: color,
+      uTex: this.post.scene,
+      uBlur: blur,
+      uFocus: LENS_OPTIONS.focus,
+      uNearScale: LENS_OPTIONS.nearScale,
+      uFarScale: LENS_OPTIONS.farScale,
       uBloom: bloom,
       uTime: this.time,
       uSun: f.sunlight,
