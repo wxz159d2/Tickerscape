@@ -304,7 +304,7 @@ void main() {
     // The water lies still against the banks and is free to move further out.
     float openWater = smoothstep(0.0, 20.0, sd);
     float waveAmp = mix(0.55, 1.45, uWaves);
-    vec2 normal = lakeSwell(puv, depth, uTime * 0.62 + uWindPhase * 0.8) * waveAmp;
+    vec2 normal = lakeSwell(puv, depth, uTime * 0.42 + uWindPhase * 0.4) * waveAmp;
 
     // Rings spread slowly from the rocking hull
     float ring1 = fract(uTime * 0.13);
@@ -328,19 +328,21 @@ void main() {
       smoothstep(1.0, 0.6, length((puv - vec2(0.587, 0.105)) / vec2(0.042, 0.095))),
       smoothstep(1.0, 0.6, length((puv - vec2(0.850, 0.232)) / vec2(0.066, 0.090)))
     );
-    vec2 shift = normal * vec2(0.0011, 0.0034) * openWater * (1.0 - reeds);
+    vec2 shift = normal * vec2(0.0005, 0.0021) * openWater * (1.0 - reeds);
     vec3 waterCol = texture(uUpper, clamp(puv + shift, 0.001, 0.999)).rgb;
 
     // Only the living sky is mirrored on top: clouds, aurora and meteors, never trees or banks.
     vec2 mirrored = clamp(vec2(puv.x + normal.x * 0.003, 2.0 * HORIZON_Y - puv.y + normal.y * 0.010), 0.002, 0.998);
-    float skyThere = texture(uMasks, mirrored).r;
-    float sky = mix(0.78, 0.26, smoothstep(0.05, 0.42, uClarity)) + 0.26 * smoothstep(0.60, 0.92, uClarity);
+    // Read very softly: the outline of the trees must not be stamped on the water.
+    float skyThere = smoothstep(0.35, 1.0, textureLod(uMasks, mirrored, 6.0).r);
+    float sky = mix(0.60, 0.26, smoothstep(0.05, 0.42, uClarity)) + 0.26 * smoothstep(0.60, 0.92, uClarity);
     vec3 deepWater = mix(vec3(0.014, 0.032, 0.062), vec3(0.022, 0.045, 0.088), uClarity);
-    vec3 skyCol = mix(deepWater, texture(uUpper, mirrored).rgb, 0.72);
+    // Under a closed sky the lake is as dark as its banks, so no pale sheet shows against them.
+    vec3 skyCol = mix(deepWater, texture(uUpper, mirrored).rgb, mix(0.30, 0.72, smoothstep(0.05, 0.50, uClarity)));
     // The hull stands in the way of the sky, and shades the water it sits in.
     vec2 under = clamp(toBoatUv(puv + vec2(0.0, 0.045) + shift * 2.0, uBoatHeave, 0.0), 0.0, 1.0);
     float shade = textureLod(uBoat, under, 4.0).a;
-    waterCol = mix(waterCol, skyCol, sky * skyThere * smoothstep(0.5, 8.0, sd) * (1.0 - shade));
+    waterCol = mix(waterCol, skyCol, sky * skyThere * smoothstep(0.0, 22.0, sd) * (1.0 - shade));
     vec2 touching = clamp(toBoatUv(puv + vec2(0.0, 0.012), uBoatHeave, uBoatRoll), 0.0, 1.0);
     waterCol *= 1.0 - 0.45 * textureLod(uBoat, touching, 3.0).a;
     waterCol *= 1.0 + normal.y * 0.13 * openWater;

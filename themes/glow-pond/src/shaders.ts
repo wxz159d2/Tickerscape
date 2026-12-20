@@ -75,16 +75,13 @@ out vec4 o;
 ${FOG_GLSL}
 ${LIGHT_GLSL}
 ${GRADE_GLSL}
-// Slope of small travelling waves; p is in metres on the water.
+// Slope of long, level waves that travel towards the viewer; p is in metres on the water.
 vec2 ripple(vec2 p, float t) {
-  vec2 e = vec2(0.14, 0.0);
-  vec2 a = p * vec2(0.9, 1.5) + vec2(t * 0.35, -t * 0.22);
-  vec2 b = p * vec2(2.1, 3.1) + vec2(-t * 0.5, -t * 0.41);
-  float h = tsValueNoise(a) + 0.5 * tsValueNoise(b);
-  return vec2(
-    tsValueNoise(a + e) + 0.5 * tsValueNoise(b + e) - h,
-    tsValueNoise(a + e.yx) + 0.5 * tsValueNoise(b + e.yx) - h
-  ) / e.x;
+  float n = tsValueNoise(p * vec2(0.55, 0.9) + vec2(t * 0.10, -t * 0.12));
+  float a = sin(p.y * 4.6 + p.x * 0.35 + n * 3.8 + t * 0.75);
+  float b = sin(p.y * 9.7 - p.x * 0.80 + n * 5.4 + t * 1.10);
+  float c = sin(p.y * 19.0 + p.x * 1.60 - n * 7.0 + t * 1.60);
+  return vec2(b * 0.5 + c * 0.3, a * 0.55 + b * 0.30 + c * 0.22) * 0.8;
 }
 
 void main() {
@@ -121,7 +118,7 @@ void main() {
       float wave = sin((dist - size) * 0.32) * exp(-abs(dist - size) * 0.07) * exp(-r.z * 0.55) * r.w;
       slope += d / max(dist, 1.0) * wave * 2.6;
     }
-    vec2 moved = src + slope * vec2(5.0, 9.0) * (0.25 + t);
+    vec2 moved = src + slope * vec2(1.6, 4.2) * (0.25 + t);
     // Pads and flowers are not in the water mask: they lie still and the ripples pass around them.
     src = mix(src, moved, water * texture(uMasks, tsTexel(moved)).r);
   }
@@ -332,10 +329,10 @@ void main() {
     : mix(mix(TEAL, baseTint, 0.45), mix(baseTint, AMBER, 0.72), uWarmth);
   vec3 c = (mix(tint, vec3(1.0), 0.72) * core * 1.15 + tint * halo * 1.15) * strength * mix(0.75, 1.25, uWarmth);
   if (vPlace.w < 0.5 && vPlace.z > 26.0) {
-    // The nearest ones show beating wings.
+    // The nearest ones show beating wings, lit by their own glow.
     float beat = 0.5 + 0.5 * sin(uTime * 46.0 + vLook.x);
     vec2 wing = vec2(abs(p.x) - 0.10, p.y + 0.10 + 0.08 * beat);
-    c += vec3(0.8, 0.85, 0.75) * smoothstep(1.0, 0.2, length(wing / vec2(0.12, 0.05))) * 0.16 * open;
+    c += vec3(0.8, 0.85, 0.75) * smoothstep(1.0, 0.2, length(wing / vec2(0.12, 0.05))) * 0.16 * strength;
   }
   o = vec4(c, 0.0);
 }
