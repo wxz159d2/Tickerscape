@@ -2,6 +2,8 @@
 
 ## Deep Reef Plate (`assets/reef.webp`)
 
+The blurred rocks in the lower corners were sharpened for this project on 2026-12-20.
+
 - **Origin**: Selected by `human` from W08c G3 Candidate C (`docs/design-studies/wallpaper-art/candidates/g3/c.webp`, 1920×1080 WebP, metadata stripped).
 - **Tool & Model**: Google Antigravity `image-generator` (Nano Banana / `gemini-nano-banana-3`), generated 2026-12-15.
 - **Terms of Service**:

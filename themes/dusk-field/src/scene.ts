@@ -1,9 +1,20 @@
 import * as G from "@tickerscape/theme-sdk/webgl";
 import type { DuskFieldParams } from "./index.ts";
 import { Flock, MAX_BIRDS, toPicture } from "./flock.ts";
-import { AIR_FS, CLOUD_FS, PICTURE_FS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
+import {
+  AIR_FS,
+  CLOUD_FS,
+  PICTURE_FS,
+  PLANT_FS,
+  PLANT_VS,
+  SPRITE_FS,
+  SPRITE_VS,
+} from "./shaders.ts";
 
 const MOTES = 90;
+/** Where the two plant pictures stand in the 1600x900 view, and how far their tips swing. */
+const LEFT = { rect: [-70, 528, 416.27, 372], reach: 26 } as const;
+const RIGHT = { rect: [844, 654.68, 760, 245.32], reach: 15 } as const;
 
 interface Mote {
   x: number;
@@ -16,6 +27,10 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
   private readonly gl: WebGL2RenderingContext;
   private readonly plate: G.Texture;
   private readonly masks: G.Texture;
+  private readonly left: G.Texture;
+  private readonly right: G.Texture;
+  private readonly plant: G.Program;
+  private readonly mesh: G.MeshGrid;
   private readonly clouds: G.Program;
   private readonly picture: G.Program;
   private readonly sprite: G.Program;
@@ -29,13 +44,23 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
   private airMap: G.Target;
   private time = 0;
 
-  constructor(gl: WebGL2RenderingContext, field: HTMLImageElement, masks: HTMLImageElement) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    field: HTMLImageElement,
+    masks: HTMLImageElement,
+    left: HTMLImageElement,
+    right: HTMLImageElement,
+  ) {
     if (!gl.getExtension("EXT_color_buffer_float")) {
       throw new Error("EXT_color_buffer_float unsupported");
     }
     this.gl = gl;
     this.plate = G.createImageTexture(gl, field, true);
     this.masks = G.createImageTexture(gl, masks, false);
+    this.left = G.createImageTexture(gl, left, true);
+    this.right = G.createImageTexture(gl, right, true);
+    this.plant = G.createProgram(gl, PLANT_FS, PLANT_VS);
+    this.mesh = new G.MeshGrid(gl, 40, 16);
     this.clouds = G.createProgram(gl, CLOUD_FS);
     this.air = G.createProgram(gl, AIR_FS);
     this.picture = G.createProgram(gl, PICTURE_FS);
@@ -56,7 +81,11 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
   /** Clouds are soft, so half resolution is enough; beams, shadows and mist need a quarter. */
   private createMap(divide: number): G.Target {
     const { drawingBufferWidth: w, drawingBufferHeight: h } = this.gl;
-    return G.createTarget(this.gl, Math.max(1, Math.round(w / divide)), Math.max(1, Math.round(h / divide)));
+    return G.createTarget(
+      this.gl,
+      Math.max(1, Math.round(w / divide)),
+      Math.max(1, Math.round(h / divide)),
+    );
   }
 
   resize(): void {
@@ -120,5 +149,23 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
     G.use(gl, this.sprite, null, shared);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     sprites.draw();
+
+    // Nearest to the lens: the plants cover the field, the mist and the birds.
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (const [texture, place] of [
+      [this.left, LEFT],
+      [this.right, RIGHT],
+    ] as const) {
+      G.use(gl, this.plant, null, {
+        ...shared,
+        uAir: this.airMap,
+        uPlant: texture,
+        uRect: [...place.rect],
+        uReach: place.reach,
+      });
+      this.mesh.draw();
+    }
+    gl.disable(gl.BLEND);
   }
 }

@@ -1,4 +1,4 @@
-import { FOG_GLSL, PICTURE_GLSL, TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
+import { DEFORM_GLSL, FOG_GLSL, PICTURE_GLSL, TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
 
 const HEAD = /* glsl */ `#version 300 es
 precision highp float;
@@ -95,9 +95,7 @@ void main() {
   // Wind waves cross the field in perspective. Plants bend, the soil stays.
   vec2 w = vec2(ground.x * 2.3 - uPhase * 2.6, ground.y * 1.25 - uPhase * 0.7);
   float wave = tsValueNoise(w) + 0.5 * tsValueNoise(w * 2.3 + 5.0) - 0.75;
-  float lens = smoothstep(0.86, 0.97, near);
-  float tall = sin(uPhase * 3.2 + q.x * 0.011 + q.y * 0.006) * 0.6 + sin(uPhase * 5.3 + q.x * 0.027) * 0.4;
-  vec2 bend = mix(vec2((0.9 + wave * 2.0) * 9.0 * down, wave * 2.0 * down), vec2((1.0 + tall) * 13.0, tall * 2.0), lens);
+  vec2 bend = vec2((0.9 + wave * 2.0) * 9.0 * down, wave * 2.0 * down);
   vec2 src = q - bend * uWind * m.g;
   vec3 c = texture(uPlate, tsTexel(src)).rgb;
   float g = gloom();
@@ -117,7 +115,7 @@ void main() {
   float shadow = air.r;
   vec3 land = c * mix(vec3(1.0), vec3(0.42, 0.54, 0.72), g) * mix(vec3(1.0), vec3(1.30, 1.12, 0.80), fine);
   land *= 1.0 - shadow * 0.46 * (1.0 - g * 0.6);
-  float open = smoothstep(0.25, 0.32, near) * (1.0 - lens);
+  float open = smoothstep(0.25, 0.32, near);
   float crest = smoothstep(0.0, 0.5, wave) * uWind;
   land *= 1.0 + crest * (0.35 + 1.1 * m.g) * open * 0.75;
   land += sunlight * crest * exp(-pow((q.x - SUN.x) / 620.0, 2.0)) * (1.0 - shadow) * 0.030 * open;
@@ -146,12 +144,61 @@ void main() {
   float low = 492.0 + (q.x - 520.0) * -0.02;
   float band = exp(-pow((q.y - low) / mix(34.0, 60.0, uHaze), 2.0)) * smoothstep(1050.0, 560.0, q.x);
   float lowField = exp(-pow((q.y - 560.0 + (q.x - 300.0) * 0.16) / 34.0, 2.0)) * smoothstep(900.0, 420.0, q.x) * 0.6;
-  float fog = (band * (1.0 - smoothstep(0.36, 0.46, near)) + lowField * (1.0 - lens));
+  float fog = (band * (1.0 - smoothstep(0.36, 0.46, near)) + lowField);
   fog *= smoothstep(0.22, 0.68, n) * (0.45 + uHaze * 1.0) * (1.0 - sky);
   vec3 fogLight = mix(vec3(0.30, 0.235, 0.215), vec3(0.155, 0.170, 0.200), g) + sunlight * fan * mix(0.42, 0.10, g);
   c = mix(c, fogLight * (0.72 + 0.55 * n), clamp(fog, 0.0, 0.88));
 
   o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.15)), gl_FragCoord.xy, uTime), 1.0);
+}
+`;
+
+/** Leaves and grass close to the lens: rooted at the bottom edge, free at the tips. */
+export const PLANT_VS = /* glsl */ `${HEAD}
+${DEFORM_GLSL}
+layout(location = 0) in vec2 aLocal;
+uniform vec4 uRect; // x, y, width, height in picture pixels
+uniform float uReach; // how far the tallest tips swing
+out vec2 vUv, vQ;
+void main() {
+  vec2 q = tsMeshPoint(aLocal, uRect);
+  float up = clamp((900.0 - q.y) / uRect.w, 0.0, 1.0);
+  // Gusts arrive from the left, so each stem answers a little later than the one before.
+  float lag = uPhase * 2.1 - q.x * 0.006;
+  float sway = sin(lag) * 0.55 + sin(lag * 2.3 + q.x * 0.031) * 0.30 + sin(lag * 4.7 + q.x * 0.067 + q.y * 0.02) * 0.15;
+  float idle = sin(uTime * 0.9 + q.x * 0.02) * 0.08;
+  float lean = (0.55 + sway) * uWind + idle;
+  q += vec2(lean * uReach * pow(up, 1.6), abs(lean) * uReach * 0.22 * up * up);
+  vUv = vec2(aLocal.x, 1.0 - aLocal.y);
+  vQ = q;
+  gl_Position = tsClip(q);
+}
+`;
+
+export const PLANT_FS = /* glsl */ `${HEAD}
+uniform sampler2D uPlant, uAir;
+in vec2 vUv, vQ;
+out vec4 o;
+${TONEMAP_GLSL}
+void main() {
+  // Leaves tremble on their own while the stem swings.
+  vec2 shake = vec2(sin(uPhase * 7.0 + vQ.y * 0.09 + vQ.x * 0.05), sin(uPhase * 8.3 + vQ.x * 0.08)) * uWind * vUv.y * 0.0022;
+  vec4 plant = texture(uPlant, vUv + shake);
+  if (plant.a < 0.004) discard;
+  float g = gloom();
+  float fine = smoothstep(0.5, 1.0, uWarmth);
+  float beam = texture(uAir, (tsTexel(vQ) - uOffset) / uScale + 0.5).g;
+  float facing = exp(-length(vQ - SUN) / 520.0);
+  vec3 sunlight = mix(vec3(1.0, 0.58, 0.20), vec3(0.45, 0.44, 0.48), g);
+  // Dusk takes the colour out of the green, rain even more.
+  plant.rgb = mix(plant.rgb, vec3(dot(plant.rgb, vec3(0.30, 0.59, 0.11))) * vec3(1.06, 1.0, 0.80), mix(0.30, 0.55, g));
+  // Against the light: dark bodies, and leaves that glow where they are thin.
+  vec3 c = plant.rgb * mix(vec3(0.55), vec3(0.22, 0.28, 0.37), g) * mix(vec3(1.0), vec3(1.42, 1.14, 0.76), fine);
+  float thin = smoothstep(0.02, 0.16, plant.g) * smoothstep(0.1, 0.9, beam);
+  c += plant.rgb * sunlight * thin * facing * mix(1.25, 0.1, g);
+  // Damp air between the lens and the leaves.
+  c += sunlight * facing * mix(0.012, 0.010, g) * (0.5 + uHaze);
+  o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.15)), gl_FragCoord.xy, uTime) * plant.a, plant.a);
 }
 `;
 

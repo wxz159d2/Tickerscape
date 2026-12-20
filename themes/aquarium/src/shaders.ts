@@ -86,13 +86,19 @@ void main() {
   vec3 c = texture(uPlate, clamp(p + sway, vec2(0.001), vec2(0.999))).rgb;
   vec3 water = textureLod(uPlate, p, 6.0).rgb;
 
-  // Lift dark lower-reef boulder shadows slightly so crevices and textures remain readable.
-  c += vec3(0.016, 0.028, 0.032) * darkLift * (0.5 + uLight * 0.8);
+  // Brighten the dark boulders by their own colour; adding light would wash them into flat grey.
+  c *= 1.0 + vec3(0.55, 0.75, 0.80) * darkLift * (0.5 + uLight * 0.8);
 
   vec3 world = unproject(uv, z);
   float lum = dot(c, vec3(0.2, 0.6, 0.2));
   float lit = smoothstep(0.018, 0.11, lum);
   float k = caustic(world) * lit * exp(-z * 0.125) * smoothstep(35.0, 18.0, z);
+  // Where near rock meets far ground the distance in between is no real place; no light pattern there.
+  vec2 e = 2.0 / vec2(textureSize(uDepth, 0));
+  float d0 = texture(uDepth, p + vec2(e.x, 0.0)).r, d1 = texture(uDepth, p - vec2(e.x, 0.0)).r;
+  float d2 = texture(uDepth, p + vec2(0.0, e.y)).r, d3 = texture(uDepth, p - vec2(0.0, e.y)).r;
+  float seam = max(max(d0, d1), max(d2, d3)) - min(min(d0, d1), min(d2, d3));
+  k *= 1.0 - smoothstep(0.04, 0.12, seam);
   c *= 0.82 + k * (0.28 + 1.55 * uLight) * (0.38 + uClarity * 0.62);
 
   float haze = (1.0 - exp(-z * 0.105)) * (1.0 - uClarity) * 0.88;
@@ -201,8 +207,11 @@ void main() {
 }
 `;
 
-/** The lens, shared with the half-size blur: focus distance, near and far strength. */
-export const LENS_OPTIONS = { focus: 4.2, nearScale: 16, farScale: 11 } as const;
+/**
+ * The lens, shared with the half-size blur: focus distance, near and far strength.
+ * The painting already has its own soft foreground, so the near side stays as painted.
+ */
+export const LENS_OPTIONS = { focus: 4.2, nearScale: 1, farScale: 11 } as const;
 
 export const LENS_FS = /* glsl */ `${HEAD}
 uniform sampler2D uTex, uBlur;

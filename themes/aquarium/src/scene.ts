@@ -239,7 +239,8 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
 
     // 3. Shared lens DoF + volumetric sunlit water shafts -> post.dof
     gl.bindVertexArray(this.emptyVao);
-    const blur = this.post.lensBlur(currentTier, LENS_OPTIONS);
+    // Only the distance is blurred, and by little, so the medium number of samples is plenty.
+    const blur = this.post.lensBlur(currentTier === "high" ? "medium" : currentTier, LENS_OPTIONS);
     G.use(gl, this.lensProg, this.post.dof, {
       ...shared,
       uTex: this.post.scene,
