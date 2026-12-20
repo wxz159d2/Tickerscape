@@ -51,19 +51,43 @@ void main() {
 }
 `;
 
+/**
+ * Everything soft, drawn at a quarter of the size: R cloud shadow on the field,
+ * G light between the clouds smeared away from the sun, B mist, A puddles.
+ */
+export const AIR_FS = /* glsl */ `${HEAD}
+uniform sampler2D uClouds;
+in vec2 uv;
+out vec4 o;
+void main() {
+  vec2 q = tsPicture(uv);
+  float down = max(0.0, (q.y - HORIZON) / (900.0 - HORIZON));
+  float z = 1.0 / (down + 0.055);
+  vec2 ground = vec2((q.x - 800.0) * z * 0.0016, z);
+  float shadow = q.y > HORIZON - 30.0 ? deck(vec2(ground.x * 0.55 + 3.0, ground.y * 0.16 + 1.0)) : 0.0;
+  // Sunbeams: gaps between the clouds next to the sun, smeared outward.
+  vec2 at = (tsTexel(SUN) - uOffset) / uScale + vec2(0.5, 0.53);
+  float beam = 0.0;
+  for (int i = 0; i < 20; i++) beam += 1.0 - texture(uClouds, mix(uv, at, (float(i) + 0.5) / 20.0 * 0.85)).a;
+  vec2 flow = vec2(uPhase * 0.32 + uTime * 0.012, uTime * 0.014);
+  vec2 fp = q * vec2(0.0042, 0.0165);
+  float mist = tsFbm(fp - flow + tsFbm(fp * 1.3 - flow * 0.5) * 1.1);
+  o = vec4(shadow, beam / 20.0, mist, tsFbm(vec2(q.x * 0.0075, q.y * 0.040)));
+}
+`;
+
 /** Positions are pixels of a 1600x900 view of the photo, y down. */
 export const PICTURE_FS = /* glsl */ `${HEAD}
-uniform sampler2D uPlate, uMasks, uClouds;
+uniform sampler2D uPlate, uMasks, uClouds, uAir;
 in vec2 uv;
 out vec4 o;
 ${TONEMAP_GLSL}
-
-vec2 toScreen(vec2 q) { return (tsTexel(q) - uOffset) / uScale + 0.5; }
 
 void main() {
   vec2 q = tsPicture(uv);
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
   float near = m.b, sky = m.r;
+  vec4 air = texture(uAir, uv);
   float down = max(0.0, (q.y - HORIZON) / (900.0 - HORIZON));
   float z = 1.0 / (down + 0.055);
   vec2 ground = vec2((q.x - 800.0) * z * 0.0016, z);
@@ -82,15 +106,7 @@ void main() {
   vec4 cloud = texture(uClouds, uv);
   vec3 skyTone = mix(vec3(1.0), vec3(0.30, 0.37, 0.52), g) * mix(vec3(1.0), vec3(1.28, 1.04, 0.76), fine);
   vec3 skyColour = mix(c * skyTone, cloud.rgb, cloud.a);
-  // Sunbeams: gaps between the clouds next to the sun, smeared outward.
-  vec2 here = uv, at = toScreen(SUN);
-  float beam = 0.0;
-  float jitter = tsPostHash(gl_FragCoord.xy + fract(uTime) * 17.0);
-  for (int i = 0; i < 10; i++) {
-    vec2 s = mix(here, at + vec2(0.0, 0.03), (float(i) + jitter) / 10.0 * 0.85);
-    beam += 1.0 - texture(uClouds, s).a;
-  }
-  beam = beam / 10.0;
+  float beam = air.g;
   vec2 fromSun = q - SUN;
   float fan = exp(-length(fromSun) / 360.0);
   float breath = 0.92 + 0.08 * sin(uTime * 0.23);
@@ -98,7 +114,7 @@ void main() {
   vec3 glow = sunlight * fan * smoothstep(0.22, 0.92, beam) * mix(0.52, 0.08, g) * breath;
 
   // The field: cloud shadows, a warm sheen on bent grass, cooler when overcast.
-  float shadow = deck(vec2(ground.x * 0.55 + 3.0, ground.y * 0.16 + 1.0));
+  float shadow = air.r;
   vec3 land = c * mix(vec3(1.0), vec3(0.42, 0.54, 0.72), g) * mix(vec3(1.0), vec3(1.30, 1.12, 0.80), fine);
   land *= 1.0 - shadow * 0.46 * (1.0 - g * 0.6);
   float open = smoothstep(0.25, 0.32, near) * (1.0 - lens);
@@ -109,7 +125,7 @@ void main() {
   float wet = smoothstep(0.30, 0.03, uWarmth);
   float lum = dot(c, vec3(0.3, 0.55, 0.15));
   float furrow = smoothstep(0.050, 0.006, lum) * open;
-  float puddle = smoothstep(0.42, 0.80, tsFbm(vec2(q.x * 0.0075, q.y * 0.040)));
+  float puddle = smoothstep(0.42, 0.80, air.a);
   float ripple = 0.75 + 0.5 * tsValueNoise(vec2(q.x * 0.12, q.y * 0.5 - uTime * 3.0));
   land += vec3(0.070, 0.079, 0.094) * wet * furrow * (0.25 + 0.95 * puddle) * ripple * (1.0 - down * 0.5);
 
@@ -126,10 +142,7 @@ void main() {
   }
 
   // Valley mist: creeps between the hills and spills over the low edge of the field.
-  vec2 flow = vec2(uPhase * 0.32 + uTime * 0.012, uTime * 0.014);
-  vec2 fp = q * vec2(0.0042, 0.0165);
-  float curl = tsFbm(fp * 1.3 - flow * 0.5);
-  float n = tsFbm(fp - flow + curl * 1.1);
+  float n = air.b;
   float low = 492.0 + (q.x - 520.0) * -0.02;
   float band = exp(-pow((q.y - low) / mix(34.0, 60.0, uHaze), 2.0)) * smoothstep(1050.0, 560.0, q.x);
   float lowField = exp(-pow((q.y - 560.0 + (q.x - 300.0) * 0.16) / 34.0, 2.0)) * smoothstep(900.0, 420.0, q.x) * 0.6;

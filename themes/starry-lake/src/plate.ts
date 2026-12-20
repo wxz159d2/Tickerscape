@@ -1,26 +1,13 @@
-// Bundled artwork for starry-lake (ADR 0014 & ADR 0019):
-// 2560x1440 background plate, 2560x1440 lossless masks, boat sprite, and tight-cropped
-// edge-padded foreground pine & reed layers.
+// Bundled artwork for starry-lake (ADR 0014): 2560x1440 plate, packed masks, and boat sprite.
 import boatUrl from "../assets/boat.webp";
-import plateUrl from "../assets/lake-plate.webp";
 import masksUrl from "../assets/masks.webp";
-import pinesLeftUrl from "../assets/pines-left.webp";
-import pinesRightUrl from "../assets/pines-right.webp";
-import reedsRightUrl from "../assets/reeds-right.webp";
+import plateUrl from "../assets/lake-plate.webp";
 
 export interface StarryLakePlate {
   plate: HTMLImageElement;
   masks: HTMLImageElement;
   boat: HTMLImageElement;
-  pinesLeft: HTMLImageElement;
-  pinesRight: HTMLImageElement;
-  reedsRight: HTMLImageElement;
 }
-
-/** Tight-cropped foreground cutout boxes in WebGL bottom-up UV space [x0, y0, x1, y1]. */
-export const PINES_LEFT_UV_BOX: [number, number, number, number] = [0.0, 0.3153, 0.2461, 0.9611];
-export const PINES_RIGHT_UV_BOX: [number, number, number, number] = [0.8023, 0.3889, 1.0, 0.7431];
-export const REEDS_RIGHT_UV_BOX: [number, number, number, number] = [0.7547, 0.0, 1.0, 0.3347];
 
 /** Boat placement in WebGL bottom-up UV coordinates of `lake-plate.webp`. */
 export const BOAT_UV_BOX = {
@@ -56,17 +43,12 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 export function loadPlate(): Promise<StarryLakePlate> {
   if (loaded) return Promise.resolve(loaded);
   if (!inflight) {
-    inflight = Promise.all([
-      loadImage(plateUrl),
-      loadImage(masksUrl),
-      loadImage(boatUrl),
-      loadImage(pinesLeftUrl),
-      loadImage(pinesRightUrl),
-      loadImage(reedsRightUrl),
-    ]).then(([plate, masks, boat, pinesLeft, pinesRight, reedsRight]) => {
-      loaded = { plate, masks, boat, pinesLeft, pinesRight, reedsRight };
-      return loaded;
-    });
+    inflight = Promise.all([loadImage(plateUrl), loadImage(masksUrl), loadImage(boatUrl)]).then(
+      ([plate, masks, boat]) => {
+        loaded = { plate, masks, boat };
+        return loaded;
+      },
+    );
   }
   return inflight;
 }
@@ -85,10 +67,12 @@ export function coverFit(
   canvasAspect: number,
 ): { scale: [number, number]; offset: [number, number] } {
   if (canvasAspect >= plateAspect) {
+    // Ultrawide (21:9, 32:9): crop top/bottom slightly; stays exact [0.5, 0.5] at 16:9
     const sy = plateAspect / canvasAspect;
     const offsetY = 0.5 - (1 - sy) * 0.08;
     return { scale: [1, sy], offset: [0.5, offsetY] };
   }
+  // Narrow or vertical (16:10, 9:16): crop left/right, center around moon + lake + boat
   const sx = canvasAspect / plateAspect;
   const offsetX = 0.5 + (1 - sx) * 0.09;
   return { scale: [sx, 1], offset: [offsetX, 0.5] };

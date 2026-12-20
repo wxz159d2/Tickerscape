@@ -1,7 +1,7 @@
 import * as G from "@tickerscape/theme-sdk/webgl";
 import type { DuskFieldParams } from "./index.ts";
 import { Flock, MAX_BIRDS, toPicture } from "./flock.ts";
-import { CLOUD_FS, PICTURE_FS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
+import { AIR_FS, CLOUD_FS, PICTURE_FS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
 
 const MOTES = 90;
 
@@ -24,7 +24,9 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
   private readonly wind = new G.WindField();
   private readonly flock = new Flock();
   private readonly motes: Mote[];
+  private readonly air: G.Program;
   private cloudMap: G.Target;
+  private airMap: G.Target;
   private time = 0;
 
   constructor(gl: WebGL2RenderingContext, field: HTMLImageElement, masks: HTMLImageElement) {
@@ -35,11 +37,13 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
     this.plate = G.createImageTexture(gl, field, true);
     this.masks = G.createImageTexture(gl, masks, false);
     this.clouds = G.createProgram(gl, CLOUD_FS);
+    this.air = G.createProgram(gl, AIR_FS);
     this.picture = G.createProgram(gl, PICTURE_FS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.sprites = new G.QuadBatch(gl, MAX_BIRDS + MOTES, [4, 4]);
     this.empty = gl.createVertexArray();
-    this.cloudMap = this.createCloudMap();
+    this.cloudMap = this.createMap(2);
+    this.airMap = this.createMap(4);
     const rng = G.createRng(3);
     this.motes = Array.from({ length: MOTES }, () => ({
       x: rng() * 1700 - 50,
@@ -49,15 +53,17 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
     }));
   }
 
-  /** Clouds are soft, so half resolution is enough. */
-  private createCloudMap(): G.Target {
+  /** Clouds are soft, so half resolution is enough; beams, shadows and mist need a quarter. */
+  private createMap(divide: number): G.Target {
     const { drawingBufferWidth: w, drawingBufferHeight: h } = this.gl;
-    return G.createTarget(this.gl, Math.max(1, w >> 1), Math.max(1, h >> 1));
+    return G.createTarget(this.gl, Math.max(1, Math.round(w / divide)), Math.max(1, Math.round(h / divide)));
   }
 
   resize(): void {
     G.deleteTarget(this.gl, this.cloudMap);
-    this.cloudMap = this.createCloudMap();
+    G.deleteTarget(this.gl, this.airMap);
+    this.cloudMap = this.createMap(2);
+    this.airMap = this.createMap(4);
   }
 
   render(f: G.LivingFrame<DuskFieldParams>): void {
@@ -85,7 +91,9 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
     gl.bindVertexArray(this.empty);
     G.use(gl, this.clouds, this.cloudMap, shared);
     G.fill(gl);
-    G.use(gl, this.picture, null, { ...shared, uClouds: this.cloudMap });
+    G.use(gl, this.air, this.airMap, { ...shared, uClouds: this.cloudMap });
+    G.fill(gl);
+    G.use(gl, this.picture, null, { ...shared, uClouds: this.cloudMap, uAir: this.airMap });
     G.fill(gl);
 
     sprites.reset();

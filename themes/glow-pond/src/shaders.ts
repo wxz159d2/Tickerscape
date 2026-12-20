@@ -9,46 +9,72 @@ const vec3 TEAL = vec3(0.16, 1.0, 0.74);
 const vec3 AMBER = vec3(1.0, 0.60, 0.16);
 `;
 
-const LIGHTING_HELPER = /* glsl */ `
-vec3 nightGrade(float warmth) {
-  vec3 night = mix(vec3(0.46, 0.70, 1.14), vec3(1.0), smoothstep(0.0, 0.5, warmth));
-  return mix(night, vec3(1.30, 1.12, 0.84), smoothstep(0.5, 1.0, warmth));
-}
-
-vec3 fireflyLightAt(vec2 q, vec4 lights[14], float warmth) {
-  vec3 light = vec3(0.0);
-  for (int i = 0; i < 14; i++) {
-    vec4 l = lights[i];
-    float on = abs(l.z);
-    if (on < 0.001) continue;
-    vec3 baseTint = l.z > 0.0 ? AMBER : TEAL;
-    vec3 tint = mix(mix(TEAL, baseTint, 0.45), mix(baseTint, AMBER, 0.72), warmth);
-    float size = (l.w - 505.0) * 0.18 + 14.0;
-    vec2 d = q - l.xy;
-    light += tint * on * exp(-dot(d, d) / (size * size * 2.4));
-  }
-  return light / (1.0 + dot(light, vec3(0.33)) * 0.65);
+const LIGHT_GLSL = /* glsl */ `
+uniform vec4 uLights[14]; // x, y, light (negative is teal), water row below it
+vec3 lightTint(float sign) {
+  vec3 base = sign > 0.0 ? AMBER : TEAL;
+  return mix(mix(TEAL, base, 0.45), mix(base, AMBER, 0.72), uWarmth);
 }
 `;
 
+const GRADE_GLSL = /* glsl */ `
+${TONEMAP_GLSL}
+vec3 grade(vec3 c) {
+  vec3 night = mix(vec3(0.46, 0.70, 1.14), vec3(1.0), smoothstep(0.0, 0.5, uWarmth));
+  night = mix(night, vec3(1.30, 1.12, 0.84), smoothstep(0.5, 1.0, uWarmth));
+  c *= night * mix(0.68, 1.18, uWarmth);
+  return tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.14)), gl_FragCoord.xy, uTime);
+}
+// Light adds up, but many insects together never burn the picture out.
+vec3 tame(vec3 light) { return light / (1.0 + dot(light, vec3(0.33)) * 0.65); }
+`;
+
 /**
- * Pass 1: Clean background plate (`pond.webp`, 2560x1440 RGB).
- * Renders starry sky, clouds, moonlight halo, water ripples/rings, preserved lily pad drift,
- * opening water lilies, firefly water reflections, and drifting pond mist.
- * Foreground trunks and fox+log are drawn in separate RGBA passes on top of the mist,
- * so no edge-mask hacks or background foliage/fox UV warps are needed here.
+ * Everything soft and slow, drawn at a quarter of the size: R cloud, G dappled
+ * moonlight, B wisps of mist. Nothing here has an edge, so nobody can tell.
  */
+export const FIELDS_FS = /* glsl */ `${HEAD}
+in vec2 uv;
+out vec4 o;
+${FOG_GLSL}
+void main() {
+  vec2 q = tsPicture(uv);
+  float cloud = tsFbm(vec2(q.x * 0.0021 - uPhase * 0.16, q.y * 0.0035 + uTime * 0.012));
+  float dapple = 0.72 + 0.56 * tsFbm(q * 0.0036 - vec2(uPhase * 0.24, uTime * 0.02));
+  vec2 flow = vec2(uPhase * 0.55, uTime * 0.02);
+  vec2 fq = q * vec2(0.0034, 0.0105);
+  o = vec4(cloud, dapple, tsFbm(fq - flow + tsFbm(fq * 1.9 + flow * 0.4) * 0.9), 1.0);
+}
+`;
+
+/** Firefly light falling on the scene, also at a quarter of the size. */
+export const LIGHT_FS = /* glsl */ `${HEAD}
+${LIGHT_GLSL}
+in vec2 uv;
+out vec4 o;
+void main() {
+  vec2 q = tsPicture(uv);
+  vec3 light = vec3(0.0);
+  for (int i = 0; i < 14; i++) {
+    vec4 l = uLights[i];
+    float size = (l.w - 505.0) * 0.18 + 14.0;
+    vec2 d = q - l.xy;
+    light += lightTint(l.z) * abs(l.z) * exp(-dot(d, d) / (size * size * 2.4));
+  }
+  o = vec4(light, 1.0);
+}
+`;
+
+/** Positions are pixels of a 1600x900 view of the painting, y down. */
 export const PICTURE_FS = /* glsl */ `${HEAD}
-uniform sampler2D uPlate, uMasks;
-uniform vec4 uLights[14]; // x, y, light (negative is teal), water row below it
+uniform sampler2D uPlate, uMasks, uFields, uLight;
 uniform vec4 uRings[5];   // x, y, age, strength
 uniform vec4 uLilies[8];  // x, y, radius, opening
 in vec2 uv;
 out vec4 o;
 ${FOG_GLSL}
-${TONEMAP_GLSL}
-${LIGHTING_HELPER}
-
+${LIGHT_GLSL}
+${GRADE_GLSL}
 // Slope of small travelling waves; p is in metres on the water.
 vec2 ripple(vec2 p, float t) {
   vec2 e = vec2(0.14, 0.0);
@@ -65,7 +91,14 @@ void main() {
   vec2 q = tsPicture(uv);
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
   float water = m.r, near = m.b;
-  vec2 src = q;
+  vec3 field = texture(uFields, uv).rgb;
+
+  // Edge-safe micro-rustle for hanging leaves: clamped inside m.g so sky/water never bleed into foliage
+  float gust = sin(q.x * 0.006 - uPhase * 1.8 + q.y * 0.002) * 0.6 + sin(q.x * 0.017 - uPhase * 3.0) * 0.4;
+  float shiver = tsValueNoise(q * 0.028 + vec2(uPhase * 2.0, 0.0)) - 0.5;
+  vec2 leafCand = q - vec2(uWind * (1.0 + gust) * 2.2 + shiver * 1.1 * uWind, gust * uWind * 0.8) * m.g;
+  float candLeaf = texture(uMasks, tsTexel(leafCand)).g;
+  vec2 src = mix(q, leafCand, smoothstep(0.12, 0.55, candLeaf) * smoothstep(0.12, 0.55, m.g));
 
   // Lily pads lie on the water and ride its slow swell together, so their outlines stay whole.
   float pads = smoothstep(560.0, 600.0, q.y) * smoothstep(900.0, 1000.0, q.x) * (1.0 - near * 0.8);
@@ -94,15 +127,14 @@ void main() {
       slope += d / max(dist, 1.0) * wave * 2.6;
     }
     vec2 moved = src + slope * vec2(5.0, 9.0) * (0.25 + t);
-    // Do not pull lily pads into the open water.
+    // Do not pull pads into the open water.
     src = mix(src, moved, water * texture(uMasks, tsTexel(moved)).r);
   }
 
   vec2 st = tsTexel(src);
   vec3 c = texture(uPlate, st).rgb;
 
-  vec3 night = nightGrade(uWarmth);
-  float cloud = tsFbm(vec2(q.x * 0.0021 - uPhase * 0.16, q.y * 0.0035 + uTime * 0.012));
+  float cloud = field.r;
   float veil = smoothstep(0.58 - 0.48 * (1.0 - uWarmth), 0.92, cloud + 0.14);
 
   if (near < 0.2) {
@@ -115,13 +147,13 @@ void main() {
     vec3 cloudy = soft * 1.25 + vec3(0.010, 0.016, 0.026);
     c = mix(c, cloudy, veil * 0.75 * (1.0 - near * 5.0));
   }
-
-  // Moonlight halo and living dappled light sweeping across the far treeline.
+  // Moonlight: a halo in thin cloud, and living dappled light sweeping across leaves & fur.
   float moon = 1.0 - veil * 0.72;
   vec3 moonTone = mix(vec3(0.24, 0.36, 0.46), vec3(0.46, 0.40, 0.28), uWarmth);
   c += moonTone * exp(-length(q - vec2(955.0, 118.0)) / 108.0) * (0.12 + 0.26 * cloud) * moon * (1.0 - near);
-  float dapple = 0.72 + 0.56 * tsFbm(q * 0.0036 - vec2(uPhase * 0.24, uTime * 0.02));
-  c *= mix(1.0, dapple, smoothstep(0.15, 0.4, near) * 0.55);
+  c *= mix(1.0, field.g, smoothstep(0.15, 0.4, near) * 0.78);
+  // Subtle wind-shimmer sheen across hanging leaves (motion via light, not edge-smearing warp)
+  c *= 1.0 + m.g * (0.10 + 0.14 * gust) * uWind * moon;
 
   if (water > 0.01) {
     c *= clamp(1.0 + slope.y * 0.18 * water, 0.58, 1.55);
@@ -131,148 +163,48 @@ void main() {
     c += glintCol * glint * mix(0.16, 0.44, uWarmth) * moon * water;
   }
 
-  // Firefly light falls on shoreline, lilies, and runs across the open pond water.
-  vec3 light = vec3(0.0);
-  for (int i = 0; i < 14; i++) {
-    vec4 l = uLights[i];
-    float on = abs(l.z);
-    if (on < 0.001) continue;
-    vec3 baseTint = l.z > 0.0 ? AMBER : TEAL;
-    vec3 tint = mix(mix(TEAL, baseTint, 0.45), mix(baseTint, AMBER, 0.72), uWarmth);
-    float size = (l.w - 505.0) * 0.18 + 14.0;
-    vec2 d = q - l.xy;
-    light += tint * on * exp(-dot(d, d) / (size * size * 2.4));
-    vec2 r = q - vec2(l.x + slope.x * 8.0, l.w);
-    light += tint * on * water * 0.9 * exp(-pow(r.x / (size * 0.58), 2.0) - pow(r.y / (size * 1.55), 2.0)) * clamp(0.5 + slope.y, 0.0, 1.45);
+  // Firefly light falls on leaves, fur and wood, and runs across the water.
+  // Mood smoothly shifts firefly illumination from cool teal (crash) to warm amber-gold (rally).
+  vec3 light = texture(uLight, uv).rgb;
+  if (water > 0.01) {
+    for (int i = 0; i < 14; i++) {
+      vec4 l = uLights[i];
+      float size = (l.w - 505.0) * 0.18 + 14.0;
+      vec2 r = (q - vec2(l.x + slope.x * 8.0, l.w)) / (size * vec2(0.58, 1.55));
+      light += lightTint(l.z) * abs(l.z) * water * 0.9 * exp(-dot(r, r)) * clamp(0.5 + slope.y, 0.0, 1.45);
+    }
   }
-  light = light / (1.0 + dot(light, vec3(0.33)) * 0.65);
+  light = tame(light);
   c += c * light * mix(1.4, 2.4, uWarmth) + light * mix(0.010, 0.022, uWarmth);
   c += mix(vec3(0.32, 0.58, 0.95), vec3(0.96, 0.78, 0.46), uWarmth) * bloom * 0.38 + c * bloom * 1.65;
 
-  // Drifting pond mist lies on the far water and flows cleanly BEHIND the near trunks & fox+log.
-  vec2 flow = vec2(uPhase * 0.55, uTime * 0.02);
-  vec2 fq = q * vec2(0.0034, 0.0105);
-  float wisp = tsFbm(fq - flow + tsFbm(fq * 1.9 + flow * 0.4) * 0.9);
+  // Mist lies on the far water and drifts between the trunks, behind the fox (denser on crash).
+  float wisp = field.b;
   float bank = blob(q - vec2(q.x, 500.0), vec2(1.0, 68.0)) + 0.42 * blob(q - vec2(q.x, 610.0), vec2(1.0, 78.0)) * water;
-  float fog = smoothstep(0.30, 0.84, wisp) * bank * (0.35 + (1.0 - uWarmth) * 0.55 + 1.0 * uMist);
+  float fog = smoothstep(0.30, 0.84, wisp) * bank * (0.35 + (1.0 - uWarmth) * 0.55 + 1.0 * uMist) * smoothstep(0.72, 0.40, near);
   vec3 fogColour = mix(vec3(0.075, 0.140, 0.210), vec3(0.145, 0.175, 0.165), uWarmth) * (0.75 + 0.6 * wisp) * moon + light * 0.045;
   c = mix(c, fogColour, clamp(fog, 0.0, 0.90));
 
-  c *= night * mix(0.68, 1.18, uWarmth);
-  o = vec4(tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.14)), gl_FragCoord.xy, uTime), 1.0);
+  o = vec4(grade(c), 1.0);
 }
 `;
 
 /**
- * Pass 2: Near framing tree trunks (`trunk-left.webp`, `trunk-right.webp`) rendered on
- * tight-cropped MeshGrid quads. Trunks and roots remain anchored while overhanging
- * willow fronds and upper canopy tips sway gently in the breeze.
- */
-export const TRUNK_VS = /* glsl */ `${HEAD}
-layout(location = 0) in vec2 aLocal;
-uniform vec4 uRect; // x, y, w, h in 1600x900 picture space
-uniform float uSide; // -1.0 = left trunk, +1.0 = right willow trunk
-out vec2 vUv;
-out vec2 vQ;
-out float vSway;
-${DEFORM_GLSL}
-
-void main() {
-  vec2 q = tsMeshPoint(aLocal, uRect);
-  vUv = vec2(aLocal.x, 1.0 - aLocal.y);
-  float swayMask = 0.0;
-  vec2 disp = vec2(0.0);
-
-  if (uSide > 0.0) {
-    // Right willow: anchor solid trunk & roots (aLocal.x > 0.65); sway hanging fronds on left/top
-    float frondMask = smoothstep(0.68, 0.36, aLocal.x) * smoothstep(0.76, 0.52, aLocal.y);
-    vec3 w = tsPinClothWave(
-      q,
-      vec2(q.x, uRect.y),
-      vec2(0.0, 1.0),
-      260.0,
-      uPhase * 2.1 + q.x * 0.015,
-      0.014,
-      (1.8 + 4.2 * uWind),
-      0.0
-    );
-    disp = w.xy * frondMask;
-    swayMask = frondMask * w.z;
-  } else {
-    // Left tree: anchor trunk & roots (aLocal.x < 0.42); subtle breeze rustle on overhanging right canopy
-    float canopyMask = smoothstep(0.38, 0.72, aLocal.x) * smoothstep(0.62, 0.35, aLocal.y);
-    vec3 w = tsPinClothWave(
-      q,
-      vec2(uRect.x + 210.0, uRect.y + 80.0),
-      normalize(vec2(1.0, 0.25)),
-      380.0,
-      uPhase * 1.9 + q.y * 0.01,
-      0.012,
-      (1.2 + 2.8 * uWind),
-      0.0
-    );
-    disp = w.xy * canopyMask;
-    swayMask = canopyMask * w.z;
-  }
-
-  vec2 p = q + disp;
-  vQ = p;
-  vSway = swayMask;
-  gl_Position = tsClip(p);
-}
-`;
-
-export const TRUNK_FS = /* glsl */ `${HEAD}
-uniform sampler2D uLayer;
-uniform vec4 uLights[14];
-in vec2 vUv;
-in vec2 vQ;
-in float vSway;
-out vec4 o;
-${FOG_GLSL}
-${TONEMAP_GLSL}
-${LIGHTING_HELPER}
-
-void main() {
-  vec4 tex = texture(uLayer, vUv);
-  if (tex.a < 0.008) discard;
-  vec3 c = tex.rgb;
-
-  float cloud = tsFbm(vec2(vQ.x * 0.0021 - uPhase * 0.16, vQ.y * 0.0035 + uTime * 0.012));
-  float veil = smoothstep(0.58 - 0.48 * (1.0 - uWarmth), 0.92, cloud + 0.14);
-  float moon = 1.0 - veil * 0.72;
-  float dapple = 0.72 + 0.56 * tsFbm(vQ * 0.0036 - vec2(uPhase * 0.24, uTime * 0.02));
-  c *= mix(1.0, dapple, 0.65);
-  c *= 1.0 + vSway * 0.08 * moon;
-
-  vec3 light = fireflyLightAt(vQ, uLights, uWarmth);
-  c += c * light * mix(1.4, 2.4, uWarmth) + light * mix(0.010, 0.022, uWarmth);
-
-  c *= nightGrade(uWarmth) * mix(0.68, 1.18, uWarmth);
-  vec3 outRgb = tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.14)), gl_FragCoord.xy, uTime);
-  o = vec4(outRgb, tex.a);
-}
-`;
-
-/**
- * Pass 3: Foreground fox & mossy fallen log (`fox-log.webp`) rendered on a tight-cropped
- * MeshGrid(32, 24). Keeps paws and mossy log anchored while animating subtle torso
- * breathing, head tracking toward the friend firefly, ear flicks, tail sway, and eyelid blink.
+ * The fox is its own layer on a fine mesh: it breathes, follows the friend firefly
+ * with its head, flicks its ears, sways its tail and blinks. Its paws stay put.
  */
 export const FOX_VS = /* glsl */ `${HEAD}
 layout(location = 0) in vec2 aLocal;
 uniform vec4 uRect; // x, y, w, h in 1600x900 picture space
 uniform vec4 uFox;  // breath, head angle, blink, tail
 uniform vec2 uEars;
-out vec2 vUv;
-out vec2 vQ;
-out vec2 vOrigQ;
+out vec2 vUv, vQ, vRest;
 ${DEFORM_GLSL}
 
 void main() {
   vec2 q = tsMeshPoint(aLocal, uRect);
   vUv = vec2(aLocal.x, 1.0 - aLocal.y);
-  vOrigQ = q;
+  vRest = q;
 
   // Keep paws, mossy fallen log, and lower-left ferns 100% anchored.
   float aboveLog = smoothstep(615.0, 565.0, q.y);
@@ -307,17 +239,12 @@ void main() {
 `;
 
 export const FOX_FS = /* glsl */ `${HEAD}
-uniform sampler2D uLayer;
+uniform sampler2D uLayer, uFields, uLight;
 uniform vec4 uRect;
 uniform vec4 uFox;
-uniform vec4 uLights[14];
-in vec2 vUv;
-in vec2 vQ;
-in vec2 vOrigQ;
+in vec2 vUv, vQ, vRest;
 out vec4 o;
-${FOG_GLSL}
-${TONEMAP_GLSL}
-${LIGHTING_HELPER}
+${GRADE_GLSL}
 
 vec2 turn(vec2 q, vec2 c, float a) {
   vec2 d = q - c;
@@ -331,11 +258,11 @@ void main() {
 
   // Natural eyelid blink: fur from above the eye slides down over it.
   if (uFox.z > 0.01) {
-    vec2 e = turn(vOrigQ, vec2(590.0, 453.5), -0.18) - vec2(590.0, 453.5);
+    vec2 e = turn(vRest, vec2(590.0, 453.5), -0.18) - vec2(590.0, 453.5);
     float eye = smoothstep(1.25, 0.95, length(e / vec2(11.5, 8.5)));
     if (eye > 0.001) {
       float lid = mix(-9.0, 5.5, uFox.z);
-      vec2 furQ = vec2(vOrigQ.x - 2.0, 438.0 + e.y * 0.4);
+      vec2 furQ = vec2(vRest.x - 2.0, 438.0 + e.y * 0.4);
       vec2 furLocal = (furQ - uRect.xy) / uRect.zw;
       vec3 fur = texture(uLayer, vec2(furLocal.x, 1.0 - furLocal.y)).rgb;
       c = mix(c, fur, eye * smoothstep(lid + 1.2, lid - 1.2, e.y));
@@ -343,15 +270,11 @@ void main() {
     }
   }
 
-  float dapple = 0.72 + 0.56 * tsFbm(vQ * 0.0036 - vec2(uPhase * 0.24, uTime * 0.02));
-  c *= mix(1.0, dapple, 0.72);
-
-  vec3 light = fireflyLightAt(vQ, uLights, uWarmth);
+  vec2 at = (tsTexel(vQ) - uOffset) / uScale + 0.5;
+  c *= mix(1.0, texture(uFields, at).g, 0.78);
+  vec3 light = tame(texture(uLight, at).rgb);
   c += c * light * mix(1.4, 2.4, uWarmth) + light * mix(0.010, 0.022, uWarmth);
-
-  c *= nightGrade(uWarmth) * mix(0.68, 1.18, uWarmth);
-  vec3 outRgb = tsDither(tsLinearToSrgb(tsSoftShoulder(c, 0.14)), gl_FragCoord.xy, uTime);
-  o = vec4(outRgb, tex.a);
+  o = vec4(grade(c) * tex.a, tex.a);
 }
 `;
 
@@ -396,8 +319,7 @@ void main() {
     o = vec4(leaf * a, a);
     return;
   }
-  // Background-depth occlusion (distant treeline & bottom-right reeds).
-  // Near trunks and fox+log occlude back-layer fireflies via real RGBA alpha layering.
+  // Hidden by whatever stands nearer than the insect.
   float open = 1.0 - smoothstep(vNear - 0.02, vNear + 0.14, m.b);
   vec2 p = vP;
   float strength = vLook.z * open;
