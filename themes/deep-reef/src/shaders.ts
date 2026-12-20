@@ -120,7 +120,7 @@ void main() {
   // Clouds of fine sediment.
   c = mix(c, open * 1.25 + vec3(0.003, 0.008, 0.009), smoothstep(0.42, 0.82, soft.b) * smoothstep(1.8, 7.0, z) * (0.05 + 0.42 * uMurk));
 
-  c += vec3(0.16, 0.52, 0.58) * soft.a * (1.0 - exp(-min(z, 16.0) * 0.13)) * uLight * uLight * 0.95 * (1.0 - 0.52 * uMurk);
+  c += vec3(0.16, 0.52, 0.58) * soft.a * (1.0 - exp(-max(min(z, 16.0) - 1.6, 0.0) * 0.14)) * uLight * uLight * 0.95 * (1.0 - 0.52 * uMurk);
   // Sunlight breaks on the surface far above.
   float top = exp(-max(q.y, 0.0) / 76.0) * exp(-pow((q.x - 480.0) / 640.0, 2.0));
   float glitter = 0.35 + 0.9 * tsValueNoise(vec2(q.x * 0.016 + uTime * 0.35, q.y * 0.05 - uTime * 0.2));
