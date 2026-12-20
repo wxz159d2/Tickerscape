@@ -5,6 +5,8 @@
 
 **2026-12-16 起由 antigravity 負責所有開發，claude 負責審查。工作順序見[持續工作單](WORK-antigravity.md)；下表標為 claude 的未完成任務一併移交。**
 
+**2026-12-20 起，human 指示由 claude 接手主題拆層與效能工作（W08k）**，`themes/` 與 `packages/theme-sdk/` 的相關修改由 claude 進行；需要新圖時由 claude 提供 prompt、human 生成。
+
 ## 起步（先做）
 
 | 編號 | 任務 | 負責 | 依賴 | 狀態 | 分支 |
@@ -37,6 +39,7 @@
 | W08e | 水族箱與韭菜田改為底圖加即時繪製（G3-C、G2-B） | antigravity | W08c、W08d | 完成 | antigravity/W08e-aquarium-live、antigravity/W08e-leek-live |
 | W08g | 韭菜與魚改用真實素材，見[工作單](WORK-2026-12-16-sprites.md)。階段 1 素材候選待審；階段 2 接入 `themes/leek-field/`、`themes/aquarium/` | antigravity | W08e | 完成 | 素材已接入，並由 W08h 第 0b、0c 步重做 |
 | W08h | **最優先**：星夜湖畔、螢光池、旅人、黃昏田野、深海礁岩做成會動的內建主題，見[優先工作單](WORK-2026-12-17-living-themes.md) | claude | W08d | 待審 | 第 0、0b、0c 步已合併（#66、#68、#69）；五款主題由 claude 依 human 指示完成，分支 claude/W08h-living-themes |
+| W08k | 主題拆層與降低繪圖負荷。旅人已合併；螢光池、星夜湖畔重做，八款主題降載待審；黃昏田野的植物圖層等 human 生成素材 | claude | W08h | 待審 | claude/W08k-5-themes |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |

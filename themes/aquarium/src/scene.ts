@@ -6,7 +6,16 @@ import * as G from "@tickerscape/theme-sdk/webgl";
 import { PostPipeline, QualityTierSelector, WindField } from "@tickerscape/theme-sdk/webgl";
 import { ReefSimulation, TOTAL_DUST } from "./boids.ts";
 import type { AquariumPlate } from "./plate.ts";
-import { DUST_FS, DUST_VS, FINAL_FS, FISH_FS, FISH_VS, LENS_FS, REEF_FS } from "./shaders.ts";
+import {
+  DUST_FS,
+  DUST_VS,
+  FINAL_FS,
+  FISH_FS,
+  FISH_VS,
+  LENS_FS,
+  LENS_OPTIONS,
+  REEF_FS,
+} from "./shaders.ts";
 
 export interface AquariumFrame {
   activity: number;
@@ -178,9 +187,7 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
     const h = gl.drawingBufferHeight;
     const aspect = w / Math.max(1, h);
     const fit: [number, number] =
-      aspect > this.plateAspect
-        ? [1, this.plateAspect / aspect]
-        : [aspect / this.plateAspect, 1];
+      aspect > this.plateAspect ? [1, this.plateAspect / aspect] : [aspect / this.plateAspect, 1];
 
     // Map buoyancy + clarity into underwater sunlight brightness so rally is luminous and crash moody.
     const light = Math.max(0.08, Math.min(1, f.buoyancy * 0.65 + f.clarity * 0.45));
@@ -231,11 +238,12 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
     G.resolveMultisampled(gl, this.post.ms, this.post.scene);
 
     // 3. Shared lens DoF + volumetric sunlit water shafts -> post.dof
-    const dofSamples = currentTier === "high" ? 40 : currentTier === "medium" ? 22 : 12;
+    gl.bindVertexArray(this.emptyVao);
+    const blur = this.post.lensBlur(currentTier, LENS_OPTIONS);
     G.use(gl, this.lensProg, this.post.dof, {
       ...shared,
       uTex: this.post.scene,
-      uSamples: dofSamples,
+      uBlur: blur,
     });
     gl.bindVertexArray(this.emptyVao);
     G.fill(gl);

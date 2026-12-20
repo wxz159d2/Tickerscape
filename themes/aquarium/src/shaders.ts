@@ -2,7 +2,7 @@
 // Shares one 3D camera, physical water light absorption, world-space caustics,
 // species-specific 3D fish silhouettes with translucent fluttering fins, and DoF/bloom.
 
-import { TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
+import { DEFOCUS_GLSL, TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
 
 const HEAD = /* glsl */ `#version 300 es
 precision highp float;
@@ -201,37 +201,18 @@ void main() {
 }
 `;
 
+/** The lens, shared with the half-size blur: focus distance, near and far strength. */
+export const LENS_OPTIONS = { focus: 4.2, nearScale: 16, farScale: 11 } as const;
+
 export const LENS_FS = /* glsl */ `${HEAD}
-uniform sampler2D uTex;
-uniform float uSamples;
+uniform sampler2D uTex, uBlur;
 in vec2 uv;
 out vec4 o;
-
-const float FOCUS = 4.2;
-float coc(float z) {
-  float d = 1.0 / FOCUS - 1.0 / max(z, 0.4);
-  return min(uRes.y / 1080.0 * (d > 0.0 ? d * 11.0 : -d * 16.0), 16.0);
-}
+${DEFOCUS_GLSL}
 
 void main() {
   vec4 c = texture(uTex, uv);
-  float cc = coc(c.a);
-  float total = 1.0;
-  float R = max(cc, 8.0 * uRes.y / 1080.0);
-  vec3 sum = c.rgb;
-  int count = int(uSamples);
-  for (int i = 1; i < 40; i++) {
-    if (i >= count) break;
-    float r = sqrt(float(i) / max(uSamples, 1.0)) * R;
-    float a = float(i) * 2.39996;
-    vec4 s = texture(uTex, uv + vec2(cos(a), sin(a)) * r / uRes);
-    float sc = coc(s.a);
-    if (s.a > c.a) sc = min(sc, cc);
-    float w = smoothstep(r - 0.8, r + 0.8, sc);
-    sum += s.rgb * w;
-    total += w;
-  }
-  vec3 col = sum / total;
+  vec3 col = tsDefocus(c, uBlur, uv, uRes, ${LENS_OPTIONS.focus.toFixed(1)}, ${LENS_OPTIONS.nearScale.toFixed(1)}, ${LENS_OPTIONS.farScale.toFixed(1)});
 
   // Volumetric sunlit shafts: deeper pixels accumulate more water column in front.
   vec2 q = vec2(uv.x * uAspect, uv.y);

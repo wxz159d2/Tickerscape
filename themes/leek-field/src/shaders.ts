@@ -67,6 +67,19 @@ vec3 sunLight() {
 vec3 skyLight() {
   return mix(vec3(0.14, 0.19, 0.28), vec3(0.34, 0.28, 0.30), warm()) * uDim;
 }
+
+// The air over the field, kept in a small map laid out like the view: log depth up,
+// the visible width across. R gust, G mist, B cloud shadow, A crop patches.
+const float NEAREST = 0.8;
+float mapHalfWidth(float z) { return z * uAspect / LENS * 1.12 + 0.6; }
+vec2 airUv(vec2 p) {
+  float z = max(p.y, 0.3);
+  return vec2(p.x / mapHalfWidth(z) * 0.5 + 0.5, log(z / NEAREST) / log(FAR / NEAREST));
+}
+vec2 airWorld(vec2 uv) {
+  float z = NEAREST * pow(FAR / NEAREST, uv.y);
+  return vec2((uv.x * 2.0 - 1.0) * mapHalfWidth(z), z);
+}
 vec3 gradePlate(vec3 c) {
   float l = dot(c, vec3(0.3, 0.6, 0.1));
   c = mix(c, l * vec3(0.64, 0.80, 1.08), (1.0 - warm()) * 0.82);
@@ -74,13 +87,65 @@ vec3 gradePlate(vec3 c) {
 }
 `;
 
+/** Draws the air map; everything that samples it shares one wind, mist and cloud cover. */
+export const AIR_FS = /* glsl */ `${HEAD}
+in vec2 uv;
+out vec4 o;
+void main() {
+  vec2 p = airWorld(uv);
+  o = vec4(
+    gust(p),
+    fbm(p * 0.09 - vec2(uWindPhase * 0.22 + uTime * 0.04, 0.0)),
+    0.55 + 0.45 * smoothstep(0.25, 0.62, fbm(p * 0.35 - uWindPhase * 0.12)),
+    0.65 + 0.7 * fbm(p * vec2(0.5, 0.22))
+  );
+}
+`;
+
+/** Metres covered by one repeat of the soil texture. */
+export const SOIL_TILE = 4;
+
+/**
+ * A repeating patch of soil, drawn once: R height, G clods, B pebbles, A straw.
+ * Its mipmaps also keep the far field from shimmering.
+ */
+export const SOIL_TILE_FS = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 o;
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise(vec2 cells, float seed) {
+  vec2 p = uv * cells, i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec2 a = mod(i, cells) + seed, b = mod(i + 1.0, cells) + seed;
+  return mix(mix(hash(a), hash(vec2(b.x, a.y)), f.x), mix(hash(vec2(a.x, b.y)), hash(b), f.x), f.y);
+}
+float fbm(float cells, float seed) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    s += a * noise(vec2(cells), seed + float(i) * 17.0);
+    cells *= 2.0;
+    a *= 0.5;
+  }
+  return s;
+}
+void main() {
+  // Coarse clods + medium crumbs + fine grit, in metres.
+  float height = 0.044 * fbm(26.0, 0.0) + 0.015 * fbm(104.0, 31.0) + 0.005 * noise(vec2(312.0), 53.0);
+  o = vec4(height, fbm(88.0, 71.0), noise(vec2(248.0), 97.0), noise(vec2(112.0, 56.0), 113.0));
+}
+`;
+
 const HAZE = /* glsl */ `
-uniform sampler2D uPlate;
+uniform sampler2D uPlate, uAir;
 // Distance dissolves seamlessly into the plate's exact horizon colour in the same direction.
-vec3 haze(vec3 col, float z, vec2 world) {
+vec3 haze(vec3 col, float z, float mist) {
   vec2 uv = gl_FragCoord.xy / uRes;
   vec3 air = gradePlate(textureLod(uPlate, vec2(cover(uv).x, 0.47), 6.0).rgb);
-  float mist = fbm(world * 0.09 - vec2(uWindPhase * 0.22 + uTime * 0.04, 0.0));
   float density = 0.011 + uRain * 0.032;
   float a = 1.0 - exp(-density * z * (0.55 + mist * 1.1));
   float toSun = exp(-abs(cover(uv).x - 0.365) * 4.2);
@@ -98,9 +163,11 @@ void main() {
   vec3 col = gradePlate(texture(uPlate, cuv).rgb);
   // Subtle drifting high clouds in the sky so upper third breathes gently.
   float cloudMask = smoothstep(0.48, 0.88, cuv.y);
-  float cloud = fbm(vec2(cuv.x * 3.8 - uWindPhase * 0.09, cuv.y * 5.2));
-  vec3 cloudTint = mix(vec3(0.14, 0.18, 0.25), vec3(0.95, 0.74, 0.56), warm()) * uDim;
-  col = mix(col, cloudTint, smoothstep(0.40, 0.82, cloud) * cloudMask * (0.14 + uRain * 0.44));
+  if (cloudMask > 0.0) {
+    float cloud = fbm(vec2(cuv.x * 3.8 - uWindPhase * 0.09, cuv.y * 5.2));
+    vec3 cloudTint = mix(vec3(0.14, 0.18, 0.25), vec3(0.95, 0.74, 0.56), warm()) * uDim;
+    col = mix(col, cloudTint, smoothstep(0.40, 0.82, cloud) * cloudMask * (0.14 + uRain * 0.44));
+  }
   o = vec4(col, 120.0);
 }
 `;
@@ -125,13 +192,12 @@ export const SOIL_FS = /* glsl */ `${HEAD}${HAZE}
 in vec3 vPos;
 out vec4 o;
 
+uniform sampler2D uSoil;
+const float TILE = ${SOIL_TILE}.0;
+
 float soilHeight(vec2 p) {
-  float r = (p.x - uRow.y * p.y) / uRow.x;
-  // Furrowed rows + coarse clods + medium crumbs + fine grit
-  return 0.046 * cos(r * 6.2832)
-       + 0.044 * fbm(p * 6.5)
-       + 0.015 * fbm(p * 26.0)
-       + 0.005 * noise(p * 78.0);
+  // Furrowed rows + clods, crumbs and grit from the repeating patch
+  return 0.046 * cos((p.x - uRow.y * p.y) / uRow.x * 6.2832) + texture(uSoil, p / TILE).r;
 }
 
 void main() {
@@ -143,18 +209,20 @@ void main() {
   float h = soilHeight(p);
   vec3 n = normalize(vec3(h - soilHeight(p + vec2(e, 0.0)), e, h - soilHeight(p + vec2(0.0, e))));
 
-  float clods = fbm(p * 22.0);
-  float macro = fbm(p * 3.0);
+  vec4 air = texture(uAir, airUv(p));
+  vec4 soil = texture(uSoil, p / TILE);
+  float clods = soil.g;
+  // Broad variation that never repeats hides the tiling.
+  float macro = 0.62 * noise(p * 3.0) + 0.32 * noise(p * 7.1 + 17.0);
   vec3 earth = mix(vec3(0.026, 0.017, 0.011), vec3(0.088, 0.056, 0.036), clods * 0.68 + macro * 0.42);
 
   // Fine scattered pebbles and pale mineral flecks (visible near camera, fades with distance)
   float nearMask = 1.0 - smoothstep(4.0, 14.0, z);
-  float pebbleNoise = noise(p * 62.0);
-  float pebbles = smoothstep(0.76, 0.86, pebbleNoise) * nearMask;
+  float pebbles = smoothstep(0.76, 0.86, soil.b) * nearMask;
   earth = mix(earth, vec3(0.16, 0.14, 0.12), pebbles * 0.55);
 
   // Scattered dry fallen straw / chive litter between rows
-  float litter = smoothstep(0.72, 0.84, noise(p * vec2(28.0, 14.0) + vec2(clods * 2.0, 0.0))) * nearMask;
+  float litter = smoothstep(0.72, 0.84, soil.a) * nearMask;
   earth = mix(earth, vec3(0.11, 0.09, 0.045), litter * 0.42);
 
   vec3 S = sunDir();
@@ -178,25 +246,25 @@ void main() {
     0.2 + 0.6 * uGrowth,
     clamp(px * 1.6, 0.0, 1.0)
   );
-  float patches = 0.65 + 0.7 * fbm(p * vec2(0.5, 0.22));
-  float g = gust(p);
-  vec3 crop = mix(vec3(0.055, 0.075, 0.028), vec3(0.038, 0.105, 0.030), uGrowth) * patches;
-  crop *= skyLight() * 1.7 + sunLight() * (0.20 + 0.13 * g);
+  vec3 crop = mix(vec3(0.055, 0.075, 0.028), vec3(0.038, 0.105, 0.030), uGrowth) * air.a;
+  crop *= skyLight() * 1.7 + sunLight() * (0.20 + 0.13 * air.r);
   col = mix(col, crop, far * rowMask * (0.35 + 0.65 * uGrowth));
 
-  o = vec4(haze(col, z, p), z);
+  o = vec4(haze(col, z, air.g), z);
 }
 `;
 
 export const BLADE_VS = /* glsl */ `${HEAD}
 layout(location = 0) in vec4 a; // x, z, angle, length
 layout(location = 1) in vec4 b; // lean, width, seed, seed2
+uniform sampler2D uAir;
+uniform float uSegments;
 centroid out vec3 vPos, vN;
 centroid out vec4 vInfo; // along(t), across(side), canopy height, seed
 centroid out float vCover;
 
 void main() {
-  float t = float(gl_VertexID >> 1) / 7.0;
+  float t = float(gl_VertexID >> 1) / uSegments;
   float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
 
   // Continuous growth from freshly harvested stubble to dense lush rows
@@ -212,7 +280,7 @@ void main() {
   float L = canopy * a.w * alive * (1.0 - 0.78 * cutHere);
 
   vec2 dir = vec2(cos(a.z), sin(a.z));
-  float g = gust(a.xy);
+  float g = textureLod(uAir, airUv(a.xy), 0.0).r;
   float flutter = sin(uTime * (2.6 + b.w * 2.8) + b.w * 40.0) * 0.055 * (0.35 + uWind);
   vec2 push = dir * b.x * (0.48 + uGrowth * 0.72)
             + vec2(0.95, -0.12) * (g * (0.14 + uWind * 0.78))
@@ -287,8 +355,8 @@ void main() {
   leaf *= veins * keel;
 
   // Low-angle backlight & canopy occlusion
-  float cloudShadow = 0.55 + 0.45 * smoothstep(0.25, 0.62, fbm(vPos.xz * 0.35 - uWindPhase * 0.12));
-  float lit = exp(-max(0.0, 0.96 - h) * (1.6 + uGrowth * 2.8)) * cloudShadow;
+  vec4 air = texture(uAir, airUv(vPos.xz));
+  float lit = exp(-max(0.0, 0.96 - h) * (1.6 + uGrowth * 2.8)) * air.b;
   float ao = mix(0.16, 1.0, smoothstep(0.0, 0.85, h));
   float through = max(-dot(N, S), 0.0);
   float facing = pow(max(dot(-V, S), 0.0), 5.0);
@@ -304,9 +372,8 @@ void main() {
   col += (sunLight() * 0.012 * facing * lit + skyLight() * 0.055 * ao) * sheen * (1.0 + uRain * 2.4);
   col += (skyLight() * 0.9 + sunLight() * 0.18) * droplet * (0.55 + 0.45 * ao);
 
-  float g = gust(vPos.xz);
-  col *= 0.9 + 0.22 * g;
-  o = vec4(haze(col, vPos.z, vPos.xz), vPos.z);
+  col *= 0.9 + 0.22 * air.r;
+  o = vec4(haze(col, vPos.z, air.g), vPos.z);
 }
 `;
 
