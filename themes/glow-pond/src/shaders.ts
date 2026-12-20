@@ -100,17 +100,12 @@ void main() {
   float candLeaf = texture(uMasks, tsTexel(leafCand)).g;
   vec2 src = mix(q, leafCand, smoothstep(0.12, 0.55, candLeaf) * smoothstep(0.12, 0.55, m.g));
 
-  // Lily pads lie on the water and ride its slow swell together, so their outlines stay whole.
-  float pads = smoothstep(560.0, 600.0, q.y) * smoothstep(900.0, 1000.0, q.x) * (1.0 - near * 0.8);
-  src += vec2(sin(uTime * 0.6 + q.y * 0.02), sin(uTime * 0.85 + q.x * 0.013)) * vec2(1.3, 1.0) * pads * smoothstep(540.0, 800.0, q.y);
-
-  // Opening lilies: subtle core pulse + radiant bloom light halo
+  // Opening lilies glow; the painted flower itself stays whole and still.
   float bloom = 0.0;
   for (int i = 0; i < 8; i++) {
     vec4 l = uLilies[i];
     if (l.w <= 0.0) continue;
     vec2 d = q - l.xy;
-    src -= d * 0.065 * l.w * smoothstep(1.6, 0.6, length(d) / l.z);
     bloom += l.w * (blob(d, vec2(l.z * 0.95)) * 1.65 + 0.65 * blob(d, vec2(l.z * 3.6, l.z * 2.4)));
   }
 
@@ -127,7 +122,7 @@ void main() {
       slope += d / max(dist, 1.0) * wave * 2.6;
     }
     vec2 moved = src + slope * vec2(5.0, 9.0) * (0.25 + t);
-    // Do not pull pads into the open water.
+    // Pads and flowers are not in the water mask: they lie still and the ripples pass around them.
     src = mix(src, moved, water * texture(uMasks, tsTexel(moved)).r);
   }
 

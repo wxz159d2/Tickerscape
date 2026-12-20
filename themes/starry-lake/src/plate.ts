@@ -2,19 +2,22 @@
 import boatUrl from "../assets/boat.webp";
 import masksUrl from "../assets/masks.webp";
 import plateUrl from "../assets/lake-plate.webp";
+import shoreUrl from "../assets/shore.webp";
 
 export interface StarryLakePlate {
   plate: HTMLImageElement;
   masks: HTMLImageElement;
   boat: HTMLImageElement;
+  /** R distance from the waterline, G where the tide laps, B reeds in front of the boat. */
+  shore: HTMLImageElement;
 }
 
 /** Boat placement in WebGL bottom-up UV coordinates of `lake-plate.webp`. */
 export const BOAT_UV_BOX = {
-  x0: 0.6398,
-  x1: 0.8918,
-  y0: 0.0806,
-  y1: 0.2924,
+  x0: 0.6375,
+  x1: 0.8984,
+  y0: 0.0694,
+  y1: 0.3111,
 } as const;
 
 /** Key scene landmarks in WebGL bottom-up UV coordinates. */
@@ -43,12 +46,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 export function loadPlate(): Promise<StarryLakePlate> {
   if (loaded) return Promise.resolve(loaded);
   if (!inflight) {
-    inflight = Promise.all([loadImage(plateUrl), loadImage(masksUrl), loadImage(boatUrl)]).then(
-      ([plate, masks, boat]) => {
-        loaded = { plate, masks, boat };
-        return loaded;
-      },
-    );
+    inflight = Promise.all([
+      loadImage(plateUrl),
+      loadImage(masksUrl),
+      loadImage(boatUrl),
+      loadImage(shoreUrl),
+    ]).then(([plate, masks, boat, shore]) => {
+      loaded = { plate, masks, boat, shore };
+      return loaded;
+    });
   }
   return inflight;
 }

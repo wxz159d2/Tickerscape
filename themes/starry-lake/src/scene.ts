@@ -22,6 +22,7 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
   private readonly plateTex: G.Texture;
   private readonly masksTex: G.Texture;
   private readonly boatTex: G.Texture;
+  private readonly shoreTex: G.Texture;
   private readonly upperProg: G.Program;
   private readonly compositeProg: G.Program;
   private readonly plateAspect: number;
@@ -41,6 +42,7 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
     this.plateTex = G.createImageTexture(gl, plate.plate, true);
     this.masksTex = G.createImageTexture(gl, plate.masks, false);
     this.boatTex = G.createImageTexture(gl, plate.boat, true);
+    this.shoreTex = G.createImageTexture(gl, plate.shore, false);
 
     this.upperProg = G.createProgram(gl, UPPER_FS);
     this.compositeProg = G.createProgram(gl, COMPOSITE_FS);
@@ -97,12 +99,12 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
     G.fill(gl);
 
     // Boat buoyancy heave + gentle roll driven by the exact same lake swell / wind
-    const swell = windSample.phase * 1.55 + this.time * 0.95;
+    const swell = windSample.phase * 0.8 + this.time * 0.7;
     const waveScale = 0.45 + f.waves * 0.75;
     const boatHeave =
-      (Math.sin(swell) * 0.0052 + Math.sin(swell * 1.85 + 0.9) * 0.0022) * waveScale;
+      (Math.sin(swell) * 0.0026 + Math.sin(swell * 1.85 + 0.9) * 0.0009) * waveScale;
     const boatRoll =
-      (Math.cos(swell * 0.85 + 0.4) * 0.022 + Math.sin(swell * 1.6) * 0.009) * waveScale;
+      (Math.cos(swell * 0.85 + 0.4) * 0.01 + Math.sin(swell * 1.6) * 0.003) * waveScale;
 
     const fr = this.sky.fishRipple;
     const fishVec: [number, number, number, number] = fr.active
@@ -119,6 +121,7 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
       uUpper: this.upperTarget,
       uMasks: this.masksTex,
       uBoat: this.boatTex,
+      uShore: this.shoreTex,
       uFitScale: this.fit.scale,
       uFitOffset: this.fit.offset,
       uTime: this.time,
