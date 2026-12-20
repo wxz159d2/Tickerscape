@@ -77,6 +77,8 @@ void main() {
     sampleUv = mix(uv, cand, safe);
   }
 
+  // The sky mask follows the needles, so it has to bend with them.
+  skyMask = texture(uMasks, sampleUv).r;
   vec3 col = texture(uPlate, sampleUv).rgb;
 
   // Causal drifting moonlight cloud-shadow mottling across mountains & shoreline
@@ -94,21 +96,17 @@ void main() {
   col *= mix(vec3(1.0), moodTint, 0.65 + skyMask * 0.35);
   col *= mix(0.62, 1.18, uClarity);
 
-  if (skyMask > 0.01 || uv.y > 0.66) {
+  if (skyMask > 0.01) {
     // 1. Drifting night clouds (heavy storm deck on crash, parting crystal clear on rally)
     float cloudCover = clamp((1.0 - uClarity) * 0.92 + uMist * 0.38, 0.04, 0.96);
     float c1 = tsAdvectedFog(uv, 0.74, 0.26, vec2(uWindPhase * 0.14, 0.0), 4.0, cloudCover);
     float c2 = tsAdvectedFog(uv, 0.60, 0.20, vec2(uWindPhase * 0.22 + 3.1, 0.0), 6.2, cloudCover * 0.78);
     // Falling markets close the whole sky: the painted stars, Milky Way and moon go behind the deck.
     float storm = smoothstep(0.45, 0.08, uClarity);
-    // The mask is soft around the trees. Above the peaks, the blue of the painting tells sky from needles.
-    vec3 painted = texture(uPlate, sampleUv).rgb;
-    float blueSky = max(smoothstep(0.018, 0.034, painted.b - 0.4 * painted.g), smoothstep(0.70, 0.88, skyMask));
-    float open = mix(skyMask * skyMask, blueSky, smoothstep(0.66, 0.72, uv.y));
     vec2 deckAt = vec2(uv.x * 2.6 - uWindPhase * 0.10, uv.y * 5.2 + uTime * 0.006);
     float deck = tsFbm(deckAt + tsFbm(deckAt * 1.7 + 4.0) * 0.8);
     float cloudDensity = clamp((c1 + c2) * skyMask, 0.0, 0.92);
-    cloudDensity = max(cloudDensity, storm * mix(1.0, 0.80, smoothstep(0.50, 0.75, deck)) * open);
+    cloudDensity = max(cloudDensity, storm * mix(1.0, 0.80, smoothstep(0.50, 0.75, deck)) * skyMask);
     float skyOpen = 1.0 - cloudDensity * 0.84;
 
     // 2. Flowing Milky Way luminescence along diagonal band (0.42, 0.56) -> (0.76, 0.99)
@@ -219,6 +217,7 @@ out vec4 fragColor;
 uniform sampler2D uUpper;
 uniform sampler2D uMasks;
 uniform sampler2D uBoat;
+uniform sampler2D uShore; // R=distance from the waterline, G=where the tide laps, B=reeds in front of the boat
 uniform vec2 uFitScale;
 uniform vec2 uFitOffset;
 uniform float uTime;
@@ -236,23 +235,33 @@ ${WATER_REFLECTION_GLSL}
 ${FOG_GLSL}
 
 // Boat UV bounding box in plate coordinates (bottom-up)
-const vec2 BOAT_MIN = vec2(0.6398, 0.0806);
-const vec2 BOAT_MAX = vec2(0.8918, 0.2924);
+const vec2 BOAT_MIN = vec2(0.6375, 0.069444);
+const vec2 BOAT_MAX = vec2(0.8984375, 0.311111);
 const vec2 BOAT_PIVOT = vec2(0.766, 0.145);
 
-vec2 toBoatUv(vec2 puv, float heave, float roll, bool mirrorY) {
-  vec2 p = puv;
-  if (mirrorY) {
-    // Mirror below the boat's waterline
-    p.y = 0.142 + (0.142 - p.y);
-  }
-  p.y -= heave;
-  vec2 rel = p - BOAT_PIVOT;
+vec2 toBoatUv(vec2 puv, float heave, float roll) {
+  vec2 rel = puv - vec2(0.0, heave) - BOAT_PIVOT;
+  // Roll in real proportions, so the hull turns without shearing.
+  rel.x *= 1.7778;
   float cs = cos(roll);
   float sn = sin(roll);
   rel = vec2(rel.x * cs - rel.y * sn, rel.x * sn + rel.y * cs);
-  vec2 q = rel + BOAT_PIVOT;
-  return (q - BOAT_MIN) / (BOAT_MAX - BOAT_MIN);
+  rel.x /= 1.7778;
+  return (rel + BOAT_PIVOT - BOAT_MIN) / (BOAT_MAX - BOAT_MIN);
+}
+
+/**
+ * Long, low swells with level crests, in perspective: wide and slow near the viewer,
+ * fine and still near the horizon. x is the sideways slope, y the height.
+ */
+vec2 lakeSwell(vec2 p, float depth, float time) {
+  float z = 1.0 / (depth + 0.07);
+  vec2 w = vec2((p.x - 0.5) * z * 2.2, z * 1.6);
+  float n = tsValueNoise(vec2(w.x * 0.9 + time * 0.12, w.y * 1.7 - time * 0.16));
+  float a = sin(w.y * 8.0 + w.x * 0.5 + n * 3.6 + time * 0.9);
+  float b = sin(w.y * 17.0 - w.x * 1.1 + n * 5.2 + time * 1.3);
+  float c = sin(w.y * 37.0 + w.x * 2.3 - n * 7.0 + time * 1.9);
+  return vec2(b * 0.6 + c * 0.4, a * 0.58 + b * 0.28 + c * 0.14) * smoothstep(0.0, 0.40, depth);
 }
 
 vec3 acesToneMap(vec3 x) {
@@ -285,51 +294,74 @@ void main() {
 
   vec3 col = texture(uUpper, clamp(landUv, 0.001, 0.999)).rgb;
 
-  // Real-time mirrored lake reflection
+  vec3 shore = texture(uShore, clamp(puv, 0.001, 0.999)).rgb;
+  // Distance from the painted waterline in 1/1280 of the width; water is positive.
+  float sd = (shore.r - 0.50196) * 48.0;
+
   if (waterMask > 0.005) {
     const float HORIZON_Y = 0.425;
     float depth = clamp((HORIZON_Y - puv.y) / HORIZON_Y, 0.0, 1.0);
-    // Waves stay visibly alive even when calm/closed (floor 0.48)
-    float waveAmp = mix(0.48, 1.38, uWaves);
-    vec2 normal = tsWaterNormal(puv, depth, uWindPhase * 1.75 + uTime * 0.62, uWind, waveAmp);
+    // The water lies still against the banks and is free to move further out.
+    float openWater = smoothstep(0.0, 20.0, sd);
+    float waveAmp = mix(0.55, 1.45, uWaves);
+    vec2 normal = lakeSwell(puv, depth, uTime * 0.42 + uWindPhase * 0.4) * waveAmp;
 
-    // Expanding concentric ripples around the bobbing rowboat hull
-    float boatCycle1 = fract(uTime * 0.24);
-    float boatCycle2 = fract(uTime * 0.24 + 0.5);
-    float boatWake = tsRingRipple(puv, vec2(0.755, 0.145), 1.777, uTime, 0.05 + boatCycle1 * 0.14, 95.0) * (1.0 - boatCycle1)
-                   + tsRingRipple(puv, vec2(0.755, 0.145), 1.777, uTime, 0.05 + boatCycle2 * 0.14, 95.0) * (1.0 - boatCycle2);
-    normal += vec2(boatWake * 0.35, boatWake * 0.55) * mix(0.45, 1.0, uWaves);
+    // Rings spread slowly from the rocking hull
+    float ring1 = fract(uTime * 0.13);
+    float ring2 = fract(uTime * 0.13 + 0.5);
+    vec2 hull = vec2(0.755, 0.135);
+    float wake = tsRingRipple(puv, hull, 1.777, uTime * 0.4, 0.10 + ring1 * 0.14, 80.0) * ring1 * (1.0 - ring1)
+               + tsRingRipple(puv, hull, 1.777, uTime * 0.4, 0.10 + ring2 * 0.14, 80.0) * ring2 * (1.0 - ring2);
+    normal.y += wake * 1.6;
 
-    // Bonus: occasional fish-jump concentric ring ripple
+    // Occasional fish jump
     float fishGlint = 0.0;
     if (uFishRipple.w > 0.005) {
-      float fWave = tsRingRipple(puv, uFishRipple.xy, 1.777, uTime * 1.2, uFishRipple.z, 130.0) * uFishRipple.w;
-      normal += vec2(fWave * 0.6, fWave * 0.85);
-      fishGlint = max(0.0, fWave) * 0.45;
+      float fWave = tsRingRipple(puv, uFishRipple.xy, 1.777, uTime * 0.8, uFishRipple.z, 130.0) * uFishRipple.w;
+      normal += vec2(fWave * 0.4, fWave * 0.8);
+      fishGlint = max(0.0, fWave) * 0.35;
     }
 
+    // The painted lake already mirrors its own banks correctly, so it is what the swell moves.
+    // Reeds that stand in the water are painted into it, so the swell dies down around them.
+    float reeds = max(
+      smoothstep(1.0, 0.6, length((puv - vec2(0.587, 0.105)) / vec2(0.042, 0.095))),
+      smoothstep(1.0, 0.6, length((puv - vec2(0.850, 0.232)) / vec2(0.066, 0.090)))
+    );
+    vec2 shift = normal * vec2(0.0005, 0.0021) * openWater * (1.0 - reeds);
+    vec3 waterCol = texture(uUpper, clamp(puv + shift, 0.001, 0.999)).rgb;
+
+    // Only the living sky is mirrored on top: clouds, aurora and meteors, never trees or banks.
+    vec2 mirrored = clamp(vec2(puv.x + normal.x * 0.003, 2.0 * HORIZON_Y - puv.y + normal.y * 0.010), 0.002, 0.998);
+    // Read very softly: the outline of the trees must not be stamped on the water.
+    float skyThere = smoothstep(0.35, 1.0, textureLod(uMasks, mirrored, 6.0).r);
+    float sky = mix(0.60, 0.26, smoothstep(0.05, 0.42, uClarity)) + 0.26 * smoothstep(0.60, 0.92, uClarity);
     vec3 deepWater = mix(vec3(0.014, 0.032, 0.062), vec3(0.022, 0.045, 0.088), uClarity);
-    vec3 waterCol = tsWaterReflect(uUpper, puv, HORIZON_Y, normal, deepWater, uClarity);
+    // Under a closed sky the lake is as dark as its banks, so no pale sheet shows against them.
+    vec3 skyCol = mix(deepWater, texture(uUpper, mirrored).rgb, mix(0.30, 0.72, smoothstep(0.05, 0.50, uClarity)));
+    // The hull stands in the way of the sky, and shades the water it sits in.
+    vec2 under = clamp(toBoatUv(puv + vec2(0.0, 0.045) + shift * 2.0, uBoatHeave, 0.0), 0.0, 1.0);
+    float shade = textureLod(uBoat, under, 4.0).a;
+    waterCol = mix(waterCol, skyCol, sky * skyThere * smoothstep(0.0, 22.0, sd) * (1.0 - shade));
+    vec2 touching = clamp(toBoatUv(puv + vec2(0.0, 0.012), uBoatHeave, uBoatRoll), 0.0, 1.0);
+    waterCol *= 1.0 - 0.45 * textureLod(uBoat, touching, 3.0).a;
+    waterCol *= 1.0 + normal.y * 0.13 * openWater;
 
     // Moonlight specular glint column under moon (x = 0.36)
     float moonSparkle = tsWaterGlint(puv, 0.36, HORIZON_Y, normal, mix(3.5, 9.5, uClarity));
     vec3 moonGlintCol = mix(vec3(0.45, 0.66, 0.96), vec3(1.0, 0.88, 0.62), uClarity);
-    waterCol += moonGlintCol * moonSparkle * (0.16 + uClarity * 0.62);
+    // Light on water breaks into short dashes, finer towards the horizon.
+    float fine = 1.0 / (depth + 0.12);
+    vec2 dashAt = vec2(puv.x * 30.0 * fine + uTime * 0.25, puv.y * 120.0 * fine + uTime * 0.35);
+    float dash = smoothstep(0.46, 0.82, tsValueNoise(dashAt) * 0.7 + tsValueNoise(dashAt * 2.3 + 5.0) * 0.3);
+    waterCol += moonGlintCol * moonSparkle * dash * smoothstep(0.06, 0.14, puv.y) * (0.04 + uClarity * 0.46);
 
     // Causal warm lantern shimmer column under cabin lantern (x = 0.673), synced to uLanternGlow
     float lanternShimmer = tsWaterGlint(puv, 0.673, HORIZON_Y, normal, 7.0);
-    waterCol += vec3(1.0, 0.62, 0.24) * lanternShimmer * uLanternGlow * 0.42 * smoothstep(0.18, 0.42, puv.y);
+    waterCol += vec3(1.0, 0.62, 0.24) * lanternShimmer * dash * uLanternGlow * 0.42 * smoothstep(0.18, 0.42, puv.y);
 
     // Fish jump splash highlight
     waterCol += vec3(0.75, 0.88, 1.0) * fishGlint;
-
-    // Live rippled mirrored boat reflection below the hull
-    vec2 boatReflUv = toBoatUv(puv + normal * vec2(0.012, 0.016), uBoatHeave, -uBoatRoll, true);
-    if (boatReflUv.x > 0.0 && boatReflUv.x < 1.0 && boatReflUv.y > 0.0 && boatReflUv.y < 1.0 && puv.y < 0.16) {
-      vec4 br = texture(uBoat, boatReflUv);
-      float fadeDown = smoothstep(0.02, 0.145, puv.y);
-      waterCol = mix(waterCol, br.rgb * 0.34, br.a * 0.55 * fadeDown);
-    }
 
     // Subtle low lake-surface mist drifting across the water
     float lakeMist = tsAdvectedFog(
@@ -346,12 +378,35 @@ void main() {
     col = mix(col, waterCol, waterMask);
   }
 
+  // The tide: each slow wash climbs the bank, leaves it wet and slides back.
+  if (shore.g > 0.02 && sd < 22.0) {
+    float bend = tsValueNoise(puv * vec2(17.0, 24.0));
+    float nearBank = mix(0.45, 1.0, smoothstep(0.34, 0.08, puv.y));
+    float reach = (10.0 + 8.0 * uWaves) * nearBank * mix(0.65, 1.15, bend);
+    float beat = uTime * 0.62 + bend * 2.6 + puv.x * 5.0;
+    float wash = 0.5 + 0.5 * sin(beat + 0.45 * sin(beat));
+    float edge = 1.0 - reach * wash;
+    float land = 1.0 - smoothstep(-0.5, 1.5, sd);
+    float wet = smoothstep(-reach - 2.5, -reach + 1.5, sd) * land * shore.g;
+    col *= 1.0 - 0.30 * wet;
+    vec3 thin = mix(vec3(0.030, 0.055, 0.095), vec3(0.062, 0.092, 0.135), uClarity);
+    float film = smoothstep(edge - 1.4, edge + 1.0, sd) * land * shore.g;
+    col = mix(col, col * 0.45 + thin * 0.75, film * 0.72);
+    // A thin bright lip on the wash, and small waves running in behind it.
+    vec3 lipCol = mix(vec3(0.16, 0.23, 0.33), vec3(0.42, 0.46, 0.50), uClarity);
+    float lip = exp(-pow((sd - edge) / 1.5, 2.0)) * shore.g * smoothstep(0.15, 0.75, bend);
+    col += lipCol * lip * 0.34;
+    float run = sin(sd * 0.62 + uTime * 1.15 + bend * 5.0);
+    col += lipCol * smoothstep(0.72, 1.0, run) * smoothstep(1.0, 5.0, sd) * exp(-max(sd, 0.0) * 0.085) * smoothstep(22.0, 16.0, sd) * nearBank * 0.20 * shore.g;
+  }
+
   // Live bobbing & rolling wooden rowboat on top of the lake surface
-  vec2 boatUv = toBoatUv(puv, uBoatHeave, uBoatRoll, false);
+  vec2 boatUv = toBoatUv(puv, uBoatHeave, uBoatRoll);
   if (boatUv.x > 0.0 && boatUv.x < 1.0 && boatUv.y > 0.0 && boatUv.y < 1.0) {
     vec4 boatSample = texture(uBoat, boatUv);
     vec3 boatMood = mix(vec3(0.78, 0.86, 1.04), vec3(1.06, 1.0, 0.94), uClarity);
-    col = mix(col, boatSample.rgb * boatMood * mix(0.8, 1.06, uClarity), boatSample.a);
+    // The reeds in front of the hull stay in front of it.
+    col = mix(col, boatSample.rgb * boatMood * mix(0.8, 1.06, uClarity), boatSample.a * (1.0 - shore.b));
   }
 
   // Subtle drifting shoreline fireflies & mist motes on foreground mossy banks & reeds

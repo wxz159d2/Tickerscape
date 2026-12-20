@@ -2,7 +2,7 @@
 // Shares one 3D camera, physical water light absorption, world-space caustics,
 // species-specific 3D fish silhouettes with translucent fluttering fins, and DoF/bloom.
 
-import { TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
+import { DEFOCUS_GLSL, TONEMAP_GLSL } from "@tickerscape/theme-sdk/webgl";
 
 const HEAD = /* glsl */ `#version 300 es
 precision highp float;
@@ -86,13 +86,19 @@ void main() {
   vec3 c = texture(uPlate, clamp(p + sway, vec2(0.001), vec2(0.999))).rgb;
   vec3 water = textureLod(uPlate, p, 6.0).rgb;
 
-  // Lift dark lower-reef boulder shadows slightly so crevices and textures remain readable.
-  c += vec3(0.016, 0.028, 0.032) * darkLift * (0.5 + uLight * 0.8);
+  // Brighten the dark boulders by their own colour; adding light would wash them into flat grey.
+  c *= 1.0 + vec3(0.55, 0.75, 0.80) * darkLift * (0.5 + uLight * 0.8);
 
   vec3 world = unproject(uv, z);
   float lum = dot(c, vec3(0.2, 0.6, 0.2));
   float lit = smoothstep(0.018, 0.11, lum);
   float k = caustic(world) * lit * exp(-z * 0.125) * smoothstep(35.0, 18.0, z);
+  // Where near rock meets far ground the distance in between is no real place; no light pattern there.
+  vec2 e = 2.0 / vec2(textureSize(uDepth, 0));
+  float d0 = texture(uDepth, p + vec2(e.x, 0.0)).r, d1 = texture(uDepth, p - vec2(e.x, 0.0)).r;
+  float d2 = texture(uDepth, p + vec2(0.0, e.y)).r, d3 = texture(uDepth, p - vec2(0.0, e.y)).r;
+  float seam = max(max(d0, d1), max(d2, d3)) - min(min(d0, d1), min(d2, d3));
+  k *= 1.0 - smoothstep(0.04, 0.12, seam);
   c *= 0.82 + k * (0.28 + 1.55 * uLight) * (0.38 + uClarity * 0.62);
 
   float haze = (1.0 - exp(-z * 0.105)) * (1.0 - uClarity) * 0.88;
@@ -201,37 +207,21 @@ void main() {
 }
 `;
 
+/**
+ * The lens, shared with the half-size blur: focus distance, near and far strength.
+ * The painting already has its own soft foreground, so the near side stays as painted.
+ */
+export const LENS_OPTIONS = { focus: 4.2, nearScale: 1, farScale: 11 } as const;
+
 export const LENS_FS = /* glsl */ `${HEAD}
-uniform sampler2D uTex;
-uniform float uSamples;
+uniform sampler2D uTex, uBlur;
 in vec2 uv;
 out vec4 o;
-
-const float FOCUS = 4.2;
-float coc(float z) {
-  float d = 1.0 / FOCUS - 1.0 / max(z, 0.4);
-  return min(uRes.y / 1080.0 * (d > 0.0 ? d * 11.0 : -d * 16.0), 16.0);
-}
+${DEFOCUS_GLSL}
 
 void main() {
   vec4 c = texture(uTex, uv);
-  float cc = coc(c.a);
-  float total = 1.0;
-  float R = max(cc, 8.0 * uRes.y / 1080.0);
-  vec3 sum = c.rgb;
-  int count = int(uSamples);
-  for (int i = 1; i < 40; i++) {
-    if (i >= count) break;
-    float r = sqrt(float(i) / max(uSamples, 1.0)) * R;
-    float a = float(i) * 2.39996;
-    vec4 s = texture(uTex, uv + vec2(cos(a), sin(a)) * r / uRes);
-    float sc = coc(s.a);
-    if (s.a > c.a) sc = min(sc, cc);
-    float w = smoothstep(r - 0.8, r + 0.8, sc);
-    sum += s.rgb * w;
-    total += w;
-  }
-  vec3 col = sum / total;
+  vec3 col = tsDefocus(c, uBlur, uv, uRes, ${LENS_OPTIONS.focus.toFixed(1)}, ${LENS_OPTIONS.nearScale.toFixed(1)}, ${LENS_OPTIONS.farScale.toFixed(1)});
 
   // Volumetric sunlit shafts: deeper pixels accumulate more water column in front.
   vec2 q = vec2(uv.x * uAspect, uv.y);

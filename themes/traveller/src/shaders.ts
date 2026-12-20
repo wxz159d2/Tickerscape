@@ -31,22 +31,11 @@ vec3 applyLantern(vec3 c, vec2 q, float nearWeight) {
 }
 `;
 
-/**
- * Pass 1: Distant sky, mountain ridges, and valley floor (`bg.webp`) + 4-layer sea of clouds.
- * The foreground hillside is now its own RGBA layer (`hill.webp`) drawn in Pass 2, so the sea
- * of clouds flows naturally behind the distant ridges with zero mask-edge hacks.
- */
-export const PICTURE_FS = /* glsl */ `${HEAD}
-uniform sampler2D uPlate, uMasks;
-in vec2 uv;
-out vec4 o;
-
-vec3 plate(vec2 q, float lod) { return textureLod(uPlate, tsTexel(q), lod).rgb; }
-
-vec3 washAt(vec2 q, vec3 here, float lod) {
-  return mix(plate(q, lod), here, smoothstep(0.004, 0.03, textureLod(uMasks, tsTexel(q), 4.0).b));
+const BANK_GLSL = /* glsl */ `
+float bankLevel(float k, float x) {
+  float rise = (uClouds - 0.35) * 165.0 + (0.5 - uWarmth) * 65.0;
+  return 548.0 + k * 58.0 - rise * (0.6 + k * 0.2) + (x - 500.0) * 0.022;
 }
-
 /** One bank of the sea of clouds: rgb shade in x, cover in y. */
 vec2 bank(vec2 q, float level, float scale, float speed, float seed) {
   vec2 p = vec2(q.x * scale, q.y * scale * 2.3);
@@ -61,9 +50,59 @@ vec2 bank(vec2 q, float level, float scale, float speed, float seed) {
   float relief = (n - lit) * 4.2 + (puffs - 0.46) * 1.5;
   return vec2(0.5 + relief, cover * mix(0.45, 1.0, wisps));
 }
+`;
+
+/** Slow light, drawn small: R cloud shadows on the land, G washes in the sky. */
+export const SOFT_FS = /* glsl */ `${HEAD}
+in vec2 uv;
+out vec4 o;
+void main() {
+  vec2 q = tsPicture(uv);
+  o = vec4(
+    tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060)),
+    tsFbm(vec2(q.x * 0.0030 - uPhase * 0.10, q.y * 0.0062 + uTime * 0.010)),
+    0.0, 1.0
+  );
+}
+`;
+
+/** Two banks of the sea of clouds (shade and cover of each), drawn at a third of the size. */
+export const BANKS_FS = /* glsl */ `${HEAD}
+uniform float uFirst;
+in vec2 uv;
+out vec4 o;
+${BANK_GLSL}
+vec2 at(vec2 q, float k) {
+  float level = bankLevel(k, q.x);
+  // Nothing of a bank reaches this far above its level.
+  if (q.y < level - 140.0) return vec2(0.5, 0.0);
+  return bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
+}
+void main() {
+  vec2 q = tsPicture(uv);
+  o = vec4(at(q, uFirst), at(q, uFirst + 1.0));
+}
+`;
+
+/**
+ * Pass 1: Distant sky, mountain ridges, and valley floor (`bg.webp`) + 4-layer sea of clouds.
+ * The foreground hillside is now its own RGBA layer (`hill.webp`) drawn in Pass 2, so the sea
+ * of clouds flows naturally behind the distant ridges with zero mask-edge hacks.
+ */
+export const PICTURE_FS = /* glsl */ `${HEAD}
+uniform sampler2D uPlate, uMasks, uSoft, uBanksFar, uBanksNear;
+in vec2 uv;
+out vec4 o;
+
+vec3 plate(vec2 q, float lod) { return textureLod(uPlate, tsTexel(q), lod).rgb; }
+
+vec3 washAt(vec2 q, vec3 here, float lod) {
+  return mix(plate(q, lod), here, smoothstep(0.004, 0.03, textureLod(uMasks, tsTexel(q), 4.0).b));
+}
 
 void main() {
   vec2 q = tsPicture(uv);
+  vec4 soft = texture(uSoft, uv);
   vec3 c = texture(uPlate, tsTexel(q)).rgb;
   // B channel of 2560x1440 masks.webp = distant mountain/ridge depth (0 sky, ~0.3 distant ridges).
   float near = texture(uMasks, tsTexel(q)).b;
@@ -81,14 +120,12 @@ void main() {
     vec3 wa = washAt(q - v * (a - 0.5) * open, here, lod);
     vec3 wb = washAt(q - v * (b - 0.5) * open + vec2(37.0, 9.0) * open, here, lod);
     vec3 wash = mix(wa, wb, abs(a * 2.0 - 1.0));
-    float bloom = tsFbm(vec2(q.x * 0.0030 - uPhase * 0.10, q.y * 0.0062 + uTime * 0.010));
-    wash *= 0.80 + 0.44 * smoothstep(0.25, 0.75, bloom);
+    wash *= 0.80 + 0.44 * smoothstep(0.25, 0.75, soft.g);
     c = mix(c, wash + grain, open);
   }
 
   // Cloud shadows travel over the distant ridges.
-  float shade = tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060));
-  c *= mix(1.0, 0.80 + 0.42 * smoothstep(0.25, 0.75, shade), smoothstep(0.1, 0.25, near) * 0.8);
+  c *= mix(1.0, 0.80 + 0.42 * smoothstep(0.25, 0.75, soft.r), smoothstep(0.1, 0.25, near) * 0.8);
 
   vec3 day = sky(c);
 
@@ -105,17 +142,16 @@ void main() {
   }
 
   // Sea of clouds: fills the valley cleanly behind hill.webp (no hill mask needed!).
-  float rise = (uClouds - 0.35) * 165.0 + (0.5 - uWarmth) * 65.0;
+  vec4 far = texture(uBanksFar, uv), close = texture(uBanksNear, uv);
+  vec2 banks[4] = vec2[4](far.xy, far.zw, close.xy, close.zw);
   vec3 cream = sky(mix(vec3(0.48, 0.44, 0.48), vec3(0.94, 0.74, 0.46), uWarmth));
   vec3 blue = sky(mix(vec3(0.16, 0.22, 0.34), vec3(0.32, 0.34, 0.40), uWarmth));
   vec3 fogged = day;
   for (int i = 0; i < 4; i++) {
     float k = float(i);
-    float level = 548.0 + k * 58.0 - rise * (0.6 + k * 0.2) + (q.x - 500.0) * 0.022;
     float depth = 0.36 + k * 0.17;
     float behind = 1.0 - smoothstep(depth - 0.06, depth + 0.04, near);
-    if (behind < 0.01) continue;
-    vec2 cloud = bank(q, level, 0.0036 - k * 0.0005, 0.10 + k * 0.05, k * 17.3);
+    vec2 cloud = banks[i];
     vec3 tone = mix(blue, cream, clamp(0.28 + cloud.x * 0.65 + k * 0.03, 0.0, 1.15));
     fogged = mix(fogged, tone, cloud.y * behind * (0.66 + 0.10 * k));
   }
@@ -131,7 +167,7 @@ void main() {
  * Carries wind-sheen light waves, grounded contact shadows, and full radial lantern ground light.
  */
 export const HILL_FS = /* glsl */ `${HEAD}
-uniform sampler2D uHill;
+uniform sampler2D uHill, uSoft;
 in vec2 uv;
 out vec4 o;
 
@@ -143,7 +179,7 @@ void main() {
   vec3 c = tex.rgb;
 
   // Cloud shadows drifting over the grassy hillside.
-  float shade = tsFbm(vec2(q.x * 0.0026 - uPhase * 0.17, q.y * 0.0060));
+  float shade = texture(uSoft, uv).r;
   c *= 0.84 + 0.34 * smoothstep(0.25, 0.75, shade);
 
   // Wind sheen ripples across the grass without stretching pixels.
@@ -243,7 +279,7 @@ void main() {
 `;
 
 export const TRAVELLER_FS = /* glsl */ `${HEAD}
-uniform sampler2D uFigure;
+uniform sampler2D uFigure, uSoft;
 in vec2 vUv;
 in vec2 vQ;
 in float vFold;
@@ -256,7 +292,7 @@ void main() {
   vec3 c = tex.rgb;
   c *= 1.0 + vFold * 0.12;
 
-  float shade = tsFbm(vec2(vQ.x * 0.0026 - uPhase * 0.17, vQ.y * 0.0060));
+  float shade = texture(uSoft, (tsTexel(vQ) - uOffset) / uScale + 0.5).r;
   c *= 0.88 + 0.24 * smoothstep(0.25, 0.75, shade);
 
   c = sky(c) * (1.0 + paper(vQ));
@@ -305,7 +341,7 @@ void main() {
 `;
 
 export const FOREGROUND_FS = /* glsl */ `${HEAD}
-uniform sampler2D uForeground;
+uniform sampler2D uForeground, uSoft;
 in vec2 vUv;
 in vec2 vQ;
 out vec4 o;
@@ -315,7 +351,7 @@ void main() {
   if (tex.a < 0.01) discard;
 
   vec3 c = tex.rgb;
-  float shade = tsFbm(vec2(vQ.x * 0.0026 - uPhase * 0.17, vQ.y * 0.0060));
+  float shade = texture(uSoft, (tsTexel(vQ) - uOffset) / uScale + 0.5).r;
   c *= 0.88 + 0.24 * smoothstep(0.25, 0.75, shade);
   c = sky(c) * (1.0 + paper(vQ));
   c = applyLantern(c, vQ, 1.0);

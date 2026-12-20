@@ -7,46 +7,62 @@ import type { QualityTier } from "@tickerscape/theme-sdk/webgl";
 export const ROW_SPACING = 0.44;
 export const ROW_DIR = (-0.27 * (16 / 9)) / 1.9;
 
+/** Focal length of the camera, as in the shaders. */
+const LENS = 1.9;
+
 interface RingSpec {
   z0: number;
   z1: number;
   step: number;
   leaves: number;
   width: number;
+  /** Straight pieces per blade; far ones are a few pixels tall. */
+  segments: number;
 }
 
 // Three distance rings: dense narrow blades near the lens, wider sparse blades farther out.
 const RINGS: readonly RingSpec[] = [
-  { z0: 0.75, z1: 5.5, step: 0.15, leaves: 32, width: 1.0 },
-  { z0: 5.5, z1: 15.0, step: 0.19, leaves: 13, width: 1.55 },
-  { z0: 15.0, z1: 40.0, step: 0.3, leaves: 5, width: 2.75 },
+  { z0: 0.75, z1: 5.5, step: 0.15, leaves: 32, width: 1.0, segments: 7 },
+  { z0: 5.5, z1: 15.0, step: 0.19, leaves: 13, width: 1.55, segments: 4 },
+  { z0: 15.0, z1: 40.0, step: 0.3, leaves: 5, width: 2.75, segments: 3 },
 ];
 
-export const BLADE_SEGMENTS = 7;
 export const BLADE_FLOATS = 8;
+
+/** One distance ring: drawn on its own, nearest first, so near leaves hide far ones cheaply. */
+export interface LeafRing {
+  /** First blade of the ring in `data`. */
+  first: number;
+  segments: number;
+  /** Blades for each quality tier (prefixes of the ring). */
+  counts: Record<QualityTier, number>;
+}
 
 export interface LeafFieldData {
   /** Interleaved 8-float-per-blade attribute buffer `(x, z, angle, length, lean, width, seed, seed2)`. */
   data: Float32Array;
-  /** Instance count for each quality tier (drawn as prefixes of `data`). */
-  counts: Record<QualityTier, number>;
+  rings: LeafRing[];
 }
 
 /**
  * Generates deterministic 3D garlic-chive blades arranged in terraced rows.
- * Blades are partitioned into 3 spatially uniform strata (`low`, `medium`, `high`)
+ * Each ring is partitioned into 3 spatially uniform strata (`low`, `medium`, `high`)
  * so changing quality tier simply adjusts the instanced draw count with zero GPU re-upload.
+ * Blades beyond the sides of a view of this `aspect` are left out.
  */
-export function buildLeekBlades(): LeafFieldData {
+export function buildLeekBlades(aspect = 32 / 9): LeafFieldData {
   let rngState = 7;
   const rnd = (): number => {
     rngState = (rngState * 1664525 + 1013904223) >>> 0;
     return rngState / 4294967296;
   };
 
-  const strata: [number[], number[], number[]] = [[], [], []];
+  const rings: LeafRing[] = [];
+  const parts: number[][] = [];
+  let first = 0;
 
   for (const r of RINGS) {
+    const strata: [number[], number[], number[]] = [[], [], []];
     for (let z = r.z0; z < r.z1; z += r.step) {
       // Wide enough for 32:9 ultrawide and 9:16 vertical without empty edges.
       const reach = z * 1.65 + 0.7;
@@ -73,24 +89,27 @@ export function buildLeekBlades(): LeafFieldData {
           ];
           // Distribute evenly across low (30%), medium (+30% = 60%), high (+40% = 100%).
           const bucket = i % 10 < 3 ? 0 : i % 10 < 6 ? 1 : 2;
-          strata[bucket]!.push(...blade);
+          // Skipped after drawing the random numbers, so every view shows the same field.
+          if (Math.abs(blade[0]!) < (blade[1]! * aspect) / LENS + 0.6)
+            strata[bucket]!.push(...blade);
         }
       }
     }
+    const low = strata[0].length / BLADE_FLOATS;
+    const medium = low + strata[1].length / BLADE_FLOATS;
+    const high = medium + strata[2].length / BLADE_FLOATS;
+    rings.push({ first, segments: r.segments, counts: { low, medium, high } });
+    parts.push(...strata);
+    first += high;
   }
 
-  const lowCount = strata[0].length / BLADE_FLOATS;
-  const medCount = lowCount + strata[1].length / BLADE_FLOATS;
-  const highCount = medCount + strata[2].length / BLADE_FLOATS;
-  const data = new Float32Array(highCount * BLADE_FLOATS);
-  data.set(strata[0], 0);
-  data.set(strata[1], strata[0].length);
-  data.set(strata[2], strata[0].length + strata[1].length);
-
-  return {
-    data,
-    counts: { low: lowCount, medium: medCount, high: highCount },
-  };
+  const data = new Float32Array(first * BLADE_FLOATS);
+  let at = 0;
+  for (const part of parts) {
+    data.set(part, at);
+    at += part.length;
+  }
+  return { data, rings };
 }
 
 export const PARTICLE_FLOATS = 4;
