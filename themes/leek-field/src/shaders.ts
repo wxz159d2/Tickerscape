@@ -5,7 +5,7 @@ import { CAMERA_GLSL, DEFOCUS_GLSL, TONEMAP_GLSL } from "@tickerscape/theme-sdk/
 
 const HEAD = /* glsl */ `#version 300 es
 precision highp float;
-uniform float uTime, uWindPhase, uGrowth, uWind, uSun, uRain, uCutFront, uCutStrength, uAspect, uDim;
+uniform float uTime, uWindPhase, uGrowth, uWind, uSun, uRain, uShower, uCutFront, uCutStrength, uAspect, uDim;
 uniform vec2 uRes, uFit, uRow;
 uniform vec3 uSunDir, uSunLight, uSkyLight;
 const float EYE = 0.72;
@@ -278,6 +278,18 @@ void main() {
   float spec = pow(max(dot(reflect(normalize(vPos - vec3(0.0, EYE, 0.0)), n), S), 0.0), 10.0) * microRough;
   col += (uSunLight * 0.06 + uSkyLight * 0.14) * spec * (0.08 + wet * 0.65);
 
+  // Standing water in the low spots of the furrows mirrors the grey sky at this low angle
+  float pool = smoothstep(0.49, 0.74, macro - 0.24 * cos(r * 6.2832) - soil.r * 9.0 + clods * 0.1)
+    * uShower * (1.0 - smoothstep(9.0, 20.0, z));
+  if (pool > 0.003) {
+    // Drops and wind keep the surface broken, so it glints instead of shining evenly.
+    float chop = texture(uMacro, (p * vec2(34.0, 15.0) + vec2(uTime * 3.0, uTime * 5.0)) / CELLS).r
+      * texture(uMacro, (p * vec2(27.0, 19.0) - vec2(uTime * 4.0, uTime * 2.0)) / CELLS).r;
+    float glance = smoothstep(1.5, 9.0, z);
+    vec3 mirror = (uSkyLight * 0.2 + haze.rgb * 0.2) * (0.35 + 1.5 * chop) * mix(0.75, 1.25, glance);
+    col = mix(col, mirror, pool * 0.62);
+  }
+
   // Beyond 17m, individual blades dissolve seamlessly into the row canopy colour
   float far = smoothstep(17.0, 36.0, z);
   float across = 0.5 + 0.5 * cos(r * 6.2832);
@@ -421,13 +433,16 @@ ${
 
   // Wet waxy sheen + gliding water droplets sliding down chive blades during rain
   float sheen = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-  float droplet = 0.0;
-  if (uRain > 0.004) {
-    float dropPhase = fract(t * 2.4 + uTime * (0.55 + uRain * 0.9) + seed * 19.0);
-    droplet = smoothstep(0.08, 0.0, abs(dropPhase - 0.5)) * smoothstep(0.65, 0.1, abs(across)) * uRain;
-  }
+${
+  solid
+    ? `  // A few water beads creep down the near leaves in real rain; farther off they would be specks.
+  float beadAt = fract(t * 1.6 + uTime * 0.16 + seed * 19.0) - 0.5;
+  float droplet = smoothstep(0.035, 0.0, abs(beadAt)) * smoothstep(0.6, 0.1, abs(across - 0.2))
+    * step(0.62, fract(seed * 53.0)) * (1.0 - smoothstep(3.0, 5.0, pos.z)) * uShower;`
+    : "  float droplet = 0.0;"
+}
   col += (uSunLight * 0.012 * facing * lit + uSkyLight * 0.055 * ao) * sheen * (1.0 + uRain * 2.4);
-  col += (uSkyLight * 0.9 + uSunLight * 0.18) * droplet * (0.55 + 0.45 * ao);
+  col += (uSkyLight * 0.45 + uSunLight * 0.1) * droplet * (0.55 + 0.45 * ao);
 
   col *= 0.9 + 0.22 * air.r;
   o = vec4(mix(col, haze.rgb, haze.a), pos.z);
@@ -489,10 +504,144 @@ void main() {
 }
 `;
 
+/**
+ * One raindrop per instance, falling through the field to a spot on the soil.
+ * Streaks and splashes share this, so every splash is where a drop has landed.
+ */
+const RAIN_DROP = /* glsl */ `
+const float FALL_SPEED = 7.5;
+const float SPLASH_SEC = 0.32;
+uvec3 mixBits(uvec3 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v;
+}
+// xyz: where it lands, w: seconds since landing (negative while falling)
+vec4 raindrop(out vec3 rnd) {
+  uint id = uint(gl_InstanceID);
+  float start = fract(float(id) * 0.6180340);
+  // Nearby drops are seen for longer stretches, so depth is spread evenly on screen.
+  float z = 1.7 * pow(15.0, fract(float(id) * 0.7548777));
+  float fall = (0.9 + 0.62 * z) / FALL_SPEED;
+  float cycle = fall + SPLASH_SEC;
+  float turn = uTime / cycle + start;
+  rnd = vec3(mixBits(uvec3(id, uint(floor(turn)), 7u)) >> 8u) / 16777216.0;
+  z *= 0.94 + 0.12 * rnd.y;
+  float x = (rnd.x * 2.0 - 1.0) * (z * uAspect / LENS * 1.1 + 0.4);
+  return vec4(x, terrain(vec2(x, z)), z, fract(turn) * cycle - fall);
+}
+`;
+
+export const RAIN_VS = /* glsl */ `${HEAD}${RAIN_DROP}
+out vec2 vQuad;
+out float vAlpha;
+void main() {
+  vec3 rnd;
+  vec4 d = raindrop(rnd);
+  vQuad = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0, float(gl_VertexID >> 1));
+  // The streak is what a drop covers in a moment, and it stops at the ground.
+  float height = max(-d.w * FALL_SPEED + vQuad.y * (0.24 + 0.14 * rnd.z), 0.0);
+  vec3 pos = d.xyz + vec3(-(0.05 + 0.2 * uWind) * height, height, 0.0);
+  float pixel = d.z / (LENS * uRes.y * 0.5);
+  float w = max(0.0012, pixel * 0.85);
+  pos.x += vQuad.x * w;
+  gl_Position = project(pos);
+  vAlpha = uShower * mix(0.12, 0.24, rnd.z) * clamp(0.003 / pixel, 0.4, 1.0);
+  if (d.w > 0.0 || rnd.z > 0.25 + uShower) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+export const RAIN_FS = /* glsl */ `${HEAD}
+in vec2 vQuad;
+in float vAlpha;
+out vec4 o;
+void main() {
+  float a = vAlpha * (1.0 - vQuad.x * vQuad.x) * smoothstep(0.0, 0.12, vQuad.y) * (1.0 - vQuad.y * vQuad.y);
+  o = vec4((uSkyLight * 2.6 + uSunLight * 0.2) * a, a);
+}
+`;
+
+/**
+ * Sheets of rain too far off to see as drops, hanging behind the near rows.
+ * Two depths share one surface, which costs half as much as drawing two.
+ */
+export const CURTAIN_VS = /* glsl */ `${HEAD}
+out vec2 vAt; // metres per metre of distance
+void main() {
+  const float z = 15.0;
+  vAt = vec2((gl_VertexID & 1) == 0 ? -1.0 : 1.0, float(gl_VertexID >> 1)) * vec2(uAspect / LENS * 1.05, 0.62);
+  gl_Position = project(vec3(vAt * z, z));
+}
+`;
+
+export const CURTAIN_FS = /* glsl */ `${HEAD}
+in vec2 vAt;
+out vec4 o;
+// Long falling strands inside broad, slowly passing gusts
+float sheet(float scale, float seed) {
+  vec2 p = vec2(vAt.x + (0.05 + 0.2 * uWind) * vAt.y, vAt.y) * scale;
+  float strand = noise(vec2(p.x * 38.0, p.y * 1.5 + mod(uTime * 12.0, 512.0)) + seed);
+  float gusts = noise(vec2(p.x * 0.35 - uTime * (0.25 + uWind * 0.5), p.y * 0.12 + seed));
+  return smoothstep(0.35, 1.0, strand) * smoothstep(0.2, 0.85, gusts);
+}
+void main() {
+  float a = (sheet(11.0, 11.0) + sheet(17.0, 47.0)) * smoothstep(0.0, 0.25, vAt.y) * 0.13 * uShower;
+  o = vec4(uSkyLight * 2.1 * a, a);
+}
+`;
+
+export const SPLASH_VS = /* glsl */ `${HEAD}${RAIN_DROP}
+out vec2 vQuad;
+flat out vec4 vSplash; // age 0 to 1, seed, strength, 1 for the spray or 0 for the ring
+void main() {
+  vec3 rnd;
+  vec4 d = raindrop(rnd);
+  int k = gl_VertexID % 6;
+  bool spray = gl_VertexID >= 6;
+  vQuad = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : -1.0, k == 2 || k == 4 || k == 5 ? 1.0 : -1.0);
+  float size = mix(0.014, 0.03, rnd.z * rnd.z);
+  // Rings need standing water, which gathers in the furrows between the rows.
+  float furrow = smoothstep(0.1, 0.8, -cos((d.x - uRow.y * d.z) / uRow.x * 6.2832));
+  vec3 pos = d.xyz + vec3(0.0, 0.004, 0.0);
+  if (spray) pos += vec3(vQuad.x * size, (vQuad.y * 0.5 + 0.5) * size * 1.9, 0.0);
+  else pos += vec3(vQuad.x, 0.0, vQuad.y) * size * 1.3;
+  gl_Position = project(pos);
+  vSplash = vec4(d.w / SPLASH_SEC, rnd.y, uShower * (spray ? 1.0 : furrow) * (1.0 - smoothstep(8.0, 16.0, d.z)), spray ? 1.0 : 0.0);
+  if (d.w < 0.0 || rnd.z > 0.25 + uShower) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+export const SPLASH_FS = /* glsl */ `${HEAD}
+in vec2 vQuad;
+flat in vec4 vSplash;
+out vec4 o;
+void main() {
+  float age = vSplash.x, a = 0.0;
+  if (vSplash.w > 0.5) {
+    // Small beads thrown up and out, falling back under gravity
+    vec2 p = vec2(vQuad.x, vQuad.y * 0.5 + 0.5);
+    for (int i = 0; i < 5; i++) {
+      float s = fract(vSplash.y * 7.0 + float(i) * 0.618);
+      float lift = 0.45 + 0.5 * fract(s * 5.3);
+      vec2 c = vec2((float(i) - 2.0) * 0.4 * (0.6 + s * 0.5) * age, 4.0 * lift * age * (1.0 - age));
+      a += smoothstep(0.1, 0.0, length((p - c) * vec2(1.0, 1.9 * 0.5)));
+    }
+    a *= 0.25 * (1.0 - age * age);
+  } else {
+    float ring = length(vQuad) - (0.15 + 0.75 * sqrt(age));
+    a = smoothstep(0.14, 0.0, abs(ring)) * 0.15 * (1.0 - age);
+  }
+  a = min(a, 1.0) * vSplash.z;
+  o = vec4((uSkyLight * 2.4 + uSunLight * 0.25) * a, a);
+}
+`;
+
 export const FINAL_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D uTex, uBlur, uBloom;
-uniform float uTime, uSun, uRain, uFocus, uNearScale, uFarScale;
+uniform float uTime, uSun, uFocus, uNearScale, uFarScale;
 uniform vec2 uRes;
 in vec2 uv;
 out vec4 o;
@@ -500,23 +649,9 @@ out vec4 o;
 ${TONEMAP_GLSL}
 ${DEFOCUS_GLSL}
 
-float streak(vec2 p, float scale) {
-  p.x += p.y * 0.12;
-  p *= vec2(scale * 2.2, scale * 0.09);
-  p.y += uTime * 2.6 + tsPostHash(vec2(floor(p.x), scale)) * 9.0;
-  vec2 f = fract(p) - 0.5;
-  return step(1.0 - uRain * 0.55, tsPostHash(floor(p)))
-       * smoothstep(0.09, 0.0, abs(f.x))
-       * smoothstep(0.5, 0.1, abs(f.y));
-}
-
 void main() {
   vec3 c = tsDefocus(texture(uTex, uv), uBlur, uv, uRes, uFocus, uNearScale, uFarScale)
     + texture(uBloom, uv).rgb * (0.10 + uSun * 0.16);
-  vec2 q = uv * vec2(uRes.x / uRes.y, 1.0);
-  if (uRain > 0.004) {
-    c += vec3(0.5, 0.6, 0.72) * 0.055 * uRain * (streak(q, 26.0) + streak(q, 44.0) * 0.6);
-  }
   vec2 v = uv - 0.5;
   c *= 1.0 - dot(v, v) * 0.42;
   c = tsSoftShoulder(c, 0.32);

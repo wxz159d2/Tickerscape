@@ -21,17 +21,23 @@ import {
   BLADE_SOLID_FS,
   BLADE_VS,
   CLOUD_FS,
+  CURTAIN_FS,
+  CURTAIN_VS,
   FINAL_FS,
   HAZE_FS,
   MACRO_CELLS,
   MACRO_FS,
   PARTICLE_FS,
   PARTICLE_VS,
+  RAIN_FS,
+  RAIN_VS,
   SKY_FS,
   SOIL_FS,
   SOIL_SLOPE_FS,
   SOIL_TILE_FS,
   SOIL_VS,
+  SPLASH_FS,
+  SPLASH_VS,
 } from "./shaders.ts";
 
 export interface LeekFrame {
@@ -46,6 +52,11 @@ export interface LeekFrame {
   frozen: boolean;
 }
 
+/** Drops in the air, and spots where drops land (the first ones are the drops above). */
+const RAINDROPS = 3600;
+const SPLASHES = 5200;
+/** Rain amount at which drops begin to fall; below it the air is only damp. */
+const RAIN_STARTS = 0.5;
 const SOIL_GRID: [number, number] = [64, 80];
 /** Size of the map that holds gusts, mist and cloud shadows. */
 const AIR_MAP = 192;
@@ -87,6 +98,9 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
   private readonly bladeProg: G.Program;
   private readonly solidBladeProg: G.Program;
   private readonly particleProg: G.Program;
+  private readonly curtainProg: G.Program;
+  private readonly rainProg: G.Program;
+  private readonly splashProg: G.Program;
   private readonly finalProg: G.Program;
 
   private readonly airProg: G.Program;
@@ -128,6 +142,9 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     this.bladeProg = G.createProgram(gl, BLADE_FS, BLADE_VS);
     this.solidBladeProg = G.createProgram(gl, BLADE_SOLID_FS, BLADE_VS);
     this.particleProg = G.createProgram(gl, PARTICLE_FS, PARTICLE_VS);
+    this.curtainProg = G.createProgram(gl, CURTAIN_FS, CURTAIN_VS);
+    this.rainProg = G.createProgram(gl, RAIN_FS, RAIN_VS);
+    this.splashProg = G.createProgram(gl, SPLASH_FS, SPLASH_VS);
     this.finalProg = G.createProgram(gl, FINAL_FS);
 
     this.airProg = G.createProgram(gl, AIR_FS);
@@ -255,6 +272,10 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     const fit: [number, number] =
       aspect > this.plateAspect ? [1, this.plateAspect / aspect] : [aspect / this.plateAspect, 1];
 
+    // Small values only dampen the air; drops fall once the rain is meant as rain.
+    const wet = Math.min(1, Math.max(0, (f.rain - RAIN_STARTS) / (0.85 - RAIN_STARTS)));
+    const shower = wet * wet * (3 - 2 * wet);
+
     const shared = {
       uPlate: this.plateTex,
       uFit: fit,
@@ -266,6 +287,7 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
       uWind: f.wind,
       uSun: f.sunlight,
       uRain: f.rain,
+      uShower: shower,
       uCutFront: cutFront,
       uCutStrength: cutStrength,
       uDim: f.dim,
@@ -339,17 +361,30 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     G.use(gl, this.particleProg, this.post.ms, shared);
     gl.bindVertexArray(this.particleVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleData.counts[currentTier]);
+
+    // 5. Rain falling into the field: hidden by leaves in front, splashing where it lands
+    if (shower > 0) {
+      // Alpha holds the distance for the lens, so the rain leaves it alone.
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.bindVertexArray(this.emptyVao);
+      G.use(gl, this.curtainProg, this.post.ms, shared);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      G.use(gl, this.splashProg, this.post.ms, shared);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 12, SPLASHES);
+      G.use(gl, this.rainProg, this.post.ms, shared);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, RAINDROPS);
+    }
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);
 
-    // 5. Half-size lens blur; bloom is soft, so it starts from that
+    // 6. Half-size lens blur; bloom is soft, so it starts from that
     gl.bindVertexArray(this.emptyVao);
     G.resolveMultisampled(gl, this.post.ms, this.post.scene);
     const blur = this.post.lensBlur(currentTier, LENS_OPTIONS);
     const { bloom } = this.post.run(currentTier, { sourceOverride: blur, bloomThreshold: 0.45 });
 
-    // 6. Focus, rain streaks, vignette, tonemap, sRGB, and dither
+    // 7. Focus, vignette, tonemap, sRGB, and dither
     G.use(gl, this.finalProg, null, {
       uTex: this.post.scene,
       uBlur: blur,
@@ -359,7 +394,6 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
       uBloom: bloom,
       uTime: this.time,
       uSun: f.sunlight,
-      uRain: f.rain,
       uRes: [w, h],
     });
     G.fill(gl);
