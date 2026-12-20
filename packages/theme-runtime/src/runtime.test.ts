@@ -118,4 +118,11 @@ describe("PerfBudget", () => {
     expect(budget.setExternalCap(15)).toBe(15);
     expect(budget.setExternalCap(null)).toBe(30);
   });
+
+  it("does not treat a capped rate as overload", () => {
+    const budget = new PerfBudget();
+    budget.setExternalCap(15);
+    for (let i = 0; i < 20; i += 1) expect(budget.record({ fps: 15, frameMs: 5 })).toBeNull();
+    expect(budget.setExternalCap(null)).toBe(30);
+  });
 });

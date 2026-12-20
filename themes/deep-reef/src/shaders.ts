@@ -23,9 +23,30 @@ float reefAt(vec2 q) { return 1.5 * pow(24.0, texture(uDepth, tsTexel(q)).r); }
 float unhidden(vec2 q, float z) { return smoothstep(0.92, 1.04, reefAt(q) / z); }
 `;
 
+/** Slow, soft things, drawn at a quarter of the size: RG refraction, B silt, A light shafts. */
+export const SOFT_FS = /* glsl */ `${HEAD}
+in vec2 uv;
+out vec4 o;
+${FOG_GLSL}
+void main() {
+  vec2 q = tsPicture(uv);
+  // Shafts of light lean out from one point above the picture.
+  vec2 ray = q - vec2(420.0, -520.0);
+  float angle = ray.x / ray.y;
+  float beams = tsValueNoise(vec2(angle * 11.0 + uTime * 0.05, uTime * 0.07))
+    * tsValueNoise(vec2(angle * 27.0 - uTime * 0.09, uTime * 0.11 + 4.0));
+  beams = smoothstep(0.16, 0.62, beams) * exp(-max(q.y, 0.0) / 430.0) * smoothstep(1.35, 0.2, abs(angle));
+  o = vec4(
+    vec2(tsValueNoise(q * 0.012 + uTime * 0.21), tsValueNoise(q * 0.012 - uTime * 0.17 + 5.0)) - 0.5,
+    tsFbm(q * vec2(0.0028, 0.0055) - vec2(uTime * 0.016, uTime * -0.004)),
+    beams
+  );
+}
+`;
+
 /** Positions are pixels of a 1600x900 view of the reef, y down. */
 export const REEF_FS = /* glsl */ `${HEAD}
-uniform sampler2D uPlate;
+uniform sampler2D uPlate, uSoft;
 uniform vec4 uJellies[12]; // position in metres, glow (negative is rose)
 in vec2 uv;
 out vec4 o;
@@ -50,6 +71,7 @@ float caustic(vec2 p) {
 void main() {
   vec2 q = tsPicture(uv);
   vec2 src = q;
+  vec4 soft = texture(uSoft, uv);
   for (int i = 0; i < 11; i++) {
     vec4 s = SOFT[i];
     float up = (s.y - q.y) / s.z;
@@ -62,7 +84,7 @@ void main() {
   }
   // Slow refraction in the distance.
   float bendy = smoothstep(4.0, 20.0, reefAt(q));
-  src += (vec2(tsValueNoise(q * 0.012 + uTime * 0.21), tsValueNoise(q * 0.012 - uTime * 0.17 + 5.0)) - 0.5) * 3.2 * bendy;
+  src += soft.rg * 3.2 * bendy;
 
   vec3 c = texture(uPlate, tsTexel(src)).rgb;
   float z = reefAt(src);
@@ -71,18 +93,20 @@ void main() {
 
   c *= daylight();
   // Clouds above the surface make the whole reef breathe between dim and bright.
-  float roam = tsFbm(world.xz * 0.16 + vec2(uTime * 0.035, 0.0));
-  c *= mix(1.0, 0.72 + 0.62 * roam, solid);
-  float net = caustic(world.xz * 0.9 + world.y * 0.35) * solid;
-  c += c * net * (0.20 + 2.1 * uLight) * exp(-z * 0.082) * (1.0 - 0.62 * uMurk);
+  if (solid > 0.0) {
+    float roam = tsFbm(world.xz * 0.16 + vec2(uTime * 0.035, 0.0));
+    c *= mix(1.0, 0.72 + 0.62 * roam, solid);
+    float net = caustic(world.xz * 0.9 + world.y * 0.35) * solid;
+    c += c * net * (0.20 + 2.1 * uLight) * exp(-z * 0.082) * (1.0 - 0.62 * uMurk);
 
-  // Light of the jellyfish on the coral, with real distances.
-  for (int i = 0; i < 12; i++) {
-    vec4 j = uJellies[i];
-    if (j.w == 0.0) continue;
-    vec3 d = world - j.xyz;
-    float on = abs(j.w) / (0.55 + dot(d, d) * 0.85);
-    c += (c * 5.5 + 0.006) * (j.w > 0.0 ? AQUA : ROSE) * on * solid * through(z);
+    // Light of the jellyfish on the coral, with real distances.
+    for (int i = 0; i < 12; i++) {
+      vec4 j = uJellies[i];
+      if (j.w == 0.0) continue;
+      vec3 d = world - j.xyz;
+      float on = abs(j.w) / (0.55 + dot(d, d) * 0.85);
+      c += (c * 5.5 + 0.006) * (j.w > 0.0 ? AQUA : ROSE) * on * solid * through(z);
+    }
   }
 
   // The water of the painting just above the ridge, so far rock melts into it.
@@ -94,16 +118,9 @@ void main() {
   float haze = 1.0 - exp(-mix(z, far, smoothstep(9.0, 14.0, z)) * mix(0.004, 0.115, uMurk));
   c = mix(c, open, haze * mix(0.45, 0.94, uMurk));
   // Clouds of fine sediment.
-  float silt = tsFbm(q * vec2(0.0028, 0.0055) - vec2(uTime * 0.016, uTime * -0.004));
-  c = mix(c, open * 1.25 + vec3(0.003, 0.008, 0.009), smoothstep(0.42, 0.82, silt) * smoothstep(1.8, 7.0, z) * (0.05 + 0.42 * uMurk));
+  c = mix(c, open * 1.25 + vec3(0.003, 0.008, 0.009), smoothstep(0.42, 0.82, soft.b) * smoothstep(1.8, 7.0, z) * (0.05 + 0.42 * uMurk));
 
-  // Shafts of light lean out from one point above the picture.
-  vec2 ray = q - vec2(420.0, -520.0);
-  float angle = ray.x / ray.y;
-  float beams = tsValueNoise(vec2(angle * 11.0 + uTime * 0.05, uTime * 0.07))
-    * tsValueNoise(vec2(angle * 27.0 - uTime * 0.09, uTime * 0.11 + 4.0));
-  beams = smoothstep(0.16, 0.62, beams) * exp(-max(q.y, 0.0) / 430.0) * smoothstep(1.35, 0.2, abs(angle));
-  c += vec3(0.16, 0.52, 0.58) * beams * (1.0 - exp(-min(z, 16.0) * 0.13)) * uLight * uLight * 0.95 * (1.0 - 0.52 * uMurk);
+  c += vec3(0.16, 0.52, 0.58) * soft.a * (1.0 - exp(-max(min(z, 16.0) - 1.6, 0.0) * 0.14)) * uLight * uLight * 0.95 * (1.0 - 0.52 * uMurk);
   // Sunlight breaks on the surface far above.
   float top = exp(-max(q.y, 0.0) / 76.0) * exp(-pow((q.x - 480.0) / 640.0, 2.0));
   float glitter = 0.35 + 0.9 * tsValueNoise(vec2(q.x * 0.016 + uTime * 0.35, q.y * 0.05 - uTime * 0.2));

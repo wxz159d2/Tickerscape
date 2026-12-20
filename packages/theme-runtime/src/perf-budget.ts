@@ -73,8 +73,9 @@ export class PerfBudget {
    */
   record(sample: PerfSample): number | null {
     this.lastSample = sample;
-    const current = this.config.steps[this.stepIndex] ?? this.config.baseFps;
+    // Under a cap, frames come slowly on purpose; that is not a sign of overload.
     const prevEffective = this.currentTargetFps;
+    const current = prevEffective;
 
     const isSlow = sample.frameMs > this.config.maxFrameMs || sample.fps < current * 0.75;
     const isComfortable =

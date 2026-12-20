@@ -141,14 +141,15 @@ float coc(float z) {
   return min(uRes.y / 1080.0 * (d > 0.0 ? d * uFarScale : -d * uNearScale), 18.0);
 }
 
+// Runs at half size: at least a little blur is wanted wherever its result is used.
 void main() {
   vec4 c = texture(uTex, uv);
   float cc = coc(c.a);
-  float total = 1.0;
+  float total = 1.0, spill = 0.0;
   vec3 sum = c.rgb;
   float R = max(cc, 8.0 * uRes.y / 1080.0);
   int count = int(uSamples);
-  for (int i = 1; i < 44; i++) {
+  for (int i = 1; i < 36; i++) {
     if (i >= count) break;
     float r = sqrt(float(i) / max(uSamples, 1.0)) * R;
     float a = float(i) * 2.39996;
@@ -159,8 +160,39 @@ void main() {
     float w = smoothstep(r - 0.8, r + 0.8, sc);
     sum += s.rgb * w;
     total += w;
+    if (s.a < c.a) spill += w * sc;
   }
-  o = vec4(sum / total, 1.0);
+  o = vec4(sum / total, 2.0 * spill / total);
+}
+`;
+
+/**
+ * Joins a sharp picture (distance in alpha) with the half-size blur from
+ * `PostPipeline.lensBlur`: what is in focus stays sharp, the rest is blurred.
+ */
+export const DEFOCUS_GLSL = /* glsl */ `
+vec3 tsDefocus(vec4 sharp, sampler2D blur, vec2 uv, vec2 res, float focus, float nearScale, float farScale) {
+  // Four taps between the half-size pixels smooth out the pattern of the lens samples.
+  vec2 e = 1.5 / res;
+  vec4 b = 0.25 * (texture(blur, uv + e) + texture(blur, uv - e)
+    + texture(blur, uv + vec2(e.x, -e.y)) + texture(blur, uv + vec2(-e.x, e.y)));
+  float d = 1.0 / max(focus, 0.2) - 1.0 / max(sharp.a, 0.3);
+  float own = res.y / 1080.0 * (d > 0.0 ? d * farScale : -d * nearScale);
+  // b.a: how far blurred neighbours in front spill over this pixel.
+  return mix(sharp.rgb, b.rgb, smoothstep(0.6, 1.9, max(own, b.a)));
+}
+`;
+
+const DOF_MIX_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uTex, uBlur;
+uniform vec2 uRes;
+uniform float uFocus, uNearScale, uFarScale;
+in vec2 uv;
+out vec4 o;
+${DEFOCUS_GLSL}
+void main() {
+  o = vec4(tsDefocus(texture(uTex, uv), uBlur, uv, uRes, uFocus, uNearScale, uFarScale), 1.0);
 }
 `;
 
@@ -211,18 +243,22 @@ export interface PostOptions {
 export class PostPipeline {
   private readonly gl: WebGL2RenderingContext;
   private readonly dofProg: Program;
+  private readonly dofMixProg: Program;
   private readonly brightProg: Program;
   private readonly blurProg: Program;
 
   ms: MultisampledTarget;
   scene: Target;
   dof: Target;
+  /** Made on first use; themes with their own lens never need it. */
+  private dofHalf: Target | undefined;
   b1: Target;
   b2: Target;
 
   constructor(gl: WebGL2RenderingContext, w: number, h: number) {
     this.gl = gl;
     this.dofProg = createProgram(gl, DOF_FS);
+    this.dofMixProg = createProgram(gl, DOF_MIX_FS);
     this.brightProg = createProgram(gl, BRIGHT_FS);
     this.blurProg = createProgram(gl, BLUR_FS);
 
@@ -251,12 +287,38 @@ export class PostPipeline {
     deleteMultisampledTarget(this.gl, this.ms);
     deleteTarget(this.gl, this.scene);
     deleteTarget(this.gl, this.dof);
+    if (this.dofHalf) deleteTarget(this.gl, this.dofHalf);
+    this.dofHalf = undefined;
     deleteTarget(this.gl, this.b1);
     deleteTarget(this.gl, this.b2);
   }
 
   dispose(): void {
     this.disposeTargets();
+  }
+
+  private lens(options: PostOptions) {
+    return {
+      uTex: this.scene,
+      uRes: [this.scene.w, this.scene.h],
+      uFocus: options.focus ?? 2.7,
+      uNearScale: options.nearScale ?? 17.0,
+      uFarScale: options.farScale ?? 9.5,
+    };
+  }
+
+  /**
+   * Blurs the resolved scene at half size, for a theme that joins it to the
+   * sharp picture in its own lens pass with `DEFOCUS_GLSL`.
+   */
+  lensBlur(tier: QualityTier, options: PostOptions = {}): Target {
+    const { gl } = this;
+    const { w, h } = this.scene;
+    this.dofHalf ??= createTarget(gl, Math.max(1, w >> 1), Math.max(1, h >> 1), false);
+    const samples = tier === "high" ? 36 : tier === "medium" ? 20 : 12;
+    use(gl, this.dofProg, this.dofHalf, { ...this.lens(options), uSamples: samples });
+    fill(gl);
+    return this.dofHalf;
   }
 
   /**
@@ -269,15 +331,8 @@ export class PostPipeline {
     if (!options.sourceOverride) {
       resolveMultisampled(gl, this.ms, this.scene);
       if (options.enableDof !== false) {
-        const dofSamples = tier === "high" ? 44 : tier === "medium" ? 24 : 12;
-        use(gl, this.dofProg, this.dof, {
-          uTex: this.scene,
-          uRes: [this.scene.w, this.scene.h],
-          uFocus: options.focus ?? 2.7,
-          uNearScale: options.nearScale ?? 17.0,
-          uFarScale: options.farScale ?? 9.5,
-          uSamples: dofSamples,
-        });
+        const blur = this.lensBlur(tier, options);
+        use(gl, this.dofMixProg, this.dof, { ...this.lens(options), uBlur: blur });
         fill(gl);
         colorTarget = this.dof;
       }

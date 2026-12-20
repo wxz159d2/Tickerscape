@@ -2,6 +2,7 @@
  * IPC command and event types synchronized with docs/contracts/ipc.md
  * and apps/desktop/src-tauri/src/commands.rs + scenery.rs.
  */
+import type { QualityLevel } from "./theme-protocol.ts";
 import type { ImportReport } from "./layer-pack.ts";
 
 export interface AppInfo {
@@ -101,7 +102,8 @@ export interface WatchProblem {
   detail: string | null;
 }
 
-export type PauseReason = "fullscreen_app" | "battery_saver" | null;
+export type PauseReason =
+  "fullscreen_app" | "battery_saver" | "on_battery" | "covered" | "locked" | null;
 
 export interface WallpaperState {
   enabled: boolean;
@@ -109,6 +111,7 @@ export interface WallpaperState {
   params: Record<string, number>;
   pause: PauseReason;
   frozen: boolean;
+  quality: QualityLevel;
   previewExpiresAt?: number | null;
 }
 
@@ -126,6 +129,7 @@ export interface PowerState {
   fullscreenApp: boolean;
   onBattery: boolean;
   batterySaver: boolean;
+  locked: boolean;
 }
 
 export interface DataHealthEvent {
@@ -186,6 +190,7 @@ export interface IpcCommands {
   set_watchlist: { args: { assets: string[] }; result: WatchProblem[] };
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };
+  set_quality: { args: { quality: QualityLevel }; result: void };
   set_wallpaper_enabled: { args: { enabled: boolean }; result: void };
   get_locale: { args: Record<string, never>; result: string | null };
   set_locale: { args: { locale: string }; result: void };

@@ -1,7 +1,8 @@
 // Runs in every wallpaper window: passes core events to the sandboxed theme.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { ActiveLayerPack, ThemeManifest } from "@tickerscape/contracts";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import type { ActiveLayerPack, QualityLevel, ThemeManifest } from "@tickerscape/contracts";
 import aquarium from "@tickerscape/theme-aquarium/manifest.json";
 import cityNight from "@tickerscape/theme-city-night/manifest.json";
 import deepReef from "@tickerscape/theme-deep-reef/manifest.json";
@@ -25,6 +26,7 @@ interface WallpaperState {
   params: Record<string, number>;
   pause: PauseReason | null;
   frozen: boolean;
+  quality: QualityLevel;
 }
 
 const manifests = [
@@ -64,10 +66,15 @@ await Promise.all([
   listen<{ themeId: string }>("wallpaper://theme", (e) => {
     void showTheme(e.payload.themeId);
   }),
-  listen<PauseReason | null>("wallpaper://pause", (e) => stage.setPause(e.payload)),
+  // Pauses are per monitor; a plain `listen` would also hear those of the other windows.
+  getCurrentWebviewWindow().listen<PauseReason | null>("wallpaper://pause", (e) =>
+    stage.setPause(e.payload),
+  ),
+  listen<QualityLevel>("wallpaper://quality", (e) => stage.setQuality(e.payload)),
   listen<{ on: boolean }>("app://freeze", (e) => stage.setFreeze(e.payload.on)),
 ]);
 const state = await invoke<WallpaperState>("get_wallpaper_state");
 stage.setPause(state.pause);
 stage.setFreeze(state.frozen);
+stage.setQuality(state.quality);
 await showTheme(state.themeId, state.params);

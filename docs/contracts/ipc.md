@@ -30,9 +30,10 @@
 | `set_freeze` | `on: boolean` | `void` | 切換桌布與解碼小卡的靜止狀態，並立即對所有視窗送出 `app://freeze` 事件 |
 | `get_locale` | — | `string \| null` | 讀取已儲存的介面語系；尚未設定時為 `null`，由介面自行偵測系統語系 |
 | `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |
+| `set_quality` | `quality: "auto" \| "low" \| "medium" \| "high"` | `void` | 存檔並立即套用桌布畫質，預設 `auto`。目前的值在 `get_wallpaper_state` 的 `quality` |
 | `app_info` | — | `{ version, os }` | 關於頁與錯誤回報用 |
 | `get_health` | — | `DataHealthEvent[]` | 取得目前各資料源的連線狀態快照（`ok`／`delayed`／`down`），供設定介面開啟時初始化顯示，之後再搭配 `data://health` 更新 |
-| `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver }` | 全螢幕程式與電池狀態（F08） |
+| `get_power_state` | — | `{ fullscreenApp, onBattery, batterySaver, locked }` | 全螢幕程式、電池與鎖定狀態（F08） |
 | `inspect_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：檢查資料夾中的圖層 PNG（契約 layer-pack §4）。回傳 `{ pack: LayerPack, problems: Problem[] }`；`Problem` 以 `code` 欄位區分（例如 `size_mismatch`、`background_not_opaque`），由介面翻成五語系訊息 |
 | `apply_layer_pack` | `dir: string` | `ImportReport` | 圖層工坊：重跑 `inspect_layer_pack` 驗證；無問題時將 `layers.json` 與對應 PNG 複製進應用程式資料目錄、切換主題為 `layered-scene` 並寫入設定檔（重啟後保留）。有問題時不儲存亦不切換，直接回傳 `problems` |
 | `get_active_layer_pack` | — | `ActiveLayerPack \| null` | 供桌布視窗載入已儲存的圖層包 `{ pack: LayerPack, files: Record<string, string> }`（`files` 為檔名對應 PNG `data:` URI），再經 `postMessage` 送入沙盒 iframe；尚未儲存時為 `null` |
@@ -104,12 +105,13 @@
 | `app://freeze` | `{ on }` | 靜止畫面切換狀態（由全域快捷鍵或設定按鈕觸發，100 毫秒內送達桌布與設定視窗） |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
 | `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |
+| `wallpaper://quality` | `"auto" \| "low" \| "medium" \| "high"` | 畫質設定改變時送出 |
 | `wallpaper://enabled` | `{ enabled: boolean }` | 動態桌布開關狀態變更時送出（由介面或系統匣觸發），讓設定介面與系統匣勾選保持同步 |
-| `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| null` | 暫停原因改變時送出；`null` 代表恢復。主題執行環境（W07）收到後降頻或停止 |
+| `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| "on_battery" \| "covered" \| "locked" \| null` | 暫停原因改變時，**只送給該螢幕的桌布視窗**；`null` 代表恢復。`covered` 表示該螢幕的桌面完全被視窗蓋住（最大化，或多個視窗合起來蓋滿），`locked` 表示電腦已鎖定。主題執行環境（W07）收到後降頻或停止。桌布視窗要用 `getCurrentWebviewWindow().listen` 監聽，才不會收到其他螢幕的事件 |
 
 ## 桌布視窗與主題沙盒
 
-桌布視窗（`wallpaper.html`）監聽以上事件，經 `packages/theme-runtime` 轉成 [theme-protocol](theme-protocol.md) 訊息，送進沙盒 iframe（`theme-frame.html?theme=<id>`）。主題所在的 iframe 沒有 `allow-same-origin`，並以 CSP `connect-src 'none'` 擋下網路與核心指令。`fullscreen_app` 時停止繪製，`battery_saver` 時降為 10 fps。
+桌布視窗（`wallpaper.html`）監聽以上事件，經 `packages/theme-runtime` 轉成 [theme-protocol](theme-protocol.md) 訊息，送進沙盒 iframe（`theme-frame.html?theme=<id>`）。主題所在的 iframe 沒有 `allow-same-origin`，並以 CSP `connect-src 'none'` 擋下網路與核心指令。`fullscreen_app`、`covered`、`locked` 時停止繪製，`battery_saver` 時降為 10 fps，`on_battery`（使用電池但未開省電模式）時降為 15 fps。
 
 ## 待決
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { Locale, SessionState } from "@tickerscape/contracts";
+  import type { Locale, QualityLevel, SessionState } from "@tickerscape/contracts";
   import { REPLAY_SCENARIOS, sampleReplay } from "@tickerscape/theme-sdk";
   import { renderLeekField } from "@tickerscape/theme-leek-field";
   import { renderCityNight } from "@tickerscape/theme-city-night";
@@ -17,6 +17,7 @@
     getWallpaperState,
     isTauriRuntime,
     listenWallpaperEnabled,
+    setQuality,
     setWallpaperEnabled,
     setWallpaperPreview,
   } from "../lib/ipc.ts";
@@ -82,6 +83,8 @@
   let activeWallpaperTheme = $state<string | null>(null);
   let wallpaperEnabled = $state<boolean>(false);
   let togglingWallpaper = $state(false);
+  const QUALITY_LEVELS: readonly QualityLevel[] = ["auto", "low", "medium", "high"];
+  let quality = $state<QualityLevel>("auto");
   let applyError = $state("");
   let applying = $state(false);
   let previewingOnWallpaper = $state(false);
@@ -115,6 +118,18 @@
           : t("theme.gallery.applyError", { error: msg });
     } finally {
       applying = false;
+    }
+  }
+
+  async function changeQuality(next: QualityLevel): Promise<void> {
+    const before = quality;
+    quality = next;
+    applyError = "";
+    try {
+      await setQuality(next);
+    } catch (err) {
+      quality = before;
+      applyError = err instanceof Error ? err.message : String(err);
     }
   }
 
@@ -305,6 +320,7 @@
         .then((state) => {
           if (!galleryDestroyed) {
             wallpaperEnabled = state.enabled;
+            quality = state.quality;
             activeWallpaperTheme = state.themeId;
             wallpaperPreviewUntil = state.previewExpiresAt ?? null;
           }
@@ -386,6 +402,20 @@
               {wallpaperEnabled ? t("theme.gallery.wallpaperOn") : t("theme.gallery.wallpaperOff")}
             </span>
           </div>
+
+          <label class="quality" title={t("theme.gallery.qualityHint")}>
+            <span>{t("theme.gallery.quality")}</span>
+            <select
+              value={quality}
+              disabled={!isTauriRuntime()}
+              class="scenario-select"
+              onchange={(e) => void changeQuality(e.currentTarget.value as QualityLevel)}
+            >
+              {#each QUALITY_LEVELS as level (level)}
+                <option value={level}>{t(`theme.gallery.quality.${level}`)}</option>
+              {/each}
+            </select>
+          </label>
 
           <button
             type="button"
@@ -686,6 +716,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  .quality {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
   }
 
   .wallpaper-pill {

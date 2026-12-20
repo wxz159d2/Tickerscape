@@ -1,7 +1,25 @@
 import * as G from "@tickerscape/theme-sdk/webgl";
 import type { DeepReefParams } from "./index.ts";
-import { ARMS, CHAINS, FOCAL, Jellies, MAX_JELLIES, NODES, toPicture, type Jelly } from "./jelly.ts";
-import { BELL_FS, BELL_VS, REEF_FS, RIBBON_FS, RIBBON_VS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
+import {
+  ARMS,
+  CHAINS,
+  FOCAL,
+  Jellies,
+  MAX_JELLIES,
+  NODES,
+  toPicture,
+  type Jelly,
+} from "./jelly.ts";
+import {
+  BELL_FS,
+  BELL_VS,
+  REEF_FS,
+  RIBBON_FS,
+  RIBBON_VS,
+  SOFT_FS,
+  SPRITE_FS,
+  SPRITE_VS,
+} from "./shaders.ts";
 
 const RINGS = 22;
 const SEGMENTS = 56;
@@ -24,6 +42,8 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
   private readonly gl: WebGL2RenderingContext;
   private readonly plate: G.Texture;
   private readonly depth: G.Texture;
+  private readonly softProg: G.Program;
+  private softMap: G.Target;
   private readonly reef: G.Program;
   private readonly bell: G.Program;
   private readonly ribbon: G.Program;
@@ -46,9 +66,12 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
   private mantaAt = 18;
 
   constructor(gl: WebGL2RenderingContext, reef: HTMLImageElement, depth: HTMLImageElement) {
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("float targets unsupported");
     this.gl = gl;
     this.plate = G.createImageTexture(gl, reef, true);
     this.depth = G.createImageTexture(gl, depth, false);
+    this.softProg = G.createProgram(gl, SOFT_FS);
+    this.softMap = this.createSoftMap();
     this.reef = G.createProgram(gl, REEF_FS);
     this.bell = G.createProgram(gl, BELL_FS, BELL_VS);
     this.ribbon = G.createProgram(gl, RIBBON_FS, RIBBON_VS);
@@ -91,8 +114,14 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
     }));
   }
 
+  private createSoftMap(): G.Target {
+    const { drawingBufferWidth: w, drawingBufferHeight: h } = this.gl;
+    return G.createTarget(this.gl, Math.max(1, w >> 2), Math.max(1, h >> 2));
+  }
+
   resize(): void {
-    // Everything is drawn straight to the canvas.
+    G.deleteTarget(this.gl, this.softMap);
+    this.softMap = this.createSoftMap();
   }
 
   private step(dt: number): void {
@@ -178,7 +207,16 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
       // Out of focus close to the eye.
       const blur = Math.abs(1 / d.z - 1 / 8) * 34;
       const strength = 1 / (1 + blur * 0.35);
-      sprites.push(wrap(x, 1640) - 20, wrap(y, 940) - 20, 1.1 + 1.3 * k + blur, 0, d.seed, 0, strength, d.z);
+      sprites.push(
+        wrap(x, 1640) - 20,
+        wrap(y, 940) - 20,
+        1.1 + 1.3 * k + blur,
+        0,
+        d.seed,
+        0,
+        strength,
+        d.z,
+      );
     }
     if (this.burst < 0) return;
     for (let i = 0; i < BUBBLES; i += 1) {
@@ -220,8 +258,10 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
       uLight: light,
       uMurk: murk,
     };
-    G.use(gl, this.reef, null, { ...shared, "uJellies[0]": lights });
     gl.bindVertexArray(this.empty);
+    G.use(gl, this.softProg, this.softMap, shared);
+    G.fill(gl);
+    G.use(gl, this.reef, null, { ...shared, uSoft: this.softMap, "uJellies[0]": lights });
     G.fill(gl);
 
     this.fillSprites(shown);

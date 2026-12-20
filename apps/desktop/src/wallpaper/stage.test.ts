@@ -101,14 +101,23 @@ describe("WallpaperStage", () => {
     expect(fps.map((m) => m.target)).toEqual([10, 30]);
   });
 
+  it("slows down on battery and passes on the chosen quality", () => {
+    expect(fpsCapFor("on_battery")).toBe(15);
+    const { stage, layers } = setup();
+    stage.setQuality("low");
+    stage.show("a");
+    layers[0]!.ready();
+    stage.setQuality("high");
+    const levels = layers[0]!.sent.filter((m) => m.type === "quality");
+    expect(levels.map((m) => m.level)).toEqual(["low", "high"]);
+  });
+
   it("discards stale async loads and preserves params arriving during load", async () => {
     const { stage, layers } = setup();
     let resolveSlow!: (v: unknown) => void;
-    const slow = stage.showAsync(
-      "a",
-      () => new Promise((resolve) => (resolveSlow = resolve)),
-      { mood: 0.2 },
-    );
+    const slow = stage.showAsync("a", () => new Promise((resolve) => (resolveSlow = resolve)), {
+      mood: 0.2,
+    });
 
     // User switches to theme "b" before "a" finishes loading -> "a" must be discarded.
     stage.show("b", { wind: 0.8 });
@@ -119,11 +128,9 @@ describe("WallpaperStage", () => {
 
     // Params arriving while an async load is in flight are preserved for the new theme.
     let resolveSecond!: (v: unknown) => void;
-    const second = stage.showAsync(
-      "a",
-      () => new Promise((resolve) => (resolveSecond = resolve)),
-      { mood: 0.1 },
-    );
+    const second = stage.showAsync("a", () => new Promise((resolve) => (resolveSecond = resolve)), {
+      mood: 0.1,
+    });
     stage.applyFrame({ t: 10, params: { mood: 0.95 }, events: [] });
     resolveSecond({ type: "tickerscape:layer-pack", payload: {} });
     await second;

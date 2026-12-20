@@ -11,6 +11,10 @@ pub(crate) fn refresh_desktop() -> Result<(), WallpaperError> {
     Ok(())
 }
 
+pub(crate) fn covered(raw_windows: &[isize]) -> Vec<bool> {
+    vec![false; raw_windows.len()]
+}
+
 pub(crate) fn power_state() -> PowerState {
     PowerState::default()
 }

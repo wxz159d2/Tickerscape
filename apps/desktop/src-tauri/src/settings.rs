@@ -35,6 +35,24 @@ where
     Ok(out)
 }
 
+/// How much drawing effort the wallpaper may use.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    /// Follows the measured GPU time.
+    #[default]
+    Auto,
+    Low,
+    Medium,
+    High,
+}
+
+/// An unknown value must not reset the other settings.
+fn quality_or_auto<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Quality, D::Error> {
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(raw).unwrap_or_default())
+}
+
 /// Missing fields get defaults, so older files keep working.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -50,6 +68,8 @@ pub struct Settings {
     pub locale: Option<String>,
     /// Global freeze shortcut accelerator (`None` = default, `Some("")` = disabled).
     pub boss_hotkey: Option<String>,
+    #[serde(default, deserialize_with = "quality_or_auto")]
+    pub quality: Quality,
 }
 
 /// Settings state managed by Tauri. Saves on every change.
@@ -115,6 +135,16 @@ fn write(path: &Path, settings: &Settings) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_quality_keeps_the_other_settings() {
+        let s: Settings =
+            serde_json::from_str(r#"{"quality":"ultra","themeId":"aquarium"}"#).unwrap();
+        assert_eq!(s.quality, Quality::Auto);
+        assert_eq!(s.theme_id.as_deref(), Some("aquarium"));
+        let s: Settings = serde_json::from_str(r#"{"quality":"low"}"#).unwrap();
+        assert_eq!(s.quality, Quality::Low);
+    }
 
     #[test]
     fn survives_a_restart() {

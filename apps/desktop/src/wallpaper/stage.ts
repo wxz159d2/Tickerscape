@@ -1,4 +1,4 @@
-import type { Locale, ThemeManifest } from "@tickerscape/contracts";
+import type { Locale, QualityLevel, ThemeManifest } from "@tickerscape/contracts";
 import {
   createIframeTransport,
   createSandboxedIframe,
@@ -6,7 +6,7 @@ import {
   type MessageTransport,
 } from "@tickerscape/theme-runtime";
 
-export type PauseReason = "fullscreen_app" | "battery_saver";
+export type PauseReason = "fullscreen_app" | "battery_saver" | "on_battery" | "covered" | "locked";
 
 /** `wallpaper://frame` payload (docs/contracts/ipc.md). */
 export interface WallpaperFrame {
@@ -27,12 +27,14 @@ export interface Layer {
 }
 
 const BATTERY_SAVER_FPS = 10;
+const ON_BATTERY_FPS = 15;
 const FADE_MS = 900;
 
 /** Null means no cap; 0 stops drawing. */
 export function fpsCapFor(pause: PauseReason | null): number | null {
-  if (pause === "fullscreen_app") return 0;
-  return pause === "battery_saver" ? BATTERY_SAVER_FPS : null;
+  if (pause === null) return null;
+  if (pause === "on_battery") return ON_BATTERY_FPS;
+  return pause === "battery_saver" ? BATTERY_SAVER_FPS : 0;
 }
 
 /**
@@ -46,6 +48,7 @@ export class WallpaperStage {
   private active: { channel: ThemeChannel; layer: Layer; offError?: () => void }[] = [];
   private pause: PauseReason | null = null;
   private frozen = false;
+  private quality: QualityLevel = "auto";
   private requestSeq = 0;
   private pendingParams: Record<string, number> = {};
 
@@ -120,6 +123,7 @@ export class WallpaperStage {
       layer.postRaw?.(extraMessage);
     }
     channel.setExternalFpsCap(fpsCapFor(this.pause));
+    channel.setQuality(this.quality);
     if (this.frozen) {
       channel.setFreeze(true);
     }
@@ -150,6 +154,11 @@ export class WallpaperStage {
   setPause(pause: PauseReason | null): void {
     this.pause = pause;
     for (const { channel } of this.active) channel.setExternalFpsCap(fpsCapFor(pause));
+  }
+
+  setQuality(level: QualityLevel): void {
+    this.quality = level;
+    for (const { channel } of this.active) channel.setQuality(level);
   }
 
   setFreeze(on: boolean): void {

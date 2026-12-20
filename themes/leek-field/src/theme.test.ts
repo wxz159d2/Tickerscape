@@ -23,14 +23,31 @@ describe("leek-field theme", () => {
   });
 
   it("builds stratified 3D chive blades across low/medium/high quality tiers and meadow particles", () => {
-    const blades = buildLeekBlades();
-    expect(blades.counts.low).toBeGreaterThan(25_000);
-    expect(blades.counts.medium).toBeGreaterThan(blades.counts.low);
-    expect(blades.counts.high).toBeGreaterThan(blades.counts.medium);
-    expect(blades.data.length).toBe(blades.counts.high * BLADE_FLOATS);
+    const { data, rings } = buildLeekBlades();
+    let first = 0;
+    for (const ring of rings) {
+      expect(ring.first).toBe(first);
+      expect(ring.counts.medium).toBeGreaterThan(ring.counts.low);
+      expect(ring.counts.high).toBeGreaterThanOrEqual(ring.counts.medium);
+      first += ring.counts.high;
+    }
+    expect(data.length).toBe(first * BLADE_FLOATS);
+    expect(rings.reduce((n, ring) => n + ring.counts.low, 0)).toBeGreaterThan(25_000);
 
     const particles = buildMeadowParticles();
     expect(particles.counts.low).toBeLessThan(particles.counts.medium);
     expect(particles.counts.medium).toBeLessThan(particles.counts.high);
+  });
+
+  it("plants only what the screen can show, without moving any blade", () => {
+    const wide = buildLeekBlades();
+    const normal = buildLeekBlades(16 / 9);
+    expect(normal.data.length).toBeLessThan(wide.data.length * 0.65);
+    const known = new Set<string>();
+    for (let i = 0; i < wide.data.length; i += BLADE_FLOATS)
+      known.add(`${wide.data[i]},${wide.data[i + 1]}`);
+    for (let i = 0; i < normal.data.length; i += BLADE_FLOATS * 97) {
+      expect(known.has(`${normal.data[i]},${normal.data[i + 1]}`)).toBe(true);
+    }
   });
 });

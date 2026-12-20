@@ -1,12 +1,24 @@
 import * as G from "@tickerscape/theme-sdk/webgl";
 import type { GlowPondParams } from "./index.ts";
 import { Fox } from "./fox.ts";
-import { PICTURE_FS, SPRITE_FS, SPRITE_VS } from "./shaders.ts";
+import {
+  FIELDS_FS,
+  FOX_FS,
+  FOX_VS,
+  LIGHT_FS,
+  PICTURE_FS,
+  SPRITE_FS,
+  SPRITE_VS,
+} from "./shaders.ts";
 import { MAX_FIREFLIES, Swarm, toPicture } from "./swarm.ts";
 
 const LIGHTS = 14;
 const RINGS = 5;
 const MOTES = 60;
+
+/** Where the fox layer lies: x, y, width, height in the 1600x900 picture. */
+const FOX_RECT = [230, 395, 415, 326.25] as const;
+
 /** Water lilies in the painting, near to far: x, y, radius. */
 export const LILIES = [
   [1283, 741, 27],
@@ -42,9 +54,17 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
   private readonly gl: WebGL2RenderingContext;
   private readonly plate: G.Texture;
   private readonly masks: G.Texture;
+  private readonly foxTex: G.Texture;
+  private readonly fields: G.Program;
+  private readonly lightMap: G.Program;
   private readonly picture: G.Program;
+  private fieldsTex: G.Target;
+  private lightTex: G.Target;
+  private readonly foxProg: G.Program;
   private readonly sprite: G.Program;
-  private readonly sprites: G.QuadBatch;
+  private readonly foxMesh: G.MeshGrid;
+  private readonly backSprites: G.QuadBatch;
+  private readonly frontSprites: G.QuadBatch;
   private readonly empty: WebGLVertexArrayObject;
   private readonly wind = new G.WindField();
   private readonly swarm = new Swarm();
@@ -56,18 +76,42 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
   private nextLeaf = 8;
   private leaf = { x: 0, y: 0, floor: 0, age: -1, afloat: 0, seed: 0 };
 
-  constructor(gl: WebGL2RenderingContext, pond: HTMLImageElement, masks: HTMLImageElement) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    pond: HTMLImageElement,
+    masks: HTMLImageElement,
+    fox: HTMLImageElement,
+  ) {
     this.gl = gl;
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("float targets unsupported");
     this.plate = G.createImageTexture(gl, pond, true);
     this.masks = G.createImageTexture(gl, masks, false);
+    this.foxTex = G.createImageTexture(gl, fox, true);
+    this.fields = G.createProgram(gl, FIELDS_FS);
+    this.lightMap = G.createProgram(gl, LIGHT_FS);
     this.picture = G.createProgram(gl, PICTURE_FS);
+    this.fieldsTex = G.createTarget(gl, 4, 4);
+    this.lightTex = G.createTarget(gl, 4, 4);
+    this.foxProg = G.createProgram(gl, FOX_FS, FOX_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
-    this.sprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + MOTES + 2, [4, 4, 4]);
+    this.foxMesh = new G.MeshGrid(gl, 32, 24);
+    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + 2, [4, 4, 4]);
+    this.frontSprites = new G.QuadBatch(gl, MAX_FIREFLIES + MOTES + 2, [4, 4, 4]);
     this.empty = gl.createVertexArray();
   }
 
   resize(): void {
-    // Everything is drawn straight to the canvas.
+    // The small maps follow the canvas in `fitMaps`; the rest is drawn straight to it.
+  }
+
+  private fitMaps(w: number, h: number): void {
+    const { gl } = this;
+    const [sw, sh] = [Math.max(4, Math.round(w / 4)), Math.max(4, Math.round(h / 4))];
+    if (this.fieldsTex.w === sw && this.fieldsTex.h === sh) return;
+    G.deleteTarget(gl, this.fieldsTex);
+    G.deleteTarget(gl, this.lightTex);
+    this.fieldsTex = G.createTarget(gl, sw, sh);
+    this.lightTex = G.createTarget(gl, sw, sh);
   }
 
   private drop(x: number, y: number, strength: number): void {
@@ -89,7 +133,14 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       this.nextLeaf -= dt;
       if (this.nextLeaf <= 0) {
         const floor = 620 + this.rng() * 190;
-        this.leaf = { x: 960 + this.rng() * 180, y: 120, floor, age: 0, afloat: 0, seed: this.rng() * 9 };
+        this.leaf = {
+          x: 960 + this.rng() * 180,
+          y: 120,
+          floor,
+          age: 0,
+          afloat: 0,
+          seed: this.rng() * 9,
+        };
         this.nextLeaf = 14 + this.rng() * 26;
       }
       return;
@@ -110,7 +161,11 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     const { gl, swarm, fox } = this;
     const { warmth, breeze, fireflies, mist } = f.params;
     const gust = f.event >= 0 ? 0.15 : 0;
-    const wind = this.wind.step(f.dt, { volatility: breeze, calm: f.calm, eventGust: gust }, f.frozen);
+    const wind = this.wind.step(
+      f.dt,
+      { volatility: breeze, calm: f.calm, eventGust: gust },
+      f.frozen,
+    );
     swarm.step(f.dt, fireflies, breeze);
     this.step(f.dt, breeze);
     const friend = toPicture(...swarm.friend.p);
@@ -118,6 +173,7 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
 
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
+    this.fitMaps(w, h);
     const frame = G.frameAround(16 / 9, w / h, [0.4, 0.45]);
 
     // The brightest, nearest fireflies light up what is around them.
@@ -137,8 +193,6 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     const lilies = LILIES.flatMap(([x, y, r], i) => [x, y, r, bloomOf(i, f.event)]);
 
     const shared = {
-      uPlate: this.plate,
-      uMasks: this.masks,
       uScale: frame.scale,
       uOffset: frame.offset,
       uTime: this.time,
@@ -147,24 +201,48 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       uWarmth: warmth,
       uMist: mist,
     };
+
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.empty);
+    G.use(gl, this.fields, this.fieldsTex, shared);
+    G.fill(gl);
+    G.use(gl, this.lightMap, this.lightTex, { ...shared, "uLights[0]": lights });
+    G.fill(gl);
+    const soft = { uFields: this.fieldsTex, uLight: this.lightTex };
+
     G.use(gl, this.picture, null, {
       ...shared,
-      uFox: [fox.breath, fox.head, fox.blink, fox.tail],
-      uEars: [fox.earLeft, fox.earRight],
+      ...soft,
+      uPlate: this.plate,
+      uMasks: this.masks,
       "uLights[0]": lights,
       "uRings[0]": rings,
       "uLilies[0]": lilies,
     });
-    gl.bindVertexArray(this.empty);
     G.fill(gl);
 
-    const { sprites } = this;
-    sprites.reset();
+    // Reflections and far fireflies go behind the fox; near ones, leaf and petals in front.
+    const { backSprites, frontSprites } = this;
+    backSprites.reset();
+    frontSprites.reset();
     const { leaf } = this;
     if (leaf.age >= 0) {
       const fade = Math.min(1, leaf.age, (11 - leaf.afloat) / 2);
       const spin = leaf.afloat > 0 ? leaf.seed : leaf.seed + Math.sin(leaf.age * 1.9) * 1.3;
-      sprites.push(leaf.x, leaf.y, 13, 2, spin, leaf.afloat > 0 ? 0.35 : Math.cos(leaf.age * 2.6), fade, 0, 0, 0, 0, 0);
+      frontSprites.push(
+        leaf.x,
+        leaf.y,
+        13,
+        2,
+        spin,
+        leaf.afloat > 0 ? 0.35 : Math.cos(leaf.age * 2.6),
+        fade,
+        0,
+        0,
+        0,
+        0,
+        0,
+      );
     }
     for (const fly of swarm.flies) {
       if (fly.light < 0.01) continue;
@@ -174,9 +252,9 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       const size = Math.max(5, 34 * near);
       const tint = fly.amber ? 1 : 0;
       const depth = near > 0.62 ? 1 : near > 0.42 ? 0.8 : 0.5;
-      // Reflection first, stretched by the ripples.
-      sprites.push(s.x, under, size, 1, fly.seed, 0, fly.light * 0.42, tint, depth, 0, 0, 0);
-      sprites.push(s.x, s.y, size, 0, fly.seed, 0, fly.light, tint, depth, fly.v[0], 0, 0);
+      backSprites.push(s.x, under, size, 1, fly.seed, 0, fly.light * 0.42, tint, depth, 0, 0, 0);
+      const target = depth >= 0.8 ? frontSprites : backSprites;
+      target.push(s.x, s.y, size, 0, fly.seed, 0, fly.light, tint, depth, fly.v[0], 0, 0);
     }
     if (f.event >= 0) {
       for (let i = 0; i < MOTES; i += 1) {
@@ -187,12 +265,42 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
         const up = t * (20 + seed * 26) * (r / 20);
         const sway = Math.sin(t * 1.7 + seed * 20) * r * 0.9;
         const fade = Math.min(1, t * 2) * (1 - t / 5);
-        sprites.push(x + sway + (seed - 0.5) * r, y - up, r * 0.45, 0, seed * 9, 0, fade * 0.8, 0.5, 1, 0, 0, 0);
+        frontSprites.push(
+          x + sway + (seed - 0.5) * r,
+          y - up,
+          r * 0.45,
+          0,
+          seed * 9,
+          0,
+          fade * 0.8,
+          0.5,
+          1,
+          0,
+          0,
+          0,
+        );
       }
     }
-    sprites.upload();
-    G.use(gl, this.sprite, null, shared);
+
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    sprites.draw();
+    backSprites.upload();
+    G.use(gl, this.sprite, null, { ...shared, uMasks: this.masks });
+    backSprites.draw();
+
+    gl.enable(gl.BLEND); // drawing the insects switched it off
+    G.use(gl, this.foxProg, null, {
+      ...shared,
+      ...soft,
+      uLayer: this.foxTex,
+      uRect: FOX_RECT,
+      uFox: [fox.breath, fox.head, fox.blink, fox.tail],
+      uEars: [fox.earLeft, fox.earRight],
+    });
+    this.foxMesh.draw();
+    gl.disable(gl.BLEND);
+
+    frontSprites.upload();
+    G.use(gl, this.sprite, null, { ...shared, uMasks: this.masks });
+    frontSprites.draw();
   }
 }

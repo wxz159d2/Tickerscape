@@ -3,10 +3,12 @@ import type { TravellerParams } from "./index.ts";
 import { gustFront } from "./gust.ts";
 import { FLECKS, PETALS, Petals } from "./petals.ts";
 import {
+  BANKS_FS,
   FOREGROUND_FS,
   FOREGROUND_VS,
   HILL_FS,
   PICTURE_FS,
+  SOFT_FS,
   SPRITE_FS,
   SPRITE_VS,
   TRAVELLER_FS,
@@ -25,7 +27,11 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
   private readonly figure: G.Texture;
   private readonly foreground: G.Texture;
   private readonly masks: G.Texture;
+  private readonly softProg: G.Program;
+  private readonly banksProg: G.Program;
   private readonly picture: G.Program;
+  /** Small maps: slow light, the two far banks of cloud, the two near ones. */
+  private maps: [G.Target, G.Target, G.Target];
   private readonly hillProg: G.Program;
   private readonly travellerProg: G.Program;
   private readonly foregroundProg: G.Program;
@@ -46,12 +52,16 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     foreground: HTMLImageElement,
     masks: HTMLImageElement,
   ) {
+    if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("float targets unsupported");
     this.gl = gl;
     this.plate = G.createImageTexture(gl, bg, true);
     this.hill = G.createImageTexture(gl, hill, true);
     this.figure = G.createImageTexture(gl, figure, true);
     this.foreground = G.createImageTexture(gl, foreground, true);
     this.masks = G.createImageTexture(gl, masks, false);
+    this.softProg = G.createProgram(gl, SOFT_FS);
+    this.banksProg = G.createProgram(gl, BANKS_FS);
+    this.maps = this.createMaps();
     this.picture = G.createProgram(gl, PICTURE_FS);
     this.hillProg = G.createProgram(gl, HILL_FS);
     this.travellerProg = G.createProgram(gl, TRAVELLER_FS, TRAVELLER_VS);
@@ -63,8 +73,21 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     this.empty = gl.createVertexArray();
   }
 
+  /** Clouds have no hard edges, so a third of the size is enough. */
+  private createMaps(): [G.Target, G.Target, G.Target] {
+    const { drawingBufferWidth: w, drawingBufferHeight: h } = this.gl;
+    const map = (divide: number) =>
+      G.createTarget(
+        this.gl,
+        Math.max(1, Math.round(w / divide)),
+        Math.max(1, Math.round(h / divide)),
+      );
+    return [map(6), map(3), map(3)];
+  }
+
   resize(): void {
-    // Everything is drawn straight to the canvas.
+    for (const map of this.maps) G.deleteTarget(this.gl, map);
+    this.maps = this.createMaps();
   }
 
   render(f: G.LivingFrame<TravellerParams>): void {
@@ -88,10 +111,8 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
     const frame = G.frameAround(16 / 9, w / h, [0.69, 0.435]);
-    const shared = {
-      uPlate: this.plate,
-      uHill: this.hill,
-      uMasks: this.masks,
+    const [soft, far, near] = this.maps;
+    const small = {
       uScale: frame.scale,
       uOffset: frame.offset,
       uTime: t,
@@ -102,9 +123,24 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
       uFront: front,
       uFlame: flame,
     };
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.empty);
+    G.use(gl, this.softProg, soft, small);
+    G.fill(gl);
+    G.use(gl, this.banksProg, far, { ...small, uFirst: 0 });
+    G.fill(gl);
+    G.use(gl, this.banksProg, near, { ...small, uFirst: 2 });
+    G.fill(gl);
+    const shared = {
+      ...small,
+      uPlate: this.plate,
+      uHill: this.hill,
+      uMasks: this.masks,
+      uSoft: soft,
+    };
 
     // Pass 1: Distant sky, ridges, valley floor, sunset rays, and 4-layer sea of clouds
-    G.use(gl, this.picture, null, shared);
+    G.use(gl, this.picture, null, { ...shared, uBanksFar: far, uBanksNear: near });
     gl.bindVertexArray(this.empty);
     G.fill(gl);
 
