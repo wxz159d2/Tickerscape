@@ -1,4 +1,10 @@
-import type { HostMessage, Locale, SessionState, ThemeMessage } from "@tickerscape/contracts";
+import type {
+  HostMessage,
+  Locale,
+  QualityLevel,
+  SessionState,
+  ThemeMessage,
+} from "@tickerscape/contracts";
 
 /**
  * Exponential parameter smoother so visual changes glide smoothly instead of jumping.
@@ -71,8 +77,13 @@ export interface ThemeClientCallbacks {
   }) => void;
   onEvent?: (name: string, intensity: number, t: number) => void;
   onFreeze?: (on: boolean) => void;
+  /** The drawing effort the user chose changed. */
+  onQuality?: (level: QualityLevel) => void;
   tauSeconds?: number;
 }
+
+/** Wakes this long before a frame is due, so it still catches the right screen refresh. */
+const WAKE_EARLY_MS = 8;
 
 /**
  * Connects a sandboxed theme to the host over `window.postMessage` (theme-protocol v0),
@@ -84,6 +95,7 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
   let frozen = false;
   let session: SessionState = "open";
   let rafId = 0;
+  let timerId: ReturnType<typeof setTimeout> | 0 = 0;
   let lastTickMs = 0;
   let lastRenderMs = 0;
   let perfWindowStart = 0;
@@ -116,18 +128,56 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
     }
   };
 
-  const loop = (nowMs: number) => {
+  const requestFrame = () => {
+    timerId = 0;
     rafId = window.requestAnimationFrame(loop);
-    if (frozen || targetFps <= 0) return;
+  };
 
+  /**
+   * Sleeps on a timer between frames. Asking for every screen refresh and skipping most of
+   * them would keep the browser and the desktop compositor busy at 60 to 240 Hz.
+   */
+  const schedule = () => {
+    if (rafId !== 0 || timerId !== 0 || frozen || targetFps <= 0) return;
+    const sinceLast = lastRenderMs > 0 ? performance.now() - lastRenderMs : Infinity;
+    const waitMs = 1000 / targetFps - sinceLast - WAKE_EARLY_MS;
+    if (waitMs > 1) timerId = setTimeout(requestFrame, waitMs);
+    else requestFrame();
+  };
+
+  const cancelPending = () => {
+    window.cancelAnimationFrame(rafId);
+    if (timerId !== 0) clearTimeout(timerId);
+    rafId = 0;
+    timerId = 0;
+  };
+
+  /** Applies a new rate or freeze state. A pause must not count as one long, slow frame. */
+  const restart = () => {
+    cancelPending();
+    lastTickMs = 0;
+    lastRenderMs = 0;
+    perfWindowStart = 0;
+    perfFrames = 0;
+    perfFrameMsSum = 0;
+    schedule();
+  };
+
+  const loop = (nowMs: number) => {
+    rafId = 0;
     const minInterval = 1000 / targetFps;
     if (lastRenderMs > 0 && nowMs - lastRenderMs < minInterval * 0.92) {
+      requestFrame();
       return;
     }
     const dtSeconds = lastTickMs > 0 ? (nowMs - lastTickMs) / 1000 : 1 / targetFps;
     lastTickMs = nowMs;
     lastRenderMs = nowMs;
-    renderOnce(nowMs, dtSeconds);
+    try {
+      renderOnce(nowMs, dtSeconds);
+    } finally {
+      schedule(); // one failed frame must not stop the picture for good
+    }
   };
 
   const onMessage = (event: MessageEvent<unknown>) => {
@@ -140,6 +190,7 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
         smoother.setImmediate(data.params);
         callbacks.onInit?.({ locale: data.locale, params: data.params, fps: data.fps });
         renderOnce(performance.now(), 0);
+        restart();
         break;
       case "params":
         smoother.setTargets(data.params);
@@ -151,9 +202,14 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
         frozen = data.on;
         callbacks.onFreeze?.(data.on);
         renderOnce(performance.now(), 0);
+        restart();
         break;
       case "fps":
         targetFps = Math.max(0, data.target);
+        restart();
+        break;
+      case "quality":
+        callbacks.onQuality?.(data.level);
         break;
       case "session":
         session = data.state;
@@ -162,11 +218,11 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
   };
 
   window.addEventListener("message", onMessage);
-  rafId = window.requestAnimationFrame(loop);
+  schedule();
   postToHost({ type: "ready", protocol: 0 });
 
   return () => {
     window.removeEventListener("message", onMessage);
-    window.cancelAnimationFrame(rafId);
+    cancelPending();
   };
 }

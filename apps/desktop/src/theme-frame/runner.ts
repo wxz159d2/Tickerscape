@@ -3,6 +3,7 @@
 // startup never loads unused theme scripts or image assets.
 import type { SessionState } from "@tickerscape/contracts";
 import { connectTheme } from "@tickerscape/theme-sdk";
+import { takeGpuFrameMs } from "@tickerscape/theme-sdk/webgl";
 import { canvasSize, QualityGovernor } from "./quality.ts";
 
 export interface Picture {
@@ -49,8 +50,9 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
     onFreeze: () => {
       pulse = 0;
     },
+    onQuality: (level) => quality.setChoice(level),
     onFrame: ({ dtSeconds, targetFps, params, session, frozen }) => {
-      quality.record(dtSeconds, targetFps);
+      quality.record(dtSeconds, targetFps, takeGpuFrameMs(canvas));
       resize();
       const dt = Math.min(0.1, dtSeconds); // no jump after a pause
       if (!frozen) {

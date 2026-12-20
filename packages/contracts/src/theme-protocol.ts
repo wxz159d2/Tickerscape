@@ -6,6 +6,9 @@ export type Locale = (typeof LOCALES)[number];
 
 export type SessionState = "pre" | "open" | "post" | "closed";
 
+/** How much drawing effort a theme may use; `auto` follows the measured GPU time. */
+export type QualityLevel = "auto" | "low" | "medium" | "high";
+
 /**
  * Messages sent from the host (core/runtime) to a sandboxed theme iframe.
  * Never contains API keys, asset symbols, prices, or user settings.
@@ -16,7 +19,8 @@ export type HostMessage =
   | { type: "event"; t: number; name: string; intensity: number }
   | { type: "freeze"; on: boolean }
   | { type: "fps"; target: number }
-  | { type: "session"; state: SessionState };
+  | { type: "session"; state: SessionState }
+  | { type: "quality"; level: QualityLevel };
 
 /**
  * Messages sent from a sandboxed theme iframe back to the host.

@@ -337,6 +337,7 @@ pub struct WallpaperState {
     params: BTreeMap<String, f64>,
     pause: Option<tickerscape_wallpaper::PauseReason>,
     frozen: bool,
+    quality: crate::settings::Quality,
     preview_expires_at: Option<i64>,
 }
 
@@ -510,10 +511,13 @@ pub fn set_wallpaper_preview(
 #[tauri::command]
 pub fn get_wallpaper_state(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     scenery: State<'_, Scenery>,
     hotkey: State<'_, crate::hotkey::HotkeyState>,
+    store: State<'_, crate::settings::Store>,
 ) -> WallpaperState {
     let enabled = wallpaper::is_open(&app);
+    let pause = wallpaper::current_pause(&window);
     let now = now_ms();
     let mut inner = scenery.lock();
     if inner.preview.as_ref().is_some_and(|p| now >= p.expires_at) {
@@ -523,8 +527,9 @@ pub fn get_wallpaper_state(
         enabled,
         theme_id: inner.theme_id,
         params: inner.params.clone(),
-        pause: tickerscape_wallpaper::power_state().pause_reason(),
+        pause,
         frozen: hotkey.is_frozen(),
+        quality: store.get().quality,
         preview_expires_at: inner.preview.as_ref().map(|p| p.expires_at),
     }
 }

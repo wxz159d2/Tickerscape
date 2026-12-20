@@ -57,6 +57,7 @@ pub fn run() {
             hotkey::set_boss_hotkey_suspended,
             hotkey::set_freeze,
             wallpaper::set_wallpaper_enabled,
+            wallpaper::set_quality,
         ])
         .setup(|app| {
             let config_dir = settings_dir(app.handle())?;
@@ -69,6 +70,7 @@ pub fn run() {
             app.manage(store);
             app.manage(hotkey::HotkeyState::default());
             app.manage(wallpaper::Switch::default());
+            app.manage(wallpaper::Pauses::default());
             app.manage(Keys::new(keychain_service()));
             let mut hub = DataHub::new();
             let shioaji = Arc::new(Service::new(programs_dir(app.handle())?.join("shioaji")));
@@ -104,18 +106,16 @@ pub fn run() {
         }
     };
     app.run(|handle, event| match event {
-        // Closing settings hides it to the system tray so the wallpaper keeps running.
+        // Closing settings really closes it, which frees its browser; the tray opens a new one.
         RunEvent::WindowEvent {
             label,
-            event: WindowEvent::CloseRequested { api, .. },
+            event: WindowEvent::Destroyed,
             ..
         } if label == "settings" && !tray::is_quitting() => {
-            api.prevent_close();
-            if let Some(win) = handle.get_webview_window("settings") {
-                let _ = win.hide();
-            }
+            // It may have closed in the middle of recording a new shortcut.
+            let _ = hotkey::set_boss_hotkey_suspended(handle.clone(), handle.state(), false);
         }
-        // Keep the app alive in the tray when all windows are hidden until Quit is chosen.
+        // Keep the app alive in the tray without any window until Quit is chosen.
         RunEvent::ExitRequested { api, .. } if !tray::is_quitting() => {
             api.prevent_exit();
         }

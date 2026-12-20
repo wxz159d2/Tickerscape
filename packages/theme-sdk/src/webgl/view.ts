@@ -1,4 +1,5 @@
 // Runs a WebGL2 scene behind a 2D canvas, so previews and wallpapers share one path.
+import { GpuTimer } from "./gpu-timer.ts";
 
 export interface Scene<Frame> {
   render(frame: Frame): void;
@@ -27,7 +28,18 @@ interface View<Frame> {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext;
   scene: Scene<Frame>;
+  timer: GpuTimer;
   lastTime: number;
+}
+
+const timers = new WeakMap<HTMLCanvasElement, GpuTimer>();
+
+/**
+ * GPU time in milliseconds of a recent frame drawn to `target`. Each measurement is returned
+ * once; null when there is no new one or the browser cannot measure.
+ */
+export function takeGpuFrameMs(target: HTMLCanvasElement): number | null {
+  return timers.get(target)?.take() ?? null;
 }
 
 /** Longest step a scene has to handle, in seconds. */
@@ -57,6 +69,7 @@ export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictur
         }
       }
       views.delete(target);
+      timers.delete(target);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
 
@@ -72,8 +85,15 @@ export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictur
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
     try {
       if (!gl) throw new Error("WebGL2 is not available");
-      const view = { canvas, gl, scene: options.create(gl), lastTime: timeSec };
+      const view = {
+        canvas,
+        gl,
+        scene: options.create(gl),
+        timer: new GpuTimer(gl),
+        lastTime: timeSec,
+      };
       views.set(target, view);
+      timers.set(target, view.timer);
       return view;
     } catch (error) {
       if (gl?.isContextLost()) return null; // try again on the next frame
@@ -94,7 +114,9 @@ export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictur
     }
     const dt = Math.max(0, Math.min(MAX_STEP, timeSec - view.lastTime));
     view.lastTime = timeSec;
+    view.timer.begin();
     view.scene.render(frame(dt));
+    view.timer.end();
     ctx.drawImage(view.canvas, 0, 0);
   };
 }

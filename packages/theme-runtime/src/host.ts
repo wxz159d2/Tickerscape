@@ -2,6 +2,7 @@ import {
   isThemeMessage,
   type HostMessage,
   type Locale,
+  type QualityLevel,
   type SessionState,
   type ThemeManifest,
   type ThemeMessage,
@@ -46,6 +47,7 @@ export class ThemeChannel {
   private ready = false;
   private frozen = false;
   private session: SessionState = "open";
+  private quality: QualityLevel = "auto";
   private latestParams: Record<string, number>;
 
   constructor(transport: MessageTransport, options: ThemeHostOptions) {
@@ -107,6 +109,12 @@ export class ThemeChannel {
     this.transport.post({ type: "session", state });
   }
 
+  setQuality(level: QualityLevel): void {
+    this.quality = level;
+    if (!this.ready) return;
+    this.transport.post({ type: "quality", level });
+  }
+
   setExternalFpsCap(cap: number | null): void {
     const changed = this.budget.setExternalCap(cap);
     if (changed !== null && this.ready) {
@@ -129,6 +137,9 @@ export class ThemeChannel {
         fps: this.budget.currentTargetFps,
       });
       this.transport.post({ type: "session", state: this.session });
+      if (this.quality !== "auto") {
+        this.transport.post({ type: "quality", level: this.quality });
+      }
       if (this.frozen) {
         this.transport.post({ type: "freeze", on: true });
       }
