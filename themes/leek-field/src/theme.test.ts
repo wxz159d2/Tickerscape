@@ -29,6 +29,8 @@ describe("leek-field theme", () => {
       expect(ring.first).toBe(first);
       expect(ring.counts.medium).toBeGreaterThan(ring.counts.low);
       expect(ring.counts.high).toBeGreaterThanOrEqual(ring.counts.medium);
+      // In a tall field only the core is drawn, so it must be a whole prefix.
+      expect([ring.counts.low, ring.counts.medium]).toContain(ring.core);
       first += ring.counts.high;
     }
     expect(data.length).toBe(first * BLADE_FLOATS);

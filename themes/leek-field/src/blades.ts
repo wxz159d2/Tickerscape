@@ -8,7 +8,7 @@ export const ROW_SPACING = 0.44;
 export const ROW_DIR = (-0.27 * (16 / 9)) / 1.9;
 
 /** Focal length of the camera, as in the shaders. */
-const LENS = 1.9;
+export const LENS = 1.9;
 
 interface RingSpec {
   z0: number;
@@ -22,9 +22,9 @@ interface RingSpec {
 
 // Three distance rings: dense narrow blades near the lens, wider sparse blades farther out.
 const RINGS: readonly RingSpec[] = [
-  { z0: 0.75, z1: 5.5, step: 0.15, leaves: 32, width: 1.0, segments: 7 },
-  { z0: 5.5, z1: 15.0, step: 0.19, leaves: 13, width: 1.55, segments: 4 },
-  { z0: 15.0, z1: 40.0, step: 0.3, leaves: 5, width: 2.75, segments: 3 },
+  { z0: 0.75, z1: 5.5, step: 0.15, leaves: 32, width: 1.0, segments: 6 },
+  { z0: 5.5, z1: 15.0, step: 0.19, leaves: 10, width: 1.82, segments: 3 },
+  { z0: 15.0, z1: 34.0, step: 0.32, leaves: 4, width: 3.3, segments: 2 },
 ];
 
 export const BLADE_FLOATS = 8;
@@ -34,6 +34,10 @@ export interface LeafRing {
   /** First blade of the ring in `data`. */
   first: number;
   segments: number;
+  /** No blade of this ring is thinned out or faded. */
+  solid: boolean;
+  /** Blades that stay when a tall, closed field hides the rest. */
+  core: number;
   /** Blades for each quality tier (prefixes of the ring). */
   counts: Record<QualityTier, number>;
 }
@@ -98,7 +102,13 @@ export function buildLeekBlades(aspect = 32 / 9): LeafFieldData {
     const low = strata[0].length / BLADE_FLOATS;
     const medium = low + strata[1].length / BLADE_FLOATS;
     const high = medium + strata[2].length / BLADE_FLOATS;
-    rings.push({ first, segments: r.segments, counts: { low, medium, high } });
+    rings.push({
+      first,
+      segments: r.segments,
+      solid: r.z1 <= 7,
+      core: r.leaves > 4 ? medium : low,
+      counts: { low, medium, high },
+    });
     parts.push(...strata);
     first += high;
   }
