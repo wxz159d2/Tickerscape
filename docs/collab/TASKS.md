@@ -32,7 +32,7 @@
 | W05 | 訊號引擎 | claude | W02 | 完成 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 完成 | claude/W06-binding-engine |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 完成 | antigravity/W07-theme-runtime |
-| W07b | 執行環境輕量化：計時器排程畫格、依 GPU 時間調整解析度、各螢幕被蓋住或鎖定時停止、關閉設定視窗即釋放。動到 `packages/theme-sdk/`、`apps/desktop/src/`、`crates/wallpaper/`，不動 `themes/` | claude | W07、W01 | 待審 | claude/W07b-light-runtime |
+| W07b | 執行環境輕量化：計時器排程畫格、依 GPU 時間調整解析度、各螢幕被蓋住或鎖定時停止、關閉設定視窗即釋放。動到 `packages/theme-sdk/`、`apps/desktop/src/`、`crates/wallpaper/`，不動 `themes/` | claude | W07、W01 | 完成 | claude/W07b-light-runtime（PR #82 已合併） |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 完成 | antigravity/W08-launch-themes |
 | W08b | 桌布美術提升：方向提案與樣張（`docs/design-studies/wallpaper-art/`）。選定方向後再分派各主題 | claude | W08 | 完成 | claude/W08-art-direction |
 | W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；拆圖層與 G4/G5 候選 | antigravity | W08b | 進行中 | antigravity/W08c-layers（PR #35 已合併：G3-C 4 層、G2-B 6 層、G4 與 G5 候選）；已選星夜湖畔 C、螢光池 B、旅人 C，待拆圖層 |
@@ -40,7 +40,7 @@
 | W08e | 水族箱與韭菜田改為底圖加即時繪製（G3-C、G2-B） | antigravity | W08c、W08d | 完成 | antigravity/W08e-aquarium-live、antigravity/W08e-leek-live |
 | W08g | 韭菜與魚改用真實素材，見[工作單](WORK-2026-12-16-sprites.md)。階段 1 素材候選待審；階段 2 接入 `themes/leek-field/`、`themes/aquarium/` | antigravity | W08e | 完成 | 素材已接入，並由 W08h 第 0b、0c 步重做 |
 | W08h | **最優先**：星夜湖畔、螢光池、旅人、黃昏田野、深海礁岩做成會動的內建主題，見[優先工作單](WORK-2026-12-17-living-themes.md) | claude | W08d | 待審 | 第 0、0b、0c 步已合併（#66、#68、#69）；五款主題由 claude 依 human 指示完成，分支 claude/W08h-living-themes |
-| W08k | 主題拆層與降低繪圖負荷。旅人已合併；螢光池、星夜湖畔重做，八款主題降載待審；黃昏田野的植物圖層等 human 生成素材 | claude | W08h | 待審 | claude/W08k-5-themes |
+| W08k | 主題拆層與降低繪圖負荷：圖層重做、七款主題降載，並寫成[動態圖製作流程](../conventions/living-pictures.md)。韭菜田仍高於 12 ms 目標 | claude | W08h | 完成 | claude/W08k-5-themes（PR #84 已合併） |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
@@ -56,6 +56,6 @@
 | --- | --- | --- | --- | --- | --- |
 | W15 | 進階功能（免費，v1.1）：警示動畫、聲景、歷史回放 | — | MVP | 待辦 | — |
 | W16 | 社群主題庫（免費，v1.2）：主題索引放 GitHub、程式內瀏覽與下載 | — | W15 | 待辦 | — |
-| W19 | 單張圖片加行情效果（決策 0021） | — | W08k-4 | 待辦 | — |
+| W19 | 單張圖片加行情效果（決策 0021） | — | W08k | 待辦 | — |
 | W20 | 影片桌布 MP4、WebM（決策 0021） | — | W19 | 待辦 | — |
 | W17 | Linux（社群） | — | MVP | 待辦 | — |

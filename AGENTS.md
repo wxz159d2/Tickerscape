@@ -80,7 +80,7 @@ Tickerscape（理財鑑賞家）是免費、開源、給個人使用的動態桌
 - 程式碼、識別字、程式註解、提交訊息：**英文**（開源專案面向全球）。
 - 給團隊看的文件（`docs/`）：繁體中文。
 - 使用者可見的字串**一律**放 `locales/`，不得寫死在程式裡；新增字串時五個語系都要有鍵，未翻譯的先填英文並標 `TODO(i18n)`。
-- 各語言細則：[docs/conventions/](docs/conventions/)（Rust、TypeScript/Svelte、主題、多語系）。動到哪種檔案就先讀哪份。
+- 各語言細則：[docs/conventions/](docs/conventions/)（Rust、TypeScript/Svelte、主題、多語系）。動到哪種檔案就先讀哪份。製作主題的底圖、圖層與動態，一律依[動態圖製作流程](docs/conventions/living-pictures.md)。
 - **極致快速、輕量是核心要求**，與功能正確同等重要；上限與量測方式見 [docs/conventions/performance.md](docs/conventions/performance.md)，超過上限的 PR 不合併。
 - 不得提交任何 API Key、憑證、`.env`。測試用 Key 放在本機 `.env.local`（已被 `.gitignore` 排除）。
 - 不得使用 Yahoo Finance 等非官方介面作為正式資料源。
