@@ -5,9 +5,13 @@
 //! `TICKERSCAPE_WALLPAPER=1` forces it on for one run, for development.
 
 use crate::settings::Store;
+use std::collections::HashMap;
+use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tickerscape_wallpaper::{attach, power_state, refresh_desktop, ScreenRect};
+use tickerscape_wallpaper::{
+    attach, covered, power_state, refresh_desktop, PauseReason, ScreenRect,
+};
 use tokio::sync::Mutex;
 
 pub const PAUSE_EVENT: &str = "wallpaper://pause";
@@ -17,6 +21,16 @@ const LABEL_PREFIX: &str = "wallpaper-";
 /// Held while windows open or close, so two quick clicks cannot overlap.
 #[derive(Default)]
 pub struct Switch(Mutex<()>);
+
+/// The pause reason each wallpaper window was last told, by label.
+#[derive(Default)]
+pub struct Pauses(StdMutex<HashMap<String, Option<PauseReason>>>);
+
+impl Pauses {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Option<PauseReason>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 pub fn setup(app: &AppHandle, enabled: bool) {
     start_power_watch(app.clone());
@@ -165,21 +179,63 @@ fn raw_handle(_window: &tauri::WebviewWindow) -> Result<isize, String> {
     Err("wallpaper mode is not supported on this platform yet".into())
 }
 
-/// Emits `wallpaper://pause` whenever the pause reason changes.
+/// Why `window` should pause right now. For a wallpaper window the answer is
+/// remembered, so the watcher only reports what changes after it.
+pub fn current_pause(window: &WebviewWindow) -> Option<PauseReason> {
+    let state = power_state();
+    if !window.label().starts_with(LABEL_PREFIX) {
+        return state.pause_reason(false);
+    }
+    let pauses = window.state::<Pauses>();
+    let hidden = raw_handle(window).is_ok_and(|raw| covered(&[raw]) == [true]);
+    let reason = state.pause_reason(hidden);
+    pauses.lock().insert(window.label().to_string(), reason);
+    reason
+}
+
+/// Tells each wallpaper window when its own pause reason changes. Monitors are
+/// independent: a maximized window on one does not stop the others.
 fn start_power_watch(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last = None;
         loop {
-            let reason = power_state().pause_reason();
-            if reason != last {
-                if let Err(err) = app.emit(PAUSE_EVENT, reason) {
-                    tracing::warn!("cannot emit {PAUSE_EVENT}: {err}");
-                }
-                last = reason;
-            }
-            std::thread::sleep(Duration::from_secs(2));
+            let paused = report_pauses(&app);
+            // Look more often while paused, so the picture moves again quickly.
+            std::thread::sleep(Duration::from_millis(if paused { 400 } else { 1000 }));
         }
     });
+}
+
+/// Returns whether any wallpaper window is stopped.
+fn report_pauses(app: &AppHandle) -> bool {
+    let open: Vec<(String, isize)> = windows(app)
+        .iter()
+        .filter_map(|w| Some((w.label().to_string(), raw_handle(w).ok()?)))
+        .collect();
+    let pauses = app.state::<Pauses>();
+    if open.is_empty() {
+        pauses.lock().clear();
+        return false;
+    }
+    let state = power_state();
+    let handles: Vec<isize> = open.iter().map(|(_, raw)| *raw).collect();
+    let hidden = covered(&handles);
+    let mut stopped = false;
+    let mut told = pauses.lock();
+    told.retain(|label, _| open.iter().any(|(l, _)| l == label));
+    for ((label, _), hidden) in open.iter().zip(hidden) {
+        let reason = state.pause_reason(hidden);
+        stopped |= reason.is_some_and(|r| r != PauseReason::BatterySaver);
+        if told.get(label) == Some(&reason) {
+            continue;
+        }
+        match app.emit_to(label.as_str(), PAUSE_EVENT, reason) {
+            Ok(()) => {
+                told.insert(label.clone(), reason);
+            }
+            Err(err) => tracing::warn!("cannot emit {PAUSE_EVENT}: {err}"),
+        }
+    }
+    stopped
 }
 
 /// Brings the normal wallpaper back.

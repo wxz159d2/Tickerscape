@@ -6,19 +6,30 @@
 //! is a child of `Progman`. Both layouts are handled.
 #![allow(unsafe_code)] // Win32 FFI; every call is checked and documented below.
 
-use crate::{PowerState, ScreenRect, WallpaperError};
-use windows::core::{w, BOOL};
+use crate::{Area, PowerState, ScreenRect, WallpaperError};
+use windows::core::{w, BOOL, PWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{
+    DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONULL,
+};
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::RemoteDesktop::{
+    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SESSION,
+    WTS_SESSIONSTATE_LOCK,
+};
 use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, FindWindowW, GetWindowLongPtrW, GetWindowRect, SendMessageTimeoutW,
-    SetParent, SetWindowLongPtrW, SetWindowPos, SystemParametersInfoW, GWL_STYLE, SMTO_NORMAL,
-    SPI_GETDESKWALLPAPER, SPI_SETDESKWALLPAPER, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_BORDER, WS_CAPTION, WS_CHILD,
-    WS_DLGFRAME, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    EnumWindows, FindWindowExW, FindWindowW, GetClassNameW, GetWindowLongPtrW, GetWindowRect,
+    IsIconic, IsWindowVisible, SendMessageTimeoutW, SetParent, SetWindowLongPtrW, SetWindowPos,
+    SystemParametersInfoW, GWL_EXSTYLE, GWL_STYLE, SMTO_NORMAL, SPI_GETDESKWALLPAPER,
+    SPI_SETDESKWALLPAPER, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME,
+    WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 const SPAWN_WORKERW: u32 = 0x052C;
@@ -143,6 +154,131 @@ pub(crate) fn refresh_desktop() -> Result<(), WallpaperError> {
     .map_err(os_err)
 }
 
+/// Windows 11 draws maximized and snapped windows up to this far from the edge.
+const EDGE_TOLERANCE: i32 = 2;
+
+pub(crate) fn covered(raw_windows: &[isize]) -> Vec<bool> {
+    let mut front: Vec<Area> = Vec::new();
+    // SAFETY: the callback only runs during this call and is the only user of `front`.
+    let listed = unsafe {
+        EnumWindows(
+            Some(collect_opaque),
+            LPARAM(&mut front as *mut Vec<Area> as isize),
+        )
+    };
+    let is_hidden = |raw: &isize| {
+        let window = HWND(*raw as *mut core::ffi::c_void);
+        listed.is_ok() && work_area(window).is_some_and(|area| area.is_covered_by(&front))
+    };
+    raw_windows.iter().map(is_hidden).collect()
+}
+
+/// The part of the window's monitor that the taskbar leaves free.
+fn work_area(window: HWND) -> Option<Area> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: an invalid window gives a null monitor, for which the second call
+    // fails; info is a valid out pointer with its size filled in.
+    let ok = unsafe {
+        let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONULL);
+        GetMonitorInfoW(monitor, &mut info)
+    };
+    ok.as_bool().then_some(Area {
+        left: info.rcWork.left,
+        top: info.rcWork.top,
+        right: info.rcWork.right,
+        bottom: info.rcWork.bottom,
+    })
+}
+
+unsafe extern "system" fn collect_opaque(top: HWND, out: LPARAM) -> BOOL {
+    if let Some(area) = opaque_area(top) {
+        // SAFETY: `out` is the pointer `covered` passed in, valid during the call.
+        unsafe { (*(out.0 as *mut Vec<Area>)).push(area) };
+    }
+    BOOL(1)
+}
+
+/// Where a top-level window hides the desktop; `None` if it may be see-through.
+fn opaque_area(top: HWND) -> Option<Area> {
+    // SAFETY: top comes from EnumWindows. If it closes meanwhile, the calls fail.
+    unsafe {
+        if !IsWindowVisible(top).as_bool() || IsIconic(top).as_bool() {
+            return None;
+        }
+        let style = GetWindowLongPtrW(top, GWL_EXSTYLE) as u32;
+        if style & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) != 0 {
+            return None;
+        }
+    }
+    // Windows on another virtual desktop and suspended apps count as visible but are cloaked.
+    let mut cloaked = 0u32;
+    let mut rect = RECT::default();
+    // SAFETY: both out pointers are valid and their exact sizes are passed.
+    unsafe {
+        DwmGetWindowAttribute(
+            top,
+            DWMWA_CLOAKED,
+            (&mut cloaked as *mut u32).cast(),
+            size_of::<u32>() as u32,
+        )
+        .ok()?;
+        DwmGetWindowAttribute(
+            top,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&mut rect as *mut RECT).cast(),
+            size_of::<RECT>() as u32,
+        )
+        .ok()?;
+    }
+    if cloaked != 0 || is_desktop(top) {
+        return None;
+    }
+    Some(Area {
+        left: rect.left - EDGE_TOLERANCE,
+        top: rect.top - EDGE_TOLERANCE,
+        right: rect.right + EDGE_TOLERANCE,
+        bottom: rect.bottom + EDGE_TOLERANCE,
+    })
+}
+
+/// The desktop itself is a window as large as all screens.
+fn is_desktop(top: HWND) -> bool {
+    let mut name = [0u16; 16];
+    // SAFETY: the buffer is writable and its length is passed as part of the slice.
+    let len = unsafe { GetClassNameW(top, &mut name) };
+    let name = String::from_utf16_lossy(&name[..usize::try_from(len).unwrap_or(0)]);
+    name == "Progman" || name == "WorkerW"
+}
+
+fn is_locked() -> bool {
+    let mut buffer = PWSTR::null();
+    let mut bytes = 0u32;
+    // SAFETY: both out pointers are valid. On success the buffer holds `bytes` bytes of
+    // a WTSINFOEXW and is freed exactly once below.
+    unsafe {
+        let asked = WTSQuerySessionInformationW(
+            None,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut buffer,
+            &mut bytes,
+        );
+        if asked.is_err() || buffer.is_null() {
+            return false;
+        }
+        let complete = bytes as usize >= size_of::<WTSINFOEXW>();
+        let info = buffer.0.cast::<WTSINFOEXW>();
+        let locked = complete
+            && (*info).Level == 1
+            && (*info).Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK as i32;
+        WTSFreeMemory(buffer.0.cast());
+        locked
+    }
+}
+
 pub(crate) fn power_state() -> PowerState {
     // SAFETY: no inputs; returns a value.
     let fullscreen_app = match unsafe { SHQueryUserNotificationState() } {
@@ -159,5 +295,6 @@ pub(crate) fn power_state() -> PowerState {
         fullscreen_app,
         on_battery,
         battery_saver,
+        locked: is_locked(),
     }
 }

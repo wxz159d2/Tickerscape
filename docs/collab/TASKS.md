@@ -30,6 +30,7 @@
 | W05 | 訊號引擎 | claude | W02 | 完成 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 完成 | claude/W06-binding-engine |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 完成 | antigravity/W07-theme-runtime |
+| W07b | 執行環境輕量化：計時器排程畫格、依 GPU 時間調整解析度、各螢幕被蓋住或鎖定時停止、關閉設定視窗即釋放。動到 `packages/theme-sdk/`、`apps/desktop/src/`、`crates/wallpaper/`，不動 `themes/` | claude | W07、W01 | 待審 | claude/W07b-light-runtime |
 | W08 | 首發主題：韭菜生長圖、城市夜景、水族箱 | antigravity | W07、W13 | 完成 | antigravity/W08-launch-themes |
 | W08b | 桌布美術提升：方向提案與樣張（`docs/design-studies/wallpaper-art/`）。選定方向後再分派各主題 | claude | W08 | 完成 | claude/W08-art-direction |
 | W08c | 生成底圖與插畫圖層，依 `docs/design-studies/wallpaper-art/ASSET-BRIEF.md`；拆圖層與 G4/G5 候選 | antigravity | W08b | 進行中 | antigravity/W08c-layers（PR #35 已合併：G3-C 4 層、G2-B 6 層、G4 與 G5 候選）；已選星夜湖畔 C、螢光池 B、旅人 C，待拆圖層 |

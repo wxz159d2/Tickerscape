@@ -101,7 +101,7 @@ export interface WatchProblem {
   detail: string | null;
 }
 
-export type PauseReason = "fullscreen_app" | "battery_saver" | null;
+export type PauseReason = "fullscreen_app" | "battery_saver" | "covered" | "locked" | null;
 
 export interface WallpaperState {
   enabled: boolean;
@@ -126,6 +126,7 @@ export interface PowerState {
   fullscreenApp: boolean;
   onBattery: boolean;
   batterySaver: boolean;
+  locked: boolean;
 }
 
 export interface DataHealthEvent {

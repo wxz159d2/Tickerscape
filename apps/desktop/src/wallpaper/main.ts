@@ -1,6 +1,7 @@
 // Runs in every wallpaper window: passes core events to the sandboxed theme.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import type { ActiveLayerPack, ThemeManifest } from "@tickerscape/contracts";
 import aquarium from "@tickerscape/theme-aquarium/manifest.json";
 import cityNight from "@tickerscape/theme-city-night/manifest.json";
@@ -64,7 +65,10 @@ await Promise.all([
   listen<{ themeId: string }>("wallpaper://theme", (e) => {
     void showTheme(e.payload.themeId);
   }),
-  listen<PauseReason | null>("wallpaper://pause", (e) => stage.setPause(e.payload)),
+  // Pauses are per monitor; a plain `listen` would also hear those of the other windows.
+  getCurrentWebviewWindow().listen<PauseReason | null>("wallpaper://pause", (e) =>
+    stage.setPause(e.payload),
+  ),
   listen<{ on: boolean }>("app://freeze", (e) => stage.setFreeze(e.payload.on)),
 ]);
 const state = await invoke<WallpaperState>("get_wallpaper_state");

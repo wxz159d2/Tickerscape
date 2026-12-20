@@ -1,5 +1,6 @@
 export * from "./fog.ts";
 export * from "./gl.ts";
+export * from "./gpu-timer.ts";
 export * from "./math.ts";
 export * from "./mesh-layer.ts";
 export * from "./picture-theme.ts";

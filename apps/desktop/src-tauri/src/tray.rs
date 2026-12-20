@@ -9,7 +9,7 @@ use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, Wry};
+use tauri::{AppHandle, Manager, State, WebviewWindowBuilder, Wry};
 
 pub const TRAY_ID: &str = "main-tray";
 pub const MENU_OPEN_SETTINGS: &str = "tray-open-settings";
@@ -100,13 +100,29 @@ pub fn request_quit(app: &AppHandle) {
     app.exit(0);
 }
 
-/// Shows and focuses the settings window (hiding it on close keeps it alive in the tray).
+/// Shows and focuses the settings window, creating it if it was closed.
 pub fn show_settings(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("settings") {
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
+        return;
     }
+    // On Windows, creating a window inside an event handler deadlocks.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let config = app.config().app.windows.iter();
+        let Some(config) = config.clone().find(|w| w.label == "settings") else {
+            return;
+        };
+        let built = WebviewWindowBuilder::from_config(&app, config).and_then(|b| b.build());
+        match built {
+            Ok(win) => {
+                let _ = win.set_focus();
+            }
+            Err(err) => tracing::warn!("cannot open the settings window: {err}"),
+        }
+    });
 }
 
 /// Updates the tray's "Live Wallpaper" checkmark to match the current state.

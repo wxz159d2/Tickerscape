@@ -6,7 +6,7 @@ import {
   type MessageTransport,
 } from "@tickerscape/theme-runtime";
 
-export type PauseReason = "fullscreen_app" | "battery_saver";
+export type PauseReason = "fullscreen_app" | "battery_saver" | "covered" | "locked";
 
 /** `wallpaper://frame` payload (docs/contracts/ipc.md). */
 export interface WallpaperFrame {
@@ -31,8 +31,8 @@ const FADE_MS = 900;
 
 /** Null means no cap; 0 stops drawing. */
 export function fpsCapFor(pause: PauseReason | null): number | null {
-  if (pause === "fullscreen_app") return 0;
-  return pause === "battery_saver" ? BATTERY_SAVER_FPS : null;
+  if (pause === null) return null;
+  return pause === "battery_saver" ? BATTERY_SAVER_FPS : 0;
 }
 
 /**
