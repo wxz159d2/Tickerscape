@@ -1,4 +1,10 @@
-import type { HostMessage, Locale, SessionState, ThemeMessage } from "@tickerscape/contracts";
+import type {
+  HostMessage,
+  Locale,
+  QualityLevel,
+  SessionState,
+  ThemeMessage,
+} from "@tickerscape/contracts";
 
 /**
  * Exponential parameter smoother so visual changes glide smoothly instead of jumping.
@@ -71,6 +77,8 @@ export interface ThemeClientCallbacks {
   }) => void;
   onEvent?: (name: string, intensity: number, t: number) => void;
   onFreeze?: (on: boolean) => void;
+  /** The drawing effort the user chose changed. */
+  onQuality?: (level: QualityLevel) => void;
   tauSeconds?: number;
 }
 
@@ -199,6 +207,9 @@ export function connectTheme(callbacks: ThemeClientCallbacks): () => void {
       case "fps":
         targetFps = Math.max(0, data.target);
         restart();
+        break;
+      case "quality":
+        callbacks.onQuality?.(data.level);
         break;
       case "session":
         session = data.state;

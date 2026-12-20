@@ -14,6 +14,7 @@ import type {
   ProviderTestResult,
   ShioajiDownloadProgress,
   ShioajiServiceState,
+  QualityLevel,
   WallpaperEnabledEvent,
   WallpaperPreviewResult,
   WallpaperState,
@@ -99,6 +100,10 @@ export async function getLocale(): Promise<string | null> {
 
 export async function setLocale(locale: string): Promise<void> {
   return invoke<void>("set_locale", { locale });
+}
+
+export async function setQuality(quality: QualityLevel): Promise<void> {
+  return invoke<void>("set_quality", { quality });
 }
 
 export async function getWallpaperState(): Promise<WallpaperState> {
@@ -191,9 +196,7 @@ export async function listenWallpaperEnabled(
   });
 }
 
-export async function listenFreeze(
-  handler: (event: AppFreezeEvent) => void,
-): Promise<UnlistenFn> {
+export async function listenFreeze(handler: (event: AppFreezeEvent) => void): Promise<UnlistenFn> {
   return listen<AppFreezeEvent>("app://freeze", (event) => {
     handler(event.payload);
   });

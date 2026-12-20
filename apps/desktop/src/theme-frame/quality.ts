@@ -1,3 +1,5 @@
+import type { QualityLevel } from "@tickerscape/contracts";
+
 const SCALES = [1, 0.8, 0.6, 0.45] as const;
 /** GPU time one frame may take. At 30 fps this keeps the GPU idle about two thirds of the time. */
 const GPU_BUDGET_MS = 12;
@@ -12,6 +14,9 @@ const MAX_CALM_WINDOWS = 512;
 const WINDOW_FRAMES = 60;
 /** Longer gaps are pauses (full-screen app, sleep), not slow drawing. */
 const PAUSE_SECONDS = 0.5;
+
+/** The finest resolution step each choice allows. */
+const FINEST: Record<QualityLevel, number> = { auto: 0, low: 2, medium: 1, high: 0 };
 
 const median = (values: number[]): number =>
   values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
@@ -30,9 +35,18 @@ export class QualityGovernor {
   private calm = 0;
   private calmNeeded = CALM_WINDOWS;
   private raised = false;
+  private choice: QualityLevel = "auto";
 
   get scale(): number {
     return SCALES[this.level] ?? SCALES[0];
+  }
+
+  /** The user's choice. Only `auto` follows the GPU time; a missed frame rate always counts. */
+  setChoice(choice: QualityLevel): void {
+    this.choice = choice;
+    this.calmNeeded = CALM_WINDOWS;
+    this.raised = false;
+    this.moveTo(FINEST[choice]);
   }
 
   /** `gpuMs` is a new measurement or null. Returns true when the scale changed. */
@@ -56,7 +70,7 @@ export class QualityGovernor {
   }
 
   private recordGpu(gpuMs: number | null): boolean {
-    if (gpuMs === null) return false;
+    if (gpuMs === null || this.choice !== "auto") return false;
     if (this.skip > 0) {
       this.skip -= 1;
       return false;
@@ -78,7 +92,6 @@ export class QualityGovernor {
   }
 
   private change(step: 1 | -1): boolean {
-    this.level += step;
     if (step === -1) {
       this.raised = true;
     } else if (this.raised) {
@@ -86,13 +99,18 @@ export class QualityGovernor {
       this.raised = false;
       this.calmNeeded = Math.min(MAX_CALM_WINDOWS, this.calmNeeded * 2);
     }
+    this.moveTo(this.level + step);
+    return true;
+  }
+
+  private moveTo(level: number): void {
+    this.level = level;
     this.frames = 0;
     this.seconds = 0;
     this.warmedUp = false;
     this.gpu = [];
     this.skip = GPU_SETTLE;
     this.calm = 0;
-    return true;
   }
 }
 

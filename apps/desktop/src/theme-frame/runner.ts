@@ -50,6 +50,7 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
     onFreeze: () => {
       pulse = 0;
     },
+    onQuality: (level) => quality.setChoice(level),
     onFrame: ({ dtSeconds, targetFps, params, session, frozen }) => {
       quality.record(dtSeconds, targetFps, takeGpuFrameMs(canvas));
       resize();

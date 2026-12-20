@@ -4,7 +4,7 @@
 //! The settings UI switches it with `set_wallpaper_enabled`; the choice is saved.
 //! `TICKERSCAPE_WALLPAPER=1` forces it on for one run, for development.
 
-use crate::settings::Store;
+use crate::settings::{Quality, Store};
 use std::collections::HashMap;
 use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -16,6 +16,7 @@ use tokio::sync::Mutex;
 
 pub const PAUSE_EVENT: &str = "wallpaper://pause";
 pub const ENABLED_EVENT: &str = "wallpaper://enabled";
+pub const QUALITY_EVENT: &str = "wallpaper://quality";
 const LABEL_PREFIX: &str = "wallpaper-";
 
 /// Held while windows open or close, so two quick clicks cannot overlap.
@@ -51,6 +52,19 @@ pub async fn set_wallpaper_enabled(
     enabled: bool,
 ) -> Result<(), String> {
     apply_enabled(&app, &switch, &store, enabled).await
+}
+
+/// Saves the picture quality and applies it to open wallpapers at once.
+#[tauri::command]
+pub fn set_quality(
+    app: AppHandle,
+    store: State<'_, Store>,
+    quality: Quality,
+) -> Result<(), String> {
+    let saved = store.update(|s| s.quality = quality);
+    app.emit(QUALITY_EVENT, quality)
+        .map_err(|e| e.to_string())?;
+    saved
 }
 
 /// Shared implementation used by both the IPC command and the system tray toggle.
@@ -224,7 +238,7 @@ fn report_pauses(app: &AppHandle) -> bool {
     told.retain(|label, _| open.iter().any(|(l, _)| l == label));
     for ((label, _), hidden) in open.iter().zip(hidden) {
         let reason = state.pause_reason(hidden);
-        stopped |= reason.is_some_and(|r| r != PauseReason::BatterySaver);
+        stopped |= reason.is_some_and(PauseReason::stops);
         if told.get(label) == Some(&reason) {
             continue;
         }

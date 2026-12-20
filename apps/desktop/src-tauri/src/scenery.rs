@@ -337,6 +337,7 @@ pub struct WallpaperState {
     params: BTreeMap<String, f64>,
     pause: Option<tickerscape_wallpaper::PauseReason>,
     frozen: bool,
+    quality: crate::settings::Quality,
     preview_expires_at: Option<i64>,
 }
 
@@ -513,6 +514,7 @@ pub fn get_wallpaper_state(
     window: tauri::WebviewWindow,
     scenery: State<'_, Scenery>,
     hotkey: State<'_, crate::hotkey::HotkeyState>,
+    store: State<'_, crate::settings::Store>,
 ) -> WallpaperState {
     let enabled = wallpaper::is_open(&app);
     let pause = wallpaper::current_pause(&window);
@@ -527,6 +529,7 @@ pub fn get_wallpaper_state(
         params: inner.params.clone(),
         pause,
         frozen: hotkey.is_frozen(),
+        quality: store.get().quality,
         preview_expires_at: inner.preview.as_ref().map(|p| p.expires_at),
     }
 }

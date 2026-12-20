@@ -12,6 +12,7 @@ type HostMessage =
   | { type: "freeze"; on: boolean }                                 // 老闆鍵：true 時 100ms 內停在無暗號畫面
   | { type: "fps"; target: number }                                 // 降頻或恢復
   | { type: "session"; state: "pre" | "open" | "post" | "closed" }  // 市場時段，供日夜等氛圍
+  | { type: "quality"; level: "auto" | "low" | "medium" | "high" }  // 使用者選的畫質；沒收到視為 auto
 
 type Locale = "zh-TW" | "zh-CN" | "en" | "ja" | "ko";
 ```

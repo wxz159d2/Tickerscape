@@ -41,6 +41,8 @@ impl PowerState {
             Some(PauseReason::Covered)
         } else if self.battery_saver {
             Some(PauseReason::BatterySaver)
+        } else if self.on_battery {
+            Some(PauseReason::OnBattery)
         } else {
             None
         }
@@ -52,8 +54,16 @@ impl PowerState {
 pub enum PauseReason {
     FullscreenApp,
     BatterySaver,
+    OnBattery,
     Covered,
     Locked,
+}
+
+impl PauseReason {
+    /// Whether drawing stops, as opposed to only getting slower.
+    pub fn stops(self) -> bool {
+        !matches!(self, Self::BatterySaver | Self::OnBattery)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -179,7 +189,7 @@ mod tests {
         assert_eq!(s.pause_reason(false), None);
         assert_eq!(s.pause_reason(true), Some(PauseReason::Covered));
         s.on_battery = true;
-        assert_eq!(s.pause_reason(false), None);
+        assert_eq!(s.pause_reason(false), Some(PauseReason::OnBattery));
         s.battery_saver = true;
         assert_eq!(s.pause_reason(false), Some(PauseReason::BatterySaver));
         // Covered stops drawing completely, so it wins over drawing slowly.

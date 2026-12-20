@@ -57,6 +57,24 @@ describe("QualityGovernor with GPU time", () => {
     expect(g.scale).toBe(0.6);
   });
 
+  it("keeps the resolution the user chose", () => {
+    const g = new QualityGovernor();
+    for (const [choice, scale] of [
+      ["high", 1],
+      ["medium", 0.8],
+      ["low", 0.6],
+    ] as const) {
+      g.setChoice(choice);
+      expect(g.scale).toBe(scale);
+      expect(drive(g, 2000, 18)).toEqual([]);
+      expect(drive(g, 2000, 2)).toEqual([]);
+    }
+    run(g, 200, 0.08);
+    expect(g.scale).toBe(0.45);
+    g.setChoice("auto");
+    expect(g.scale).toBe(1);
+  });
+
   it("recovers once the load is gone", () => {
     const g = new QualityGovernor();
     drive(g, 500, 18);

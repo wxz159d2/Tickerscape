@@ -57,6 +57,7 @@ pub fn run() {
             hotkey::set_boss_hotkey_suspended,
             hotkey::set_freeze,
             wallpaper::set_wallpaper_enabled,
+            wallpaper::set_quality,
         ])
         .setup(|app| {
             let config_dir = settings_dir(app.handle())?;
