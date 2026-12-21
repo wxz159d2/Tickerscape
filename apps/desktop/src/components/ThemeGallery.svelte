@@ -72,10 +72,37 @@
     session: SessionState;
   }
 
+  /**
+   * Strength in daily sigmas → the 0..1 param a default `watchlist.change`
+   * binding produces (decision 0022), so the preview matches the desktop.
+   */
+  const changeParam = (z: number): number => 0.5 + 0.5 * Math.tanh(z / 1.5);
+
   const STATIC_PRESETS: Record<Exclude<PreviewMode, "replay">, StaticMoodPreset> = {
-    rally: { mood: 0.92, energy: 0.72, wind: 0.55, light: 0.92, weather: 0.08, session: "open" },
-    flat: { mood: 0.5, energy: 0.35, wind: 0.32, light: 0.58, weather: 0.28, session: "open" },
-    crash: { mood: 0.08, energy: 0.85, wind: 0.82, light: 0.22, weather: 0.88, session: "open" },
+    rally: {
+      mood: changeParam(2),
+      energy: 0.72,
+      wind: 0.55,
+      light: 0.92,
+      weather: 0.08,
+      session: "open",
+    },
+    flat: {
+      mood: changeParam(0),
+      energy: 0.35,
+      wind: 0.32,
+      light: 0.58,
+      weather: 0.28,
+      session: "open",
+    },
+    crash: {
+      mood: changeParam(-2),
+      energy: 0.85,
+      wind: 0.82,
+      light: 0.22,
+      weather: 0.88,
+      session: "open",
+    },
     closed: { mood: 0.5, energy: 0.16, wind: 0.18, light: 0.5, weather: 0.25, session: "closed" },
   };
 

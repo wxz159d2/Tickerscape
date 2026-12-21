@@ -59,6 +59,44 @@ impl PriceWindow {
         Some((last / base - 1.0) * 100.0)
     }
 
+    /// Volatility per minute over the last `span_ms`, independent of how often
+    /// quotes arrive: prices are reduced to the last one in each minute, and each
+    /// log return is divided by the square root of the minutes it spans.
+    ///
+    /// Returns the root mean square of those returns (a fraction, not percent)
+    /// and the minutes the returns cover. `None` with fewer than `min_returns`.
+    pub fn minute_volatility(
+        &self,
+        now: i64,
+        span_ms: i64,
+        min_returns: usize,
+    ) -> Option<(f64, f64)> {
+        const MINUTE: i64 = 60_000;
+        let cutoff = now - span_ms;
+        let mut bars: Vec<(i64, f64)> = Vec::new();
+        for &(t, p) in self.points.iter().filter(|(t, _)| *t >= cutoff) {
+            let m = t.div_euclid(MINUTE);
+            match bars.last_mut() {
+                Some(last) if last.0 == m => last.1 = p,
+                _ => bars.push((m, p)),
+            }
+        }
+        let returns: Vec<(f64, f64)> = bars
+            .windows(2)
+            .map(|w| {
+                let minutes = (w[1].0 - w[0].0) as f64;
+                ((w[1].1 / w[0].1).ln() / minutes.sqrt(), minutes)
+            })
+            .collect();
+        if returns.len() < min_returns.max(2) {
+            return None;
+        }
+        let n = returns.len() as f64;
+        let rms = (returns.iter().map(|(r, _)| r * r).sum::<f64>() / n).sqrt();
+        let covered = returns.iter().map(|(_, m)| m).sum();
+        Some((rms, covered))
+    }
+
     /// Standard deviation of log returns between consecutive points in the last
     /// `span_ms`, in percent. `None` with fewer than `min_returns` returns.
     pub fn volatility_pct(&self, now: i64, span_ms: i64, min_returns: usize) -> Option<f64> {
@@ -104,6 +142,42 @@ mod tests {
         assert_eq!(w.change_pct(5_000, 10_000), None);
         let c = w.change_pct(5_000, 5_000).unwrap();
         assert!((c - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn minute_volatility_ignores_quote_frequency() {
+        // The same minute-by-minute path, once with one quote a minute and once
+        // with six quotes a minute (the extra ones inside each minute).
+        let path = [100.0, 101.0, 100.0, 101.0, 100.0, 101.0, 100.0];
+        let mut sparse = PriceWindow::new(3_600_000);
+        let mut dense = PriceWindow::new(3_600_000);
+        for (i, p) in path.iter().enumerate() {
+            let t = i as i64 * 60_000;
+            sparse.push(t, *p);
+            for k in 0..6 {
+                dense.push(t + k * 10_000, p + if k < 5 { 0.4 } else { 0.0 });
+            }
+        }
+        let now = 6 * 60_000 + 50_000;
+        let (a, ma) = sparse.minute_volatility(now, 3_600_000, 5).unwrap();
+        let (b, mb) = dense.minute_volatility(now, 3_600_000, 5).unwrap();
+        assert!((a - b).abs() < 1e-12, "{a} vs {b}");
+        assert_eq!((ma, mb), (6.0, 6.0));
+
+        // A gap of four minutes counts as one return scaled by 1/sqrt(4).
+        let mut gap = PriceWindow::new(3_600_000);
+        for (i, p) in [100.0, 100.0, 100.0, 100.0, 100.0, 104.0]
+            .iter()
+            .enumerate()
+        {
+            let t = if i < 5 { i as i64 } else { 8 } * 60_000;
+            gap.push(t, *p);
+        }
+        let (r, m) = gap.minute_volatility(8 * 60_000, 3_600_000, 5).unwrap();
+        let expected = ((1.04f64).ln() / 2.0) / 5f64.sqrt();
+        assert!((r - expected).abs() < 1e-12);
+        assert_eq!(m, 8.0);
+        assert!(gap.minute_volatility(8 * 60_000, 3_600_000, 6).is_none());
     }
 
     #[test]
