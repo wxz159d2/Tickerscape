@@ -74,6 +74,8 @@ pub struct Trade {
     symbol: String,
     price: f64,
     ts: i64,
+    /// Total size of this symbol's trades in the message.
+    volume: f64,
 }
 
 type Listings = Arc<Vec<Listing>>;
@@ -254,6 +256,8 @@ pub fn parse_trades(text: &str) -> Vec<Trade> {
         s: String,
         p: f64,
         t: i64,
+        #[serde(default)]
+        v: f64,
     }
     #[derive(Deserialize)]
     struct Envelope {
@@ -270,14 +274,24 @@ pub fn parse_trades(text: &str) -> Vec<Trade> {
     }
     let mut last: Vec<Trade> = Vec::new();
     for raw in envelope.data.into_iter().filter(|r| r.p > 0.0) {
+        let size = if raw.v.is_finite() && raw.v > 0.0 {
+            raw.v
+        } else {
+            0.0
+        };
         let trade = Trade {
             symbol: raw.s,
             price: raw.p,
             ts: raw.t,
+            volume: size,
         };
         match last.iter_mut().find(|t| t.symbol == trade.symbol) {
-            Some(t) if t.ts <= trade.ts => *t = trade,
-            Some(_) => {}
+            Some(t) if t.ts <= trade.ts => {
+                let total = t.volume + size;
+                *t = trade;
+                t.volume = total;
+            }
+            Some(t) => t.volume += size,
             None => last.push(trade),
         }
     }
@@ -341,6 +355,8 @@ fn quote(
         delayed: false,
         day_high,
         day_low,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -504,9 +520,11 @@ impl Feed {
         previous_close: f64,
         ts: i64,
         range: (Option<f64>, Option<f64>),
+        volume_delta: Option<f64>,
     ) -> bool {
         for asset in self.assets.get(symbol).into_iter().flatten() {
-            if let Some(q) = quote(asset, price, previous_close, ts, range) {
+            if let Some(mut q) = quote(asset, price, previous_close, ts, range) {
+                q.volume_delta = volume_delta;
                 if self.tx.send(q).await.is_err() {
                     return false;
                 }
@@ -533,7 +551,14 @@ impl Feed {
                     Ok(Some(s)) => {
                         if follow
                             && !self
-                                .send(symbol, s.price, s.previous_close, s.ts, (s.high, s.low))
+                                .send(
+                                    symbol,
+                                    s.price,
+                                    s.previous_close,
+                                    s.ts,
+                                    (s.high, s.low),
+                                    None,
+                                )
                                 .await
                         {
                             return;
@@ -602,7 +627,17 @@ impl Feed {
                             if !trades.is_empty() {
                                 backoff.reset();
                             }
-                            for trade in trades {
+                            for mut trade in trades {
+                                // Keep the newest price but every trade's size.
+                                if let Some(old) = pending.remove(&trade.symbol) {
+                                    if old.ts > trade.ts {
+                                        let size = trade.volume;
+                                        trade = old;
+                                        trade.volume += size;
+                                    } else {
+                                        trade.volume += old.volume;
+                                    }
+                                }
                                 pending.insert(trade.symbol.clone(), trade);
                             }
                         }
@@ -635,7 +670,14 @@ impl Feed {
                     for (t, previous_close) in ready {
                         pending.remove(&t.symbol);
                         if !self
-                            .send(&t.symbol, t.price, previous_close, t.ts, (None, None))
+                            .send(
+                                &t.symbol,
+                                t.price,
+                                previous_close,
+                                t.ts,
+                                (None, None),
+                                Some(t.volume),
+                            )
                             .await {
                             return false;
                         }
@@ -734,6 +776,8 @@ mod tests {
         let trades = parse_trades(TRADE);
         assert_eq!(trades.len(), 2, "one per symbol");
         assert_eq!((trades[0].price, trades[0].ts), (153.0, 1_797_345_000_456));
+        // Both AAPL trades' sizes count, not just the last one's.
+        assert_eq!((trades[0].volume, trades[1].volume), (105.0, 1.0));
         assert!(parse_trades(r#"{"type":"ping"}"#).is_empty());
         assert!(parse_trades(r#"{"type":"error","msg":"x"}"#).is_empty());
     }

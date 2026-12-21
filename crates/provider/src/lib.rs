@@ -98,6 +98,18 @@ pub struct Quote {
     pub day_high: Option<Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day_low: Option<Decimal>,
+    /// Volume traded since this adapter's previous quote for the asset, in the
+    /// source's units (decision 0023). `None` when unknown. Signals use this,
+    /// never `volume`, whose meaning differs between sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume_delta: Option<f64>,
+    /// `volume_delta` counts price updates, not traded volume (FX streams).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub volume_is_ticks: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
