@@ -48,6 +48,7 @@
 | W08q | 螢光池補回狐狸被切掉的左後腳掌；動到 `themes/glow-pond/` | claude | W08p | 完成 | claude/W08q-fox-paw（PR #91 已合併） |
 | W08r | 螢光池補回狐狸前腳掌與腳下影子；動到 `themes/glow-pond/` | claude | W08q | 待審 | claude/W08r-fox-front-paws |
 | W22 | 不存歷史的訊號換算：以各市場正常波動 σ 為尺標、開啟即有值的波動、持平門檻、事件回落重新觸發與各主題預設事件（決策 0022）；動到 `crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | — | 待審 | claude/W22-signal-scale |
+| W23 | 量能加速訊號（決策 0023 提案）：資料源成交量統一為 `volume_delta`、`volume_pace` 訊號、爆量事件與各主題呈現 | claude | W22b | 待審（提案待 human 核准） | claude/W23-volume-pace |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
