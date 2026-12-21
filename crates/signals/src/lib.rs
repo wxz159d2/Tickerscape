@@ -86,7 +86,21 @@ struct Tracked {
     market: Market,
     window: PriceWindow,
     last: Option<Quote>,
+    /// Session high and low: the last range a source sent, widened by the
+    /// prices seen since (live trade streams send no range).
+    range: Option<DayRange>,
 }
+
+#[derive(Debug, Clone, Copy)]
+struct DayRange {
+    high: f64,
+    low: f64,
+    /// When the source last sent a range, Unix ms.
+    since: i64,
+}
+
+/// A range older than this is from an earlier session and is dropped.
+const RANGE_MAX_AGE_MS: i64 = 20 * 60 * MINUTE;
 
 /// Holds recent quotes for the watchlist and computes signals on demand.
 #[derive(Debug, Clone)]
@@ -122,6 +136,7 @@ impl SignalEngine {
                 market,
                 window: PriceWindow::new(max_age),
                 last: None,
+                range: None,
             });
             next.insert(id, Tracked { market, ..tracked });
         }
@@ -141,8 +156,32 @@ impl SignalEngine {
         let Some(t) = self.assets.get_mut(&quote.asset) else {
             return;
         };
-        if let Some(price) = quote.price.to_f64() {
-            t.window.push(quote.ts, price);
+        let price = quote.price.to_f64();
+        if let Some(p) = price {
+            t.window.push(quote.ts, p);
+        }
+        let sent = quote
+            .day_high
+            .and_then(|h| h.to_f64())
+            .zip(quote.day_low.and_then(|l| l.to_f64()))
+            .filter(|(h, l)| l.is_finite() && h.is_finite() && *l > 0.0 && h >= l);
+        if let Some((high, low)) = sent {
+            t.range = Some(DayRange {
+                high,
+                low,
+                since: quote.ts,
+            });
+        } else if t
+            .range
+            .is_some_and(|r| quote.ts - r.since > RANGE_MAX_AGE_MS)
+        {
+            t.range = None;
+        }
+        if let (Some(r), Some(p)) = (t.range.as_mut(), price) {
+            if p.is_finite() && p > 0.0 {
+                r.high = r.high.max(p);
+                r.low = r.low.min(p);
+            }
         }
         t.last = Some(quote);
     }
@@ -249,14 +288,26 @@ impl SignalEngine {
 /// Starts from the day move, then blends in the minute-by-minute measure as
 /// in-memory quotes cover more of the volatility span.
 fn volatility(t: &Tracked, z: f64, now: i64, c: &Config) -> f64 {
-    let instant = z.abs() / NORMAL_RANGE;
+    let sigma = daily_sigma(t.market);
+    let mut instant = z.abs() / NORMAL_RANGE;
+    // With the session range, use it: a day that swung both ways is volatile
+    // even if it closes flat.
+    let prev_close = t.last.as_ref().and_then(|q| {
+        let p = q.price.to_f64()?;
+        let prev = p / (1.0 + q.change_pct / 100.0);
+        (prev.is_finite() && prev > 0.0).then_some(prev)
+    });
+    if let (Some(r), Some(prev)) = (t.range, prev_close) {
+        let range_pct = (r.high - r.low) / prev * 100.0;
+        instant = instant.max(range_pct / (NORMAL_RANGE * sigma));
+    }
     let Some((per_minute, covered)) =
         t.window
             .minute_volatility(now, c.volatility_span_ms, c.min_volatility_returns)
     else {
         return instant;
     };
-    let normal = daily_sigma(t.market) / 100.0 / trading_minutes(t.market).sqrt();
+    let normal = sigma / 100.0 / trading_minutes(t.market).sqrt();
     let measured = per_minute / normal;
     let w = (covered * MINUTE as f64 / c.volatility_span_ms as f64).clamp(0.0, 1.0);
     instant * (1.0 - w) + measured * w
@@ -288,6 +339,8 @@ mod tests {
             volume: None,
             ts,
             delayed: false,
+            day_high: None,
+            day_low: None,
         }
     }
 
@@ -372,6 +425,34 @@ mod tests {
     }
 
     #[test]
+    fn opening_volatility_uses_the_session_range() {
+        let mut e = SignalEngine::new(Config::default());
+        e.set_watchlist([(id("TWSE:2330"), Market::TwStock)]);
+        // Closes flat after swinging 2.4% (1000 → 1012 / 988): one normal range.
+        let mut q = quote("TWSE:2330", 1000, 0.0, 0);
+        q.day_high = Some(Decimal::from(1012));
+        q.day_low = Some(Decimal::from(988));
+        e.ingest(q);
+        let vol = get(&e.compute(0), "TWSE:2330.volatility").unwrap().value;
+        assert!((vol - 1.0).abs() < 1e-9, "{vol}");
+
+        // A live trade without a range widens the kept one.
+        e.ingest(quote("TWSE:2330", 1024, 2.4, MINUTE));
+        let vol = get(&e.compute(MINUTE), "TWSE:2330.volatility")
+            .unwrap()
+            .value;
+        let expected = (1024.0 - 988.0) / 1000.0 * 100.0 / (NORMAL_RANGE * 1.5);
+        assert!((vol - expected).abs() < 1e-9, "{vol}");
+
+        // A day later the old range is dropped.
+        e.ingest(quote("TWSE:2330", 1024, 0.0, 24 * 60 * MINUTE));
+        let vol = get(&e.compute(24 * 60 * MINUTE), "TWSE:2330.volatility")
+            .unwrap()
+            .value;
+        assert!(vol.abs() < 1e-9, "{vol}");
+    }
+
+    #[test]
     fn breadth_counts_tiny_moves_as_flat() {
         let mut e = SignalEngine::new(Config::default());
         e.set_watchlist([
@@ -403,6 +484,8 @@ mod tests {
                 volume: None,
                 ts: m * MINUTE,
                 delayed: false,
+                day_high: None,
+                day_low: None,
             };
             e.ingest(q);
             p *= 1.001;

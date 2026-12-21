@@ -249,6 +249,10 @@ struct TwseRow {
     change: String,
     #[serde(rename = "TradeVolume", default)]
     trade_volume: String,
+    #[serde(rename = "HighestPrice", default)]
+    high: String,
+    #[serde(rename = "LowestPrice", default)]
+    low: String,
 }
 
 #[derive(Deserialize)]
@@ -265,6 +269,10 @@ struct TpexRow {
     change: String,
     #[serde(rename = "TradingShares", default)]
     trading_shares: String,
+    #[serde(rename = "High", default)]
+    high: String,
+    #[serde(rename = "Low", default)]
+    low: String,
 }
 
 /// Converts a ROC (Minguo) date string (`"1151216"` or `"115/12/16"`) into the
@@ -306,6 +314,8 @@ struct RawRow<'a> {
     close: &'a str,
     change: &'a str,
     volume: &'a str,
+    high: &'a str,
+    low: &'a str,
     roc_date: &'a str,
 }
 
@@ -332,6 +342,8 @@ fn build_snapshot(raw: RawRow<'_>, fallback_ts: i64) -> Option<StockSnapshot> {
     let volume = clean_number(raw.volume).and_then(|s| s.parse::<f64>().ok());
     let ts = parse_roc_close_ms(raw.roc_date).unwrap_or(fallback_ts);
     let asset = AssetId::new(raw.exchange, code).ok()?;
+    let num = |s: &str| clean_number(s).and_then(|v| v.parse::<f64>().ok());
+    let (day_high, day_low) = crate::day_range(num(raw.high), num(raw.low));
     Some(StockSnapshot {
         asset: asset.clone(),
         name: raw.name.trim().to_string(),
@@ -342,6 +354,8 @@ fn build_snapshot(raw: RawRow<'_>, fallback_ts: i64) -> Option<StockSnapshot> {
             volume,
             ts,
             delayed: true,
+            day_high,
+            day_low,
         },
     })
 }
@@ -355,6 +369,8 @@ fn parse_twse_row(row: &TwseRow, fallback_ts: i64) -> Option<StockSnapshot> {
             close: &row.closing_price,
             change: &row.change,
             volume: &row.trade_volume,
+            high: &row.high,
+            low: &row.low,
             roc_date: &row.date,
         },
         fallback_ts,
@@ -370,6 +386,8 @@ fn parse_tpex_row(row: &TpexRow, fallback_ts: i64) -> Option<StockSnapshot> {
             close: &row.close,
             change: &row.change,
             volume: &row.trading_shares,
+            high: &row.high,
+            low: &row.low,
             roc_date: &row.date,
         },
         fallback_ts,
@@ -601,8 +619,12 @@ mod tests {
             closing_price: "1,050.00".into(),
             change: "+50.00".into(),
             trade_volume: "32,100,000".into(),
+            high: "1,060.00".into(),
+            low: "1,010.00".into(),
         };
         let snap = parse_twse_row(&twse, 1000).unwrap();
+        assert_eq!(snap.quote.day_high, Some(Decimal::from(1060)));
+        assert_eq!(snap.quote.day_low, Some(Decimal::from(1010)));
         assert_eq!(snap.asset.to_string(), "TWSE:2330");
         assert_eq!(snap.quote.price, Decimal::from(1050));
         assert!((snap.quote.change_pct - 5.0).abs() < 1e-6);
@@ -616,6 +638,8 @@ mod tests {
             closing_price: "--".into(),
             change: "X0.00".into(),
             trade_volume: "0".into(),
+            high: "--".into(),
+            low: "--".into(),
         };
         assert!(parse_twse_row(&placeholder, 1000).is_none());
     }

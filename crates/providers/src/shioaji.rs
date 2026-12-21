@@ -333,6 +333,8 @@ pub fn parse_snapshots(text: &str) -> Vec<Quote> {
                 volume: Some(s.total_volume),
                 ts: local_to_ms(date, time, TAIPEI_UTC_OFFSET)?,
                 delayed: false,
+                day_high: None,
+                day_low: None,
             })
         })
         .collect()
@@ -384,6 +386,8 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
                 volume: Some(t.total_volume),
                 ts: local_to_ms(&t.date, &t.time, TAIPEI_UTC_OFFSET)?,
                 delayed: false,
+                day_high: None,
+                day_low: None,
             })
         }
         "quote_idx" => {
@@ -396,6 +400,8 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
                 volume: Some(q.vol_sum),
                 ts: local_to_ms(&q.date, &q.time, TAIPEI_UTC_OFFSET)?,
                 delayed: false,
+                day_high: None,
+                day_low: None,
             })
         }
         _ => None,

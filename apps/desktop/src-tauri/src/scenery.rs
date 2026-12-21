@@ -547,6 +547,8 @@ mod tests {
             volume: None,
             ts: 1_000,
             delayed: false,
+            day_high: None,
+            day_low: None,
         }
     }
 

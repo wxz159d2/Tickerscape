@@ -65,6 +65,8 @@ pub struct Snapshot {
     previous_close: f64,
     /// Unix ms of the last trade.
     ts: i64,
+    high: Option<f64>,
+    low: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -231,6 +233,8 @@ pub fn parse_quote(text: &str) -> Option<Snapshot> {
         c: Option<f64>,
         pc: Option<f64>,
         t: Option<i64>,
+        h: Option<f64>,
+        l: Option<f64>,
     }
     let raw: Raw = serde_json::from_str(text).ok()?;
     let (price, previous_close) = (raw.c?, raw.pc?);
@@ -238,6 +242,8 @@ pub fn parse_quote(text: &str) -> Option<Snapshot> {
         price,
         previous_close,
         ts: raw.t.unwrap_or(0) * 1000,
+        high: raw.h.filter(|v| *v > 0.0),
+        low: raw.l.filter(|v| *v > 0.0),
     })
 }
 
@@ -318,7 +324,14 @@ pub fn match_listings(listings: &[Listing], query: &str, limit: usize) -> Vec<As
         .collect()
 }
 
-fn quote(asset: &AssetId, price: f64, previous_close: f64, ts: i64) -> Option<Quote> {
+fn quote(
+    asset: &AssetId,
+    price: f64,
+    previous_close: f64,
+    ts: i64,
+    range: (Option<f64>, Option<f64>),
+) -> Option<Quote> {
+    let (day_high, day_low) = crate::day_range(range.0, range.1);
     Some(Quote {
         asset: asset.clone(),
         price: Decimal::from_f64(price)?.round_dp(6).normalize(),
@@ -326,6 +339,8 @@ fn quote(asset: &AssetId, price: f64, previous_close: f64, ts: i64) -> Option<Qu
         volume: None,
         ts,
         delayed: false,
+        day_high,
+        day_low,
     })
 }
 
@@ -482,9 +497,16 @@ impl Feed {
     }
 
     /// Returns false when nobody is listening any more.
-    async fn send(&self, symbol: &str, price: f64, previous_close: f64, ts: i64) -> bool {
+    async fn send(
+        &self,
+        symbol: &str,
+        price: f64,
+        previous_close: f64,
+        ts: i64,
+        range: (Option<f64>, Option<f64>),
+    ) -> bool {
         for asset in self.assets.get(symbol).into_iter().flatten() {
-            if let Some(q) = quote(asset, price, previous_close, ts) {
+            if let Some(q) = quote(asset, price, previous_close, ts, range) {
                 if self.tx.send(q).await.is_err() {
                     return false;
                 }
@@ -509,7 +531,11 @@ impl Feed {
                 };
                 match self.client.snapshot(symbol, max_age, &self.key).await {
                     Ok(Some(s)) => {
-                        if follow && !self.send(symbol, s.price, s.previous_close, s.ts).await {
+                        if follow
+                            && !self
+                                .send(symbol, s.price, s.previous_close, s.ts, (s.high, s.low))
+                                .await
+                        {
                             return;
                         }
                         shown.insert(symbol);
@@ -608,7 +634,9 @@ impl Feed {
                         .collect();
                     for (t, previous_close) in ready {
                         pending.remove(&t.symbol);
-                        if !self.send(&t.symbol, t.price, previous_close, t.ts).await {
+                        if !self
+                            .send(&t.symbol, t.price, previous_close, t.ts, (None, None))
+                            .await {
                             return false;
                         }
                     }
@@ -690,6 +718,17 @@ mod tests {
         let s = parse_quote(QUOTE).unwrap();
         assert_eq!((s.price, s.previous_close), (150.5, 150.0));
         assert_eq!(s.ts, 1_797_282_000_000);
+        assert_eq!((s.high, s.low), (Some(151.2), Some(149.1)));
+        let q = quote(
+            &"NASDAQ:AAPL".parse().unwrap(),
+            150.5,
+            150.0,
+            0,
+            (s.high, s.low),
+        )
+        .unwrap();
+        assert_eq!(q.day_high.unwrap().to_string(), "151.2");
+        assert_eq!(q.day_low.unwrap().to_string(), "149.1");
         assert!(parse_quote(r#"{"c":0,"d":null,"dp":null,"pc":0,"t":0}"#).is_none());
 
         let trades = parse_trades(TRADE);
