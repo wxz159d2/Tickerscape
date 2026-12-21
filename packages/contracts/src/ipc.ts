@@ -115,6 +115,17 @@ export interface WallpaperState {
   previewExpiresAt?: number | null;
 }
 
+/** How the wallpaper moves between themes on its own. */
+export type RotationMode = "off" | "sequential" | "random";
+
+export interface ThemeRotation {
+  mode: RotationMode;
+  /** 1..1440; only time the wallpaper is actually shown counts. */
+  intervalMinutes: number;
+  /** Gallery theme ids taking part, in order; fewer than two means no rotation. */
+  themes: string[];
+}
+
 export interface WallpaperPreviewResult {
   expiresAt: number | null;
 }
@@ -167,6 +178,11 @@ export interface WallpaperEnabledEvent {
   enabled: boolean;
 }
 
+/** `wallpaper://active-theme`: the wallpaper switched theme on its own (rotation). */
+export interface ActiveThemeEvent {
+  themeId: string;
+}
+
 export interface ActiveLayerPack {
   pack: ImportReport["pack"];
   /** Map from layer filename (e.g. `00-background.png`) to PNG `data:image/png;base64,...` URI. */
@@ -199,6 +215,8 @@ export interface IpcCommands {
   set_boss_hotkey: { args: { accelerator: string }; result: void };
   set_boss_hotkey_suspended: { args: { suspended: boolean }; result: void };
   set_freeze: { args: { on: boolean }; result: void };
+  get_rotation: { args: Record<string, never>; result: ThemeRotation };
+  set_rotation: { args: { rotation: ThemeRotation }; result: ThemeRotation };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
   reset_bindings: { args: { themeId: string }; result: Binding[] };

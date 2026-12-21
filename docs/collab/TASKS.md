@@ -44,7 +44,7 @@
 | W08m | 韭菜田降載到 1080p 每格 12 ms 以內；動到 `themes/leek-field/` 與 `packages/theme-sdk/src/webgl/post.ts` | claude | W08k | 完成 | claude/W08m-leek-load（PR #86 已合併） |
 | W08n | 韭菜田的雨改為落在田裡並濺起水花；動到 `themes/leek-field/` | claude | W08m | 完成 | claude/W08n-leek-rain（PR #87 已合併） |
 | W08o | 星夜湖畔換上與背景同畫風的新船；動到 `themes/starry-lake/` | claude | W08k | 完成 | claude/W08o-lake-boat（PR #88 已合併） |
-| W08p | 星夜湖畔移除與行情無關、隨機出現的魚躍漣漪；動到 `themes/starry-lake/` | claude | W08o | 待審 | claude/W08p-lake-no-fish |
+| W08p | 星夜湖畔移除與行情無關、隨機出現的魚躍漣漪；動到 `themes/starry-lake/` | claude | W08o | 完成 | claude/W08p-lake-no-fish（PR #89 已合併） |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
@@ -62,4 +62,5 @@
 | W16 | 社群主題庫（免費，v1.2）：主題索引放 GitHub、程式內瀏覽與下載 | — | W15 | 待辦 | — |
 | W19 | 單張圖片加行情效果（決策 0021） | — | W08k | 待辦 | — |
 | W20 | 影片桌布 MP4、WebM（決策 0021） | — | W19 | 待辦 | — |
+| W21 | 自動換主題：固定、依序輪播、隨機播放，可自選主題與間隔；動到 `apps/desktop/`、`packages/contracts/`、`docs/contracts/ipc.md`、`locales/` | claude | — | 待審 | claude/W21-theme-rotation |
 | W17 | Linux（社群） | — | MVP | 待辦 | — |
