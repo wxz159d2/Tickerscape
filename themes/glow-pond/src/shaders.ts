@@ -31,7 +31,7 @@ vec3 tame(vec3 light) { return light / (1.0 + dot(light, vec3(0.33)) * 0.65); }
 
 /**
  * Everything soft and slow, drawn at a quarter of the size: R cloud, G dappled
- * moonlight, B wisps of mist. Nothing here has an edge, so nobody can tell.
+ * moonlight, B wisps of mist, A gusts on the water. Nothing here has an edge, so nobody can tell.
  */
 export const FIELDS_FS = /* glsl */ `${HEAD}
 in vec2 uv;
@@ -43,7 +43,13 @@ void main() {
   float dapple = 0.72 + 0.56 * tsFbm(q * 0.0036 - vec2(uPhase * 0.24, uTime * 0.02));
   vec2 flow = vec2(uPhase * 0.55, uTime * 0.02);
   vec2 fq = q * vec2(0.0034, 0.0105);
-  o = vec4(cloud, dapple, tsFbm(fq - flow + tsFbm(fq * 1.9 + flow * 0.4) * 0.9), 1.0);
+  // A: where gusts roughen the pond, on the water's own perspective.
+  float t = clamp((q.y - 520.0) / 380.0, 0.0, 1.0);
+  float z = 1.0 / (t + 0.09);
+  vec2 wp = vec2((q.x - 800.0) * z * 0.011, z * 3.2);
+  float gusts = tsValueNoise(wp * vec2(0.20, 0.32) + vec2(-uPhase * 0.85, uTime * 0.025)) * 0.65
+              + tsValueNoise(wp * vec2(0.47, 0.71) + vec2(-uPhase * 1.4, 0.0)) * 0.35;
+  o = vec4(cloud, dapple, tsFbm(fq - flow + tsFbm(fq * 1.9 + flow * 0.4) * 0.9), gusts);
 }
 `;
 
@@ -88,7 +94,7 @@ void main() {
   vec2 q = tsPicture(uv);
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
   float water = m.r, near = m.b;
-  vec3 field = texture(uFields, uv).rgb;
+  vec4 field = texture(uFields, uv);
 
   // Edge-safe micro-rustle for hanging leaves: clamped inside m.g so sky/water never bleed into foliage
   float gust = sin(q.x * 0.006 - uPhase * 1.8 + q.y * 0.002) * 0.6 + sin(q.x * 0.017 - uPhase * 3.0) * 0.4;
@@ -106,19 +112,31 @@ void main() {
     bloom += l.w * (blob(d, vec2(l.z * 0.95)) * 1.65 + 0.65 * blob(d, vec2(l.z * 3.6, l.z * 2.4)));
   }
 
+  // The pond is a still mirror: the painted water hardly moves, its life is in the light.
+  // Only a falling leaf's rings bend the reflections, as they would on real water.
   vec2 slope = vec2(0.0);
+  float rough = 0.0, tw = 0.0;
   float t = clamp((q.y - 520.0) / 380.0, 0.0, 1.0);
   if (water > 0.01) {
     float z = 1.0 / (t + 0.09);
-    slope = ripple(vec2((q.x - 800.0) * z * 0.011, z * 3.2), uTime * (0.8 + uWind * 1.5)) * (0.5 + uWind * 1.3);
+    vec2 wp = vec2((q.x - 800.0) * z * 0.011, z * 3.2);
+    tw = uTime * (0.8 + uWind * 1.5);
+    slope = ripple(wp, tw) * (0.3 + uWind * 0.5);
+    // Cat's paws: patches roughened by gusts drift across with the breeze (from the fields pass).
+    rough = smoothstep(0.52, 0.80, field.a) * clamp(0.15 + uWind * 1.05, 0.0, 1.0);
+    vec2 rings = vec2(0.0);
     for (int i = 0; i < 5; i++) {
       vec4 r = uRings[i];
       vec2 d = (q - r.xy) * vec2(1.0, 3.0);
       float dist = length(d), size = 12.0 + r.z * 46.0 * (0.4 + t);
       float wave = sin((dist - size) * 0.32) * exp(-abs(dist - size) * 0.07) * exp(-r.z * 0.55) * r.w;
-      slope += d / max(dist, 1.0) * wave * 2.6;
+      rings += d / max(dist, 1.0) * wave * 2.6;
     }
-    vec2 moved = src + slope * vec2(1.6, 4.2) * (0.25 + t);
+    slope += rings;
+    // Under a pixel of sideways shiver, a little more inside a gust patch.
+    float shiver = tsValueNoise(vec2(q.x * 0.03, q.y * 0.8) + vec2(tw * 0.9, 0.0)) - 0.5;
+    vec2 moved = src + rings * vec2(1.6, 4.2) * (0.25 + t)
+               + vec2(slope.x * 0.35 * (1.0 - t) + shiver * (0.4 + 1.2 * rough), 0.0);
     // Pads and flowers are not in the water mask: they lie still and the ripples pass around them.
     src = mix(src, moved, water * texture(uMasks, tsTexel(moved)).r);
   }
@@ -148,11 +166,17 @@ void main() {
   c *= 1.0 + m.g * (0.10 + 0.14 * gust) * uWind * moon;
 
   if (water > 0.01) {
-    c *= clamp(1.0 + slope.y * 0.18 * water, 0.58, 1.55);
-    float path = exp(-pow((q.x - 958.0 + slope.x * 26.0) / mix(34.0, 82.0, t), 2.0));
-    float glint = smoothstep(0.32, 1.22, slope.y + 0.25) * path;
-    vec3 glintCol = mix(vec3(0.46, 0.68, 0.86), vec3(0.96, 0.82, 0.54), uWarmth);
-    c += glintCol * glint * mix(0.16, 0.44, uWarmth) * moon * water;
+    // A gust patch blurs the mirror and dulls it a little; the rest stays sharp.
+    if (rough > 0.01) c = mix(c, textureLod(uPlate, st, 2.5).rgb * 0.9, rough * 0.55 * water);
+    c *= 1.0 + slope.y * 0.035 * water;
+    // The moon's path breaks into short level dashes that come and go.
+    float path = exp(-pow((q.x - 958.0) / mix(30.0, 78.0, t), 2.0));
+    if (path > 0.01) {
+      float dash = tsValueNoise(vec2(q.x * 0.05, q.y * 0.55) + vec2(tw * 0.35, -tw * 0.9));
+      float glint = smoothstep(0.58, 0.92, dash + slope.y * 0.12) * path * (0.75 + rough * 0.8);
+      vec3 glintCol = mix(vec3(0.46, 0.68, 0.86), vec3(0.96, 0.82, 0.54), uWarmth);
+      c += glintCol * glint * mix(0.20, 0.50, uWarmth) * moon * water;
+    }
   }
 
   // Firefly light falls on leaves, fur and wood, and runs across the water.
@@ -162,8 +186,13 @@ void main() {
     for (int i = 0; i < 14; i++) {
       vec4 l = uLights[i];
       float size = (l.w - 505.0) * 0.18 + 14.0;
-      vec2 r = (q - vec2(l.x + slope.x * 8.0, l.w)) / (size * vec2(0.58, 1.55));
-      light += lightTint(l.z) * abs(l.z) * water * 0.9 * exp(-dot(r, r)) * clamp(0.5 + slope.y, 0.0, 1.45);
+      // A firefly's reflection is a tall streak cut into level bands that shiver.
+      vec2 far = (q - vec2(l.x, l.w)) / (size * vec2(0.46, 2.1));
+      if (abs(far.y) > 3.0 || abs(far.x) > 3.0 + 7.0 / size) continue;
+      float tremble = (tsValueNoise(vec2(q.y * 0.3, tw * 1.3 + float(i) * 7.1)) - 0.5) * (2.0 + 5.0 * (uWind + rough));
+      vec2 r = far - vec2(tremble / (size * 0.46), 0.0);
+      float bands = 0.55 + 0.9 * (tsValueNoise(vec2(q.x * 0.025 + float(i) * 3.1, q.y * 0.6 - tw * 1.4)) - 0.5);
+      light += lightTint(l.z) * abs(l.z) * water * 0.9 * exp(-dot(r, r)) * bands;
     }
   }
   light = tame(light);

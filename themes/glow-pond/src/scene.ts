@@ -72,7 +72,6 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
   private readonly rng = G.createRng(77);
   private readonly rings: Ring[] = [];
   private time = 0;
-  private nextRing = 3;
   private nextLeaf = 8;
   private leaf = { x: 0, y: 0, floor: 0, age: -1, afloat: 0, seed: 0 };
 
@@ -123,11 +122,6 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     if (dt <= 0) return;
     this.time += dt;
     for (const ring of this.rings) ring.age += dt;
-    this.nextRing -= dt;
-    if (this.nextRing <= 0) {
-      this.drop(830 + this.rng() * 260, 600 + this.rng() * 220, 0.5 + this.rng() * 0.5);
-      this.nextRing = 3 + this.rng() * 7;
-    }
     const leaf = this.leaf;
     if (leaf.age < 0) {
       this.nextLeaf -= dt;
