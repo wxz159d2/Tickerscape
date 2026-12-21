@@ -108,11 +108,14 @@ impl Finnhub {
     }
 
     fn at(rest_base: &str, ws_base: &str) -> Self {
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .unwrap_or_default();
+            .connect_timeout(Duration::from_secs(5))
+            .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")));
+        if rest_base.starts_with("http://127.0.0.1") || rest_base.starts_with("http://localhost") {
+            builder = builder.no_proxy().pool_max_idle_per_host(0);
+        }
+        let http = builder.build().unwrap_or_default();
         Self {
             client: Arc::new(Client {
                 http,
@@ -750,9 +753,11 @@ mod tests {
             body.len()
         );
         let _ = socket.write_all(reply.as_bytes()).await;
-        // Closing with a clean end keeps Windows from resetting the connection.
-        let _ = socket.shutdown().await;
+        let _ = socket.flush().await;
+        // Let the client read the full response and close first; calling shutdown
+        // before flushing/draining can trigger WSAECONNRESET on Windows loopback.
         while socket.read(&mut buffer).await.is_ok_and(|n| n > 0) {}
+        let _ = socket.shutdown().await;
     }
 
     #[test]
@@ -800,7 +805,10 @@ mod tests {
     async fn tells_good_keys_from_bad_ones() {
         let f = Finnhub::at(&fake_rest().await, "ws://127.0.0.1:1");
         let good = f.test(Some(&Secret::new("goodkey"))).await.unwrap();
-        assert!(matches!(good, ProviderTestResult::Ok { .. }));
+        assert!(
+            matches!(good, ProviderTestResult::Ok { .. }),
+            "expected Ok for goodkey, got {good:?}"
+        );
         for bad in ["badkey", "has space", "a&b=c"] {
             let r = f.test(Some(&Secret::new(bad))).await.unwrap();
             assert_eq!(r, ProviderTestResult::InvalidKey);
@@ -826,22 +834,31 @@ mod tests {
         let ws_base = format!("ws://{}", server.local_addr().unwrap());
         let (asked_tx, mut asked) = mpsc::channel(10);
         let (go, start_trading) = tokio::sync::oneshot::channel::<()>();
-        tokio::spawn(async move {
-            let mut start_trading = Some(start_trading);
+        let start_trading = Arc::new(tokio::sync::Mutex::new(Some(start_trading)));
+        let ws_task = tokio::spawn(async move {
             while let Ok((socket, _)) = server.accept().await {
-                // Fails unless the request line is well formed.
-                let Ok(mut ws) = tokio_tungstenite::accept_async(socket).await else {
-                    continue;
-                };
-                let Some(Ok(request)) = ws.next().await else {
-                    continue;
-                };
-                asked_tx.send(request.to_string()).await.unwrap();
-                if let Some(start) = start_trading.take() {
-                    start.await.unwrap();
-                }
-                let _ = ws.send(Message::text(TRADE)).await;
-                while ws.next().await.is_some_and(|m| m.is_ok()) {}
+                let asked_tx = asked_tx.clone();
+                let start_trading = start_trading.clone();
+                tokio::spawn(async move {
+                    // Fails unless the request line is well formed.
+                    let Ok(mut ws) = tokio_tungstenite::accept_async(socket).await else {
+                        return;
+                    };
+                    let Some(Ok(request)) = ws.next().await else {
+                        return;
+                    };
+                    if asked_tx.send(request.to_string()).await.is_err() {
+                        return;
+                    }
+                    let rx = start_trading.lock().await.take();
+                    if let Some(start) = rx {
+                        if start.await.is_err() {
+                            return;
+                        }
+                    }
+                    let _ = ws.send(Message::text(TRADE)).await;
+                    while ws.next().await.is_some_and(|m| m.is_ok()) {}
+                });
             }
         });
         let f = Finnhub::at(&fake_rest().await, &ws_base);
@@ -861,6 +878,7 @@ mod tests {
         assert_eq!(second.asset, id("NASDAQ:AAPL"));
         assert_eq!(second.price.to_string(), "153");
         assert!((second.change_pct - 2.0).abs() < 1e-9);
+        ws_task.abort();
     }
 
     /// Run by hand with your own key as `FINNHUB_KEY=...` in `.env.local`:
