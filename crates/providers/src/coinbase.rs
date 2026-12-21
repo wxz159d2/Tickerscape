@@ -150,6 +150,8 @@ pub fn parse_ticker(text: &str) -> Option<Quote> {
     };
     let volume = m.volume_24h.as_deref().and_then(|s| s.parse().ok());
     let ts = m.time.as_deref().and_then(parse_iso8601_ms).unwrap_or(0);
+    let num = |s: &Option<String>| s.as_deref().and_then(|v| v.parse::<f64>().ok());
+    let (day_high, day_low) = crate::day_range(num(&m.high_24h), num(&m.low_24h));
     Some(Quote {
         asset: AssetId::new(EXCHANGE, &product_id).ok()?,
         price,
@@ -157,11 +159,8 @@ pub fn parse_ticker(text: &str) -> Option<Quote> {
         volume,
         ts,
         delayed: false,
-        day_high: m
-            .high_24h
-            .as_deref()
-            .and_then(|s| Decimal::from_str(s).ok()),
-        day_low: m.low_24h.as_deref().and_then(|s| Decimal::from_str(s).ok()),
+        day_high,
+        day_low,
         volume_delta: m
             .last_size
             .as_deref()
