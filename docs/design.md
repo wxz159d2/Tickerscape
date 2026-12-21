@@ -192,7 +192,8 @@ Tickerscape 以「轉接器」介接多家資料源。每類市場至少兩家�
 | change_pct | 單一標的當日漲跌幅 | 建議範圍 ±3σ；σ 為該市場一天的正常波動（決策 0022） |
 | change_intraday | 近 15 分鐘漲跌幅，反映盤中動能（只存在記憶體） | ±σ |
 | volatility | 波動，以「正常的幾倍」表示：開啟時由當日漲跌（之後由振幅）估計，程式開著後改用每分鐘重整的實測值 | 0 到 2 |
-| volume_ratio | 當前成交量相對近 20 日同時段平均（尚未實作，本專案不存歷史） | 0 到 3 倍，截斷 |
+| volume_pace | 單一標的量能加速：近 5 分鐘平均成交量相對前 30 分鐘去極值基準的對數比（含雜訊修正、集合競價排除，決策 0023）；外匯以推播報價次數代理 | -1 到 1（0 為平常，+0.5 約 2 倍，+1 為 4 倍以上） |
+| watchlist.volume_pace | 追蹤清單量能加速：所有已暖機且有量能資料標的之 `volume_pace` 平均；無任何標的有值時不輸出 | -1 到 1 |
 | watchlist.breadth | 追蹤清單上漲比例；強度在 ±0.25σ 內算持平、計半檔 | 0 到 1 |
 | watchlist.strength | 追蹤清單強度：各標的「漲跌幅 ÷ σ」的平均，加上一半的盤中動能；事件規則用它 | -3 到 3（σ） |
 | watchlist.change | `tanh(strength ÷ 1.5)`，一般日子就看得出變化，大漲大跌不爆表 | -1 到 1 |
@@ -214,7 +215,7 @@ Tickerscape 以「轉接器」介接多家資料源。每類市場至少兩家�
   "bindings": [
     { "signal": "TWSE:IX0001.change_pct", "param": "sun.altitude", "curve": "sigmoid", "smooth": "30s" },
     { "signal": "watchlist.volatility",   "param": "fog.density",  "curve": "linear",  "smooth": "60s" },
-    { "signal": "BINANCE:BTCUSDT.volume_ratio", "param": "waterfall.flow", "curve": "linear" }
+    { "signal": "BINANCE:BTCUSDT.volume_pace", "param": "waterfall.flow", "curve": "linear" }
   ],
   "events": [
     { "when": "XAUUSD.change_pct > 2%", "play": "egret_flyby" },
