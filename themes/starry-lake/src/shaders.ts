@@ -205,7 +205,7 @@ void main() {
 
 /**
  * Pass 2: Composites the live upper scene, real-time mirrored & rippled lake
- * reflection, moonlight & lantern glints, concentric boat & fish ripples,
+ * reflection, moonlight & lantern glints, concentric boat ripples,
  * low lake mist, bobbing wooden rowboat, and ACES filmic tone mapping.
  */
 export const COMPOSITE_FS = /* glsl */ `#version 300 es
@@ -229,7 +229,6 @@ uniform float uMist;
 uniform float uLanternGlow;
 uniform float uBoatHeave;
 uniform float uBoatRoll;
-uniform vec4 uFishRipple; // (x, y, radius, alpha)
 
 ${WATER_REFLECTION_GLSL}
 ${FOG_GLSL}
@@ -314,14 +313,6 @@ void main() {
                + tsRingRipple(puv, hull, 1.777, uTime * 0.4, 0.10 + ring2 * 0.14, 80.0) * ring2 * (1.0 - ring2);
     normal.y += wake * 1.6;
 
-    // Occasional fish jump
-    float fishGlint = 0.0;
-    if (uFishRipple.w > 0.005) {
-      float fWave = tsRingRipple(puv, uFishRipple.xy, 1.777, uTime * 0.8, uFishRipple.z, 130.0) * uFishRipple.w;
-      normal += vec2(fWave * 0.4, fWave * 0.8);
-      fishGlint = max(0.0, fWave) * 0.35;
-    }
-
     // The painted lake already mirrors its own banks correctly, so it is what the swell moves.
     // Reeds that stand in the water are painted into it, so the swell dies down around them.
     float reeds = max(
@@ -360,8 +351,6 @@ void main() {
     float lanternShimmer = tsWaterGlint(puv, 0.673, HORIZON_Y, normal, 7.0);
     waterCol += vec3(1.0, 0.62, 0.24) * lanternShimmer * dash * uLanternGlow * 0.42 * smoothstep(0.18, 0.42, puv.y);
 
-    // Fish jump splash highlight
-    waterCol += vec3(0.75, 0.88, 1.0) * fishGlint;
 
     // Subtle low lake-surface mist drifting across the water
     float lakeMist = tsAdvectedFog(

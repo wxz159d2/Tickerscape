@@ -1,7 +1,6 @@
 // Procedural celestial & lake micro-events for starry-lake:
 // - Irregular spontaneous shooting stars (18..45s intervals)
 // - `meteor_shower` event cascade (6..10 bright meteors over ~5.5s)
-// - Occasional fish-jump concentric ripple rings on the lake (25..55s)
 // - Organic cabin lantern & window flicker
 
 export interface Meteor {
@@ -15,14 +14,6 @@ export interface Meteor {
   age: number;
   duration: number;
   brightness: number;
-}
-
-export interface FishRipple {
-  active: boolean;
-  x: number;
-  y: number;
-  age: number;
-  duration: number;
 }
 
 export const MAX_METEORS = 8;
@@ -58,24 +49,16 @@ export class SkySimulation {
     duration: 1,
     brightness: 1,
   }));
-  readonly fishRipple: FishRipple = {
-    active: false,
-    x: 0.45,
-    y: 0.28,
-    age: 0,
-    duration: 3.2,
-  };
 
   private time = 0;
   private nextSpontaneousMeteor = 9.0; // first surprise arrives fairly early
-  private nextFishRipple = 14.0;
   private showerRemaining = 0;
   private showerCooldown = 0;
   private lastShowerPulse = 0;
   private lanternGlow = 0.85;
 
   /**
-   * Advances meteors, fish ripples, and cabin lantern flicker.
+   * Advances meteors and cabin lantern flicker.
    * When `dt === 0` (frozen), state stays completely still.
    */
   step(dt: number, starlight: number, meteorShowerPulse: number): void {
@@ -110,24 +93,6 @@ export class SkySimulation {
       m.age += dt;
       if (m.age >= m.duration) {
         m.active = false;
-      }
-    }
-
-    // Occasional fish jump ripple on open lake (every 25..55s)
-    if (this.fishRipple.active) {
-      this.fishRipple.age += dt;
-      if (this.fishRipple.age >= this.fishRipple.duration) {
-        this.fishRipple.active = false;
-      }
-    } else {
-      this.nextFishRipple -= dt;
-      if (this.nextFishRipple <= 0) {
-        this.fishRipple.active = true;
-        this.fishRipple.x = this.rng.range(0.32, 0.58);
-        this.fishRipple.y = this.rng.range(0.2, 0.36);
-        this.fishRipple.age = 0;
-        this.fishRipple.duration = 3.4;
-        this.nextFishRipple = this.rng.range(25, 55);
       }
     }
 
