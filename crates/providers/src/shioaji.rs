@@ -335,6 +335,8 @@ pub fn parse_snapshots(text: &str) -> Vec<Quote> {
                 delayed: false,
                 day_high: None,
                 day_low: None,
+                volume_delta: None,
+                volume_is_ticks: false,
             })
         })
         .collect()
@@ -366,6 +368,13 @@ struct QuoteIdx {
     vol_sum: f64,
 }
 
+/// Fills `volume_delta` from the session total in `volume`.
+fn add_volume_delta(totals: &mut crate::CumulativeVolume, q: &mut Quote) {
+    q.volume_delta = q
+        .volume
+        .and_then(|total| totals.delta(&q.asset.to_string(), total));
+}
+
 /// Parses one SSE event. `exchanges` maps a stock code to its asset id,
 /// because stock ticks carry no exchange field. Trial matching before the
 /// open (`simtrade`) is skipped.
@@ -388,6 +397,8 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
                 delayed: false,
                 day_high: None,
                 day_low: None,
+                volume_delta: None,
+                volume_is_ticks: false,
             })
         }
         "quote_idx" => {
@@ -402,6 +413,8 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
                 delayed: false,
                 day_high: None,
                 day_low: None,
+                volume_delta: None,
+                volume_is_ticks: false,
             })
         }
         _ => None,
@@ -596,9 +609,12 @@ impl Endpoint {
         tx: &QuoteSender,
         backoff: &mut Backoff,
     ) -> bool {
+        // Shioaji sends session totals; quotes carry what traded in between.
+        let mut totals = crate::CumulativeVolume::default();
         match self.snapshots(assets).await {
             Ok(quotes) => {
-                for q in quotes {
+                for mut q in quotes {
+                    add_volume_delta(&mut totals, &mut q);
                     if tx.send(q).await.is_err() {
                         return false;
                     }
@@ -651,7 +667,8 @@ impl Endpoint {
                     backoff.reset();
                     continue;
                 }
-                if let Some(q) = parse_event(&ev.event, &ev.data, &codes) {
+                if let Some(mut q) = parse_event(&ev.event, &ev.data, &codes) {
+                    add_volume_delta(&mut totals, &mut q);
                     backoff.reset();
                     if tx.send(q).await.is_err() {
                         return false;
@@ -790,6 +807,16 @@ mod tests {
         );
         assert_eq!(quotes[1].asset, id("TWSE:IX0001"));
         assert!((quotes[1].change_pct - (36102.06 / 37028.17 - 1.0) * 100.0).abs() < 1e-9);
+
+        // Session totals become the volume traded in between.
+        let mut totals = crate::CumulativeVolume::default();
+        let mut first = quotes[0].clone();
+        add_volume_delta(&mut totals, &mut first);
+        assert_eq!(first.volume_delta, None);
+        let mut next = quotes[0].clone();
+        next.volume = next.volume.map(|v| v + 7.0);
+        add_volume_delta(&mut totals, &mut next);
+        assert_eq!(next.volume_delta, Some(7.0));
     }
 
     /// Run by hand with your own key, after putting `SJ_API_KEY=...` and

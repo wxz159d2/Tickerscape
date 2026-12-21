@@ -356,6 +356,8 @@ fn build_snapshot(raw: RawRow<'_>, fallback_ts: i64) -> Option<StockSnapshot> {
             delayed: true,
             day_high,
             day_low,
+            volume_delta: None,
+            volume_is_ticks: false,
         },
     })
 }

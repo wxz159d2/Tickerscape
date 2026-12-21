@@ -341,6 +341,8 @@ mod tests {
             delayed: false,
             day_high: None,
             day_low: None,
+            volume_delta: None,
+            volume_is_ticks: false,
         }
     }
 
@@ -486,6 +488,8 @@ mod tests {
                 delayed: false,
                 day_high: None,
                 day_low: None,
+                volume_delta: None,
+                volume_is_ticks: false,
             };
             e.ingest(q);
             p *= 1.001;

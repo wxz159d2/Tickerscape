@@ -123,6 +123,8 @@ struct TickerMessage {
     volume_24h: Option<String>,
     high_24h: Option<String>,
     low_24h: Option<String>,
+    /// Size of the trade this message reports; one ticker message per match.
+    last_size: Option<String>,
     time: Option<String>,
 }
 
@@ -160,6 +162,12 @@ pub fn parse_ticker(text: &str) -> Option<Quote> {
             .as_deref()
             .and_then(|s| Decimal::from_str(s).ok()),
         day_low: m.low_24h.as_deref().and_then(|s| Decimal::from_str(s).ok()),
+        volume_delta: m
+            .last_size
+            .as_deref()
+            .and_then(|s| s.parse::<f64>().ok())
+            .filter(|v| v.is_finite() && *v >= 0.0),
+        volume_is_ticks: false,
     })
 }
 
@@ -405,6 +413,7 @@ mod tests {
           "volume_24h": "14231.25",
           "high_24h": "97000.00",
           "low_24h": "91000.00",
+          "last_size": "0.25",
           "time": "2026-12-17T01:00:00.250000Z"
         }"#;
         let q = parse_ticker(raw).unwrap();
@@ -414,6 +423,7 @@ mod tests {
         assert_eq!(q.volume, Some(14231.25));
         assert_eq!(q.day_high, Some(Decimal::from(97000)));
         assert_eq!(q.day_low, Some(Decimal::from(91000)));
+        assert_eq!(q.volume_delta, Some(0.25));
         assert!(!q.delayed);
         assert!(q.ts > 0);
         // Subscriptions ack is ignored cleanly

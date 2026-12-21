@@ -100,7 +100,7 @@
 | 事件 | 內容 | 說明 |
 | --- | --- | --- |
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
-| `data://quote` | `{ asset, price, changePct, volume, ts, delayed, dayHigh?, dayLow? }`（`price`、`dayHigh`、`dayLow` 為字串以保留精度；資料源沒給當日高低價時省略） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
+| `data://quote` | `{ asset, price, changePct, volume, ts, delayed, dayHigh?, dayLow?, volumeDelta?, volumeIsTicks? }`（`price`、`dayHigh`、`dayLow` 為字串以保留精度；資料源沒給當日高低價時省略） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
 | `service://shioaji-download` | `{ receivedBytes, totalBytes }` | 安裝永豐程式的下載進度，約每 1% 一次 |
 | `app://freeze` | `{ on }` | 靜止畫面切換狀態（由全域快捷鍵或設定按鈕觸發，100 毫秒內送達桌布與設定視窗） |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |

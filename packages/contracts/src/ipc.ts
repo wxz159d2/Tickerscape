@@ -150,6 +150,10 @@ export interface DataQuoteEvent {
   dayHigh?: string;
   /** Session low so far, as a decimal string; absent when the source does not send it. */
   dayLow?: string;
+  /** Volume traded since the previous quote for this asset, in the source's units. */
+  volumeDelta?: number;
+  /** True when `volumeDelta` counts price updates rather than traded volume (FX). */
+  volumeIsTicks?: boolean;
 }
 
 export interface AppFreezeEvent {

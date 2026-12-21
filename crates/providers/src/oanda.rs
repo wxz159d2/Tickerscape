@@ -262,6 +262,8 @@ fn build_quote(asset: AssetId, price: f64, prev_close: f64, ts: i64) -> Option<Q
         delayed: false,
         day_high: None,
         day_low: None,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -784,7 +786,11 @@ async fn stream_once(
                 client.buffer_price(sym, price, ts);
                 continue;
             };
-            if let Some(quote) = build_quote(asset.clone(), price, prev, ts) {
+            if let Some(mut quote) = build_quote(asset.clone(), price, prev, ts) {
+                // FX has no traded volume; each streamed price update counts
+                // as one tick of activity (decision 0023).
+                quote.volume_delta = Some(1.0);
+                quote.volume_is_ticks = true;
                 if tx.send(quote).await.is_err() {
                     return StreamOutcome::ChannelClosed;
                 }
@@ -974,6 +980,12 @@ mod tests {
             "change_pct={}",
             q.change_pct
         );
+        // Either the streamed price (one tick) or the buffered one flushed
+        // after the candle lookup (count unknown).
+        if q.volume_delta.is_some() {
+            assert_eq!(q.volume_delta, Some(1.0));
+            assert!(q.volume_is_ticks);
+        }
         assert!(!q.delayed);
 
         drop(handle);
