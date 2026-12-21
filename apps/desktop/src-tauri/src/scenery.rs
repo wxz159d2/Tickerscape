@@ -556,6 +556,21 @@ mod tests {
             let (_, engine) = load_engine(t.id, None).unwrap();
             assert!(engine.undeclared_params().is_empty(), "{}", t.id);
             assert!(!engine.codebook().bindings.is_empty(), "{}", t.id);
+            let manifest: serde_json::Value = serde_json::from_str(t.manifest).unwrap();
+            let declared: BTreeSet<&str> = manifest["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|e| e["name"].as_str())
+                .collect();
+            for rule in &engine.codebook().events {
+                assert!(
+                    declared.contains(rule.play.as_str()),
+                    "{}: {}",
+                    t.id,
+                    rule.play
+                );
+            }
         }
         assert!(load_engine("nope", None).is_err());
     }
@@ -567,12 +582,20 @@ mod tests {
         let id: AssetId = "TWSE:2330".parse().unwrap();
         s.set_watchlist(vec![(id, Market::TwStock)]);
 
+        // +4% is 2.67 sigmas for a Taiwan stock: the first value applies at once.
         s.ingest(quote("TWSE:2330", 4.0));
         let up = s.tick(2_000);
-        assert!((up.params["growth"] - 0.9).abs() < 1e-9);
+        let high = 0.5 + 0.5 * (4.0f64 / 1.5 / 1.5).tanh();
+        assert!((up.params["growth"] - high).abs() < 1e-9);
+        assert!(up.events.is_empty());
+        // Then the 20 s smoothing eases toward the new value, and the crash
+        // plays the harvest event at once.
         s.ingest(quote("TWSE:2330", -4.0));
         let down = s.tick(3_000);
-        assert!((down.params["growth"] - 0.1).abs() < 1e-9);
+        let low = 1.0 - high;
+        let eased = high + (low - high) * (1.0 - (-1_000.0f64 / 20_000.0).exp());
+        assert!((down.params["growth"] - eased).abs() < 1e-9);
+        assert_eq!(down.events, vec!["sickle_cut"]);
 
         let names: BTreeSet<&str> = down.params.keys().map(String::as_str).collect();
         assert!(names.is_subset(&BTreeSet::from(["growth", "wind", "sunlight", "rain"])));
@@ -593,7 +616,8 @@ mod tests {
         assert_eq!(s.apply_theme("aquarium", None), Ok("aquarium"));
         assert!(s.lock().params.is_empty());
         let f = s.tick(3_000);
-        assert!((f.params["buoyancy"] - 1.0).abs() < 1e-9);
+        let expected = 0.5 + 0.5 * (5.0f64 / 1.5 / 1.5).tanh();
+        assert!((f.params["buoyancy"] - expected).abs() < 1e-9);
         assert!(!f.params.contains_key("growth"));
         assert!(s.apply_theme("nope", None).is_err());
         assert_eq!(s.lock().theme_id, "aquarium");

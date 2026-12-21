@@ -33,7 +33,7 @@ pub struct BindingEngine {
     /// Smoothed value per binding index.
     state: Vec<Option<f64>>,
     last_tick: Option<i64>,
-    /// Per event rule: was the condition true last tick, and when it last played.
+    /// Per event rule: is it armed, and when it last played.
     events: Vec<(bool, Option<i64>)>,
 }
 
@@ -46,7 +46,7 @@ impl BindingEngine {
             declared: declared.into_iter().collect(),
             state: vec![None; n],
             last_tick: None,
-            events: vec![(false, None); e],
+            events: vec![(true, None); e],
         }
     }
 
@@ -105,14 +105,22 @@ impl BindingEngine {
                 continue;
             };
             let holds = rule.when.op.holds(s.value, rule.when.value);
-            let (was, last_played) = self.events[i];
+            let (armed, last_played) = self.events[i];
             let cooldown = rule.cooldown.map_or(DEFAULT_COOLDOWN_MS, Span::ms) as i64;
             let cooled = last_played.is_none_or(|t| now - t >= cooldown);
-            if holds && !was && cooled {
+            // A rule that already holds on the first tick plays at once, so the
+            // scene reflects the market as soon as the app opens.
+            let fired = holds && armed && cooled;
+            if fired {
                 events.push(rule.play.clone());
                 self.events[i].1 = Some(now);
             }
-            self.events[i].0 = holds;
+            let rearm_at = rule.rearm.unwrap_or(rule.when.value);
+            self.events[i].0 = if fired {
+                false
+            } else {
+                armed || !rule.when.op.holds(s.value, rearm_at)
+            };
         }
 
         Frame { params, events }
@@ -247,6 +255,7 @@ mod tests {
             when: "gold.change_pct > 2%".parse().unwrap(),
             play: "egret_flyby".into(),
             cooldown: Some(Span(60_000)),
+            rearm: None,
         };
         let mut e = engine(vec![], vec![rule], &[]);
         let g = |v| [sig("gold.change_pct", v, -3.0, 3.0)];
@@ -257,5 +266,25 @@ mod tests {
         assert!(e.tick(&g(2.5), 4_000).events.is_empty()); // cooling down
         assert!(e.tick(&g(1.0), 70_000).events.is_empty());
         assert_eq!(e.tick(&g(2.5), 71_000).events, vec!["egret_flyby"]);
+    }
+
+    #[test]
+    fn rearm_needs_the_signal_to_go_back_and_first_tick_can_fire() {
+        let rule = EventRule {
+            when: "watchlist.strength <= -2".parse().unwrap(),
+            play: "sickle_cut".into(),
+            cooldown: Some(Span(1_000)),
+            rearm: Some(-1.5),
+        };
+        let mut e = engine(vec![], vec![rule], &[]);
+        let z = |v| [sig("watchlist.strength", v, -3.0, 3.0)];
+        // Already crashing when the app opens: plays at once.
+        assert_eq!(e.tick(&z(-2.4), 0).events, vec!["sickle_cut"]);
+        // Wobbling around the threshold does not replay it.
+        assert!(e.tick(&z(-1.9), 10_000).events.is_empty());
+        assert!(e.tick(&z(-2.1), 20_000).events.is_empty());
+        // Back above -1.5 re-arms it.
+        assert!(e.tick(&z(-1.2), 30_000).events.is_empty());
+        assert_eq!(e.tick(&z(-2.2), 40_000).events, vec!["sickle_cut"]);
     }
 }

@@ -3,20 +3,36 @@
   "bindings": [
     {
       "signal": "watchlist.change",
-      "param": "warmth"
+      "param": "warmth",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.volatility",
-      "param": "wind"
+      "param": "wind",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.breadth",
-      "param": "sparkle"
+      "param": "sparkle",
+      "smooth": "20s"
     },
     {
       "signal": "portfolio_pnl",
       "param": "clouds",
-      "invert": true
+      "invert": true,
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.momentum >= 0.75",
+      "play": "petal_gust",
+      "rearm": 0.5
+    },
+    {
+      "when": "watchlist.momentum <= -0.75",
+      "play": "petal_gust",
+      "rearm": -0.5
     }
   ]
 }
