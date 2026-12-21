@@ -260,6 +260,8 @@ fn build_quote(asset: AssetId, price: f64, prev_close: f64, ts: i64) -> Option<Q
         volume: None,
         ts,
         delayed: false,
+        day_high: None,
+        day_low: None,
     })
 }
 

@@ -107,6 +107,10 @@ struct MiniTicker {
     open: String,
     #[serde(rename = "v")]
     base_volume: String,
+    #[serde(rename = "h", default)]
+    high: Option<String>,
+    #[serde(rename = "l", default)]
+    low: Option<String>,
 }
 
 /// Parses one combined-stream `@miniTicker` message.
@@ -127,6 +131,8 @@ pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
         volume: m.base_volume.parse().ok(),
         ts: m.event_time,
         delayed: false,
+        day_high: m.high.as_deref().and_then(|s| Decimal::from_str(s).ok()),
+        day_low: m.low.as_deref().and_then(|s| Decimal::from_str(s).ok()),
     })
 }
 
@@ -338,6 +344,8 @@ mod tests {
         assert!((q.change_pct - (91234.56 / 90000.0 - 1.0) * 100.0).abs() < 1e-9);
         assert_eq!(q.ts, 1_797_264_000_123);
         assert_eq!(q.volume, Some(12_345.678));
+        assert_eq!(q.day_high.unwrap().normalize().to_string(), "91500");
+        assert_eq!(q.day_low.unwrap().normalize().to_string(), "89500");
         assert!(parse_mini_ticker(r#"{"result":null,"id":1}"#).is_none());
     }
 

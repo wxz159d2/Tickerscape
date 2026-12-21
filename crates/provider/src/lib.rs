@@ -93,6 +93,11 @@ pub struct Quote {
     /// Unix time in milliseconds.
     pub ts: i64,
     pub delayed: bool,
+    /// Session high and low so far, when the source sends them (decision 0022).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_high: Option<Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_low: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

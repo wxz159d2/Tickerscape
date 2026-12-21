@@ -146,6 +146,10 @@ export interface DataQuoteEvent {
   volume?: number | null;
   ts: number;
   delayed: boolean;
+  /** Session high so far, as a decimal string; absent when the source does not send it. */
+  dayHigh?: string;
+  /** Session low so far, as a decimal string; absent when the source does not send it. */
+  dayLow?: string;
 }
 
 export interface AppFreezeEvent {

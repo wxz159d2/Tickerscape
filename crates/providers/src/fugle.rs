@@ -56,6 +56,10 @@ struct QuotePayload {
     close_price: Option<f64>,
     #[serde(rename = "closeTime", default)]
     close_time: Option<i64>,
+    #[serde(rename = "highPrice", default)]
+    high_price: Option<f64>,
+    #[serde(rename = "lowPrice", default)]
+    low_price: Option<f64>,
     #[serde(default)]
     total: Option<TotalBlock>,
     #[serde(rename = "lastTrade", default)]
@@ -90,6 +94,8 @@ struct CachedSnapshot {
     previous_close: f64,
     volume: Option<f64>,
     ts: i64,
+    high: Option<f64>,
+    low: Option<f64>,
 }
 
 struct Client {
@@ -193,6 +199,8 @@ fn build_quote(
         volume,
         ts,
         delayed: false,
+        day_high: None,
+        day_low: None,
     })
 }
 
@@ -390,6 +398,8 @@ impl Client {
                 previous_close,
                 volume,
                 ts,
+                high: payload.high_price,
+                low: payload.low_price,
             }),
             _ => None,
         };
@@ -582,13 +592,14 @@ async fn emit_snap(
 ) -> bool {
     if let Some(assets) = by_symbol.get(sym) {
         for asset in assets {
-            if let Some(q) = build_quote(
+            if let Some(mut q) = build_quote(
                 asset.clone(),
                 snap.price,
                 snap.previous_close,
                 snap.volume,
                 snap.ts,
             ) {
+                (q.day_high, q.day_low) = crate::day_range(snap.high, snap.low);
                 if tx.send(q).await.is_err() {
                     return false;
                 }
@@ -991,6 +1002,8 @@ mod tests {
             .unwrap();
         assert_eq!(q1.asset, tsmc);
         assert!((q1.change_pct - 2.0).abs() < 1e-6);
+        assert_eq!(q1.day_high, Some(Decimal::from(1025)));
+        assert_eq!(q1.day_low, Some(Decimal::from(1005)));
 
         let q2 = timeout(Duration::from_secs(3), rx.recv())
             .await
@@ -1000,6 +1013,8 @@ mod tests {
         assert_eq!(q2.price, Decimal::from_f64(1050.0).unwrap());
         assert!((q2.change_pct - 5.0).abs() < 1e-6);
         assert!(!q2.delayed);
+        // Live trades carry no session range; the signal engine extends the last one.
+        assert_eq!(q2.day_high, None);
 
         drop(handle);
         h1.abort();

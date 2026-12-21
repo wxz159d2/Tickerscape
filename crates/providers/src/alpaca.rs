@@ -85,6 +85,10 @@ struct Bar {
     c: f64,
     #[serde(default)]
     v: Option<f64>,
+    #[serde(default)]
+    h: Option<f64>,
+    #[serde(default)]
+    l: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,6 +97,8 @@ struct Snapshot {
     previous_close: f64,
     volume: Option<f64>,
     ts: i64,
+    high: Option<f64>,
+    low: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -303,11 +309,14 @@ fn snapshot_from_payload(payload: &SnapshotPayload, fallback_ts: i64) -> Option<
         .as_ref()
         .map(|b| b.c)
         .filter(|c| c.is_finite() && *c > 0.0)?;
+    let day = payload.daily_bar.as_ref();
     Some(Snapshot {
         price,
         previous_close,
         volume,
         ts,
+        high: day.and_then(|b| b.h),
+        low: day.and_then(|b| b.l),
     })
 }
 
@@ -334,6 +343,8 @@ fn build_quote(
         volume,
         ts,
         delayed: false,
+        day_high: None,
+        day_low: None,
     })
 }
 
@@ -602,13 +613,14 @@ async fn emit_snapshots(
     for (sym, snap) in snaps {
         if let Some(assets) = by_symbol.get(&sym) {
             for asset in assets {
-                if let Some(quote) = build_quote(
+                if let Some(mut quote) = build_quote(
                     asset.clone(),
                     snap.price,
                     snap.previous_close,
                     snap.volume,
                     snap.ts,
                 ) {
+                    (quote.day_high, quote.day_low) = crate::day_range(snap.high, snap.low);
                     if tx.send(quote).await.is_err() {
                         return false;
                     }
@@ -1002,7 +1014,7 @@ mod tests {
     async fn streams_initial_snapshot_and_live_trade() {
         let rest = spawn_http_mock(
             "200 OK",
-            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"prevDailyBar":{"c":200.0,"v":1000}}}"#.into(),
+            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"dailyBar":{"c":204.0,"h":205.5,"l":199.5},"prevDailyBar":{"c":200.0,"v":1000}}}"#.into(),
         )
         .await;
         let ws = spawn_ws_mock("PK_DEMO", "SEC_DEMO").await;
@@ -1022,6 +1034,8 @@ mod tests {
             .unwrap();
         assert_eq!(first.asset, aapl);
         assert!((first.change_pct - 2.0).abs() < 1e-6);
+        assert_eq!(first.day_high.unwrap().to_string(), "205.5");
+        assert_eq!(first.day_low.unwrap().to_string(), "199.5");
 
         let second = timeout(Duration::from_secs(3), rx.recv())
             .await
