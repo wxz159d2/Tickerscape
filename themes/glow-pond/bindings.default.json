@@ -3,20 +3,31 @@
   "bindings": [
     {
       "signal": "watchlist.change",
-      "param": "warmth"
+      "param": "warmth",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.volatility",
-      "param": "breeze"
+      "param": "breeze",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.breadth",
-      "param": "fireflies"
+      "param": "fireflies",
+      "smooth": "20s"
     },
     {
       "signal": "portfolio_pnl",
       "param": "mist",
-      "invert": true
+      "invert": true,
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.strength >= 2",
+      "play": "lily_bloom",
+      "rearm": 1.5
     }
   ]
 }

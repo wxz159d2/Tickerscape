@@ -1,9 +1,33 @@
 {
   "themeId": "starry-lake",
   "bindings": [
-    { "signal": "watchlist.change", "param": "clarity" },
-    { "signal": "watchlist.volatility", "param": "waves" },
-    { "signal": "watchlist.breadth", "param": "starlight" },
-    { "signal": "portfolio_pnl", "param": "mist", "invert": true }
+    {
+      "signal": "watchlist.change",
+      "param": "clarity",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "waves",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "starlight",
+      "smooth": "20s"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "mist",
+      "invert": true,
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.strength >= 2",
+      "play": "meteor_shower",
+      "rearm": 1.5
+    }
   ]
 }

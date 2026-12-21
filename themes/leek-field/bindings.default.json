@@ -1,9 +1,33 @@
 {
   "themeId": "leek-field",
   "bindings": [
-    { "signal": "watchlist.change", "param": "growth" },
-    { "signal": "watchlist.volatility", "param": "wind" },
-    { "signal": "watchlist.breadth", "param": "sunlight" },
-    { "signal": "portfolio_pnl", "param": "rain", "invert": true }
+    {
+      "signal": "watchlist.change",
+      "param": "growth",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "wind",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "sunlight",
+      "smooth": "20s"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "rain",
+      "invert": true,
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.strength <= -2",
+      "play": "sickle_cut",
+      "rearm": -1.5
+    }
   ]
 }

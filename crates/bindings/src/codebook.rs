@@ -67,6 +67,11 @@ pub struct EventRule {
     /// Minimum time between two plays of this rule. Default 5 minutes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cooldown: Option<Span>,
+    /// After playing, the rule fires again only once the signal has gone back
+    /// past this value (hysteresis). Without it, the rule re-arms as soon as
+    /// the condition stops holding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rearm: Option<f64>,
 }
 
 /// `<signal> <op> <number>[%]`, e.g. `XAUUSD.change_pct > 2%`.

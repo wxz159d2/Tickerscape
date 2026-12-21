@@ -1,9 +1,32 @@
 {
   "themeId": "aquarium",
   "bindings": [
-    { "signal": "watchlist.volatility", "param": "activity" },
-    { "signal": "watchlist.change", "param": "buoyancy" },
-    { "signal": "watchlist.breadth", "param": "clarity" },
-    { "signal": "portfolio_pnl", "param": "bubbles" }
+    {
+      "signal": "watchlist.volatility",
+      "param": "activity",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.change",
+      "param": "buoyancy",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "clarity",
+      "smooth": "20s"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "bubbles",
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.strength >= 2",
+      "play": "feeding_frenzy",
+      "rearm": 1.5
+    }
   ]
 }

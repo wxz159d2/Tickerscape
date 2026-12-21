@@ -3,20 +3,31 @@
   "bindings": [
     {
       "signal": "watchlist.change",
-      "param": "warmth"
+      "param": "warmth",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.volatility",
-      "param": "wind"
+      "param": "wind",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.breadth",
-      "param": "birds"
+      "param": "birds",
+      "smooth": "20s"
     },
     {
       "signal": "portfolio_pnl",
       "param": "haze",
-      "invert": true
+      "invert": true,
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.strength <= -2",
+      "play": "bird_flock",
+      "rearm": -1.5
     }
   ]
 }
