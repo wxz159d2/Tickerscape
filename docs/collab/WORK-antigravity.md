@@ -61,6 +61,45 @@ cargo test --workspace
 
 依順序做。被擋住就跳到下一項，並在 PR 或收尾紀錄寫明原因。
 
+### B 系列（2026-12-22 指派，優先於 A 系列剩餘項目）
+
+### B1 永豐的當日高低價（W22c）
+
+可改：`crates/providers/src/shioaji.rs`、其測試與錄製檔。
+
+- [ ] 依你在 PR #95 指出的欄位填入 `day_high`、`day_low`：快照 `high`/`low`、`tick_stk` 的 `high`/`low`、`quote_idx` 的 `High`/`Low`。
+- [ ] 一律經 `crate::day_range` 檢查成對與大小；試撮（`simtrade`）不得更新。
+- [ ] 測試沿用 `tests/fixtures/shioaji/` 的錄製檔，斷言三種來源的高低價。
+- [ ] 同步把 `docs/decisions/0022-signal-scaling-without-history.md` 的「未填入」清單移除永豐。
+
+### B2 修正不穩定的 Finnhub 模擬連線測試
+
+可改：`crates/providers/src/finnhub.rs` 的測試區塊。
+
+- [ ] `streams_a_starting_price_then_trades` 與 `tells_good_keys_from_bad_ones` 在整個工作區平行測試、機器忙碌時偶爾失敗（單獨重跑會通過）。找出原因（固定逾時、假伺服器啟動競態等）並修正，不得只是把逾時拉長了事。
+- [ ] 在本機連續跑 `cargo test --workspace --locked` 至少 10 次全數通過，PR 說明附上次數。
+
+### B3 量能訊號第二階段（W23b，決策 0023 第 2、3 節）
+
+可改：`crates/signals/`、`crates/bindings/`、`crates/hub/`、`apps/desktop/src-tauri/`、`apps/desktop/src/`、`locales/*/settings.json`、`docs/design.md`。等 PR #97（`volume_delta`）合併後，從最新 `main` 開始。分三個 PR：
+
+- [ ] **訊號**：`crates/signals` 依決策 0023 第 2 節實作每分鐘成交量格子、`{id}.volume_pace`、`watchlist.volume_pace`，包含：
+  - 資料中斷 5 分鐘以上重新暖機。
+  - 排除集合競價那一分鐘。
+  - 開啟、中斷、新交易日後 15 分鐘不輸出。
+  - 基準去掉最高 10%，並乘上雜訊修正 `min(1, 0.7/d)`。
+  測試要涵蓋：與報價頻率無關、暖機、集合競價排除、雜訊修正、`volume_is_ticks` 與成交量同算法。
+- [ ] **事件與備援**：
+  - `crates/bindings` 的事件規則新增選填 `hold`（例如 `"2m"`，條件要連續成立這麼久才觸發），沿用既有 `rearm` 與冷卻。
+  - 依你在 PR #97 的建議，資料中樞在備援切換或切回時通知訊號引擎，重設該標的的量能（例如 `SignalEngine::reset_volume`）。
+  - 主題的預設綁定與爆量事件由 claude 在第三階段加入，你不用改 `themes/`。
+- [ ] **設定介面**：
+  - 標的列表每檔顯示量能狀態：「暖機中」「無成交量資料」或目前倍數。
+  - `volume_is_ticks` 的標的顯示「活躍度（報價次數）」。
+  - 字串放 `locales/`，五個語系都要有。
+  - 附截圖。
+- [ ] 更新 `docs/design.md` 的「標準訊號」：`volume_ratio` 換成 `volume_pace`。另外提醒 claude 同步線上設計文件。
+
 ### 已完成：五款會動的內建主題（W08h）
 
 **已於 2026-12-17 由 claude 完成，不必再做；從下面的 A 系列與交接紀錄最新一筆的「下一步」接手。** 規格見[優先工作單](WORK-2026-12-17-living-themes.md)：星夜湖畔、螢光池、旅人、黃昏田野、深海礁岩，每款都要有專屬的即時動態。並先重做現有的韭菜田與水族箱，讓主體融入底圖。

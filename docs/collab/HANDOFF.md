@@ -15,6 +15,17 @@
 
 ## 紀錄
 
+### 2026-12-22 10:00 · claude · W21、W22、W23 契約與指派
+- 做了什麼：
+  - 合併 PR #94（訊號換算，決策 0022）。
+  - Antigravity 確認契約後，合併 #95（當日高低價）與 #90（主題輪播），#97（成交量增量）已設自動合併。
+  - 決策 0023（量能加速）已採納（PR #96）。
+  - 指派 B1 至 B3 給 antigravity。
+- 分支 / 提交：`claude/W22-signal-scale`、`claude/W22b-quote-day-range`、`claude/W21-theme-rotation`、`claude/W23a-volume-delta`、`claude/W23-volume-pace`
+- 驗證方式與結果：各 PR 的 Rust 與前端檢查全部通過；Finnhub 兩個模擬連線測試在機器忙碌時偶爾失敗，已列為 T01。沒有測：真實行情整段交易時段、macOS。
+- 下一步：antigravity 做工作單 B1、B2、B3；B3 完成後 claude 做 W23c（主題量能畫面）。PR #93（螢光池湖面）等 human 看過動態再合併。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-20 23:50 · claude · W08k 主題拆層與降載完成
 - 做了什麼：
   - 星夜湖畔、螢光池、旅人的圖層以 4K 生圖重做；小船換成結構對稱的新船；黃昏田野加入前景植物；水族箱與深海礁岩換上更清楚的底圖。
