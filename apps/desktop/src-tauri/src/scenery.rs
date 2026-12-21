@@ -3,7 +3,7 @@
 //! Wallpaper windows only ever receive a theme id, 0..1 visual params and
 //! event names. Asset ids and prices stay in this module (AGENTS.md section 5).
 
-use crate::settings::Store;
+use crate::settings::{Rotation, RotationMode, Store, MAX_ROTATION_MINUTES, MIN_ROTATION_MINUTES};
 use crate::wallpaper;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +17,8 @@ use tokio::sync::broadcast::{error::RecvError, Receiver};
 
 pub const FRAME_EVENT: &str = "wallpaper://frame";
 pub const THEME_EVENT: &str = "wallpaper://theme";
+/// Tells the settings window which theme the wallpaper now shows.
+pub const ACTIVE_THEME_EVENT: &str = "wallpaper://active-theme";
 pub const DEFAULT_THEME: &str = "leek-field";
 pub const LAYERED_SCENE_THEME: &str = "layered-scene";
 /// theme-protocol: params are pushed about once per second; themes interpolate.
@@ -157,6 +159,8 @@ struct Inner {
     preview: Option<PreviewOverride>,
     /// A preview just ended; the wallpaper still shows it until it gets live params.
     preview_ended: bool,
+    /// Seconds the current theme has been shown, for rotation.
+    shown_secs: u64,
 }
 
 /// Shared scenery state managed by Tauri.
@@ -180,6 +184,7 @@ impl Scenery {
             params: BTreeMap::new(),
             preview: None,
             preview_ended: false,
+            shown_secs: 0,
         })))
     }
 
@@ -282,7 +287,37 @@ impl Scenery {
         inner.params.clear();
         inner.preview = None;
         inner.preview_ended = false;
+        inner.shown_secs = 0;
         Ok(theme_id)
+    }
+
+    /// Starts the rotation interval again from now.
+    fn restart_rotation(&self) {
+        self.lock().shown_secs = 0;
+    }
+
+    /// Counts `secs` of showing time and returns the theme to switch to once the
+    /// interval is reached. Time does not count while `showing` is false or a
+    /// preview is on, so the user always gets the full interval of each theme.
+    fn rotation_due(
+        &self,
+        rotation: &Rotation,
+        showing: bool,
+        secs: u64,
+        now: i64,
+    ) -> Option<&'static str> {
+        let mut inner = self.lock();
+        let previewing = inner.preview.as_ref().is_some_and(|p| now < p.expires_at);
+        if rotation.mode == RotationMode::Off || !showing || previewing {
+            return None;
+        }
+        inner.shown_secs = inner.shown_secs.saturating_add(secs);
+        let interval = u64::from(rotation.interval_minutes.max(MIN_ROTATION_MINUTES)) * 60;
+        if inner.shown_secs < interval {
+            return None;
+        }
+        inner.shown_secs = 0;
+        next_in_rotation(inner.theme_id, rotation, seed(now))
     }
 
     /// Hot-swaps bindings if `theme_id` is currently active and returns an immediate frame.
@@ -375,6 +410,7 @@ pub fn start(app: AppHandle, mut rx: Receiver<Quote>) {
                         emit_to_wallpapers(&app, FRAME_EVENT, FramePayload { t, frame });
                     }
                     reload_after_preview(&app);
+                    rotate_if_due(&app);
                 }
             }
         }
@@ -393,6 +429,105 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// Keeps known gallery themes once each, in order, and a sensible interval.
+pub fn normalize_rotation(rotation: Rotation) -> Rotation {
+    let gallery = list_themes();
+    let mut themes: Vec<String> = Vec::new();
+    for id in rotation.themes {
+        if gallery.contains(&id.as_str()) && !themes.contains(&id) {
+            themes.push(id);
+        }
+    }
+    Rotation {
+        mode: rotation.mode,
+        interval_minutes: rotation
+            .interval_minutes
+            .clamp(MIN_ROTATION_MINUTES, MAX_ROTATION_MINUTES),
+        themes,
+    }
+}
+
+/// The theme after `current`: the next one in the list, or any other one at random.
+/// `None` when there is no other theme to go to.
+fn next_in_rotation(current: &str, rotation: &Rotation, seed: u64) -> Option<&'static str> {
+    let list: Vec<&'static str> = normalize_rotation(rotation.clone())
+        .themes
+        .iter()
+        .filter_map(|id| find_theme(id).ok().map(|t| t.id))
+        .collect();
+    let others: Vec<&'static str> = list.iter().copied().filter(|id| *id != current).collect();
+    if others.is_empty() {
+        return None;
+    }
+    match rotation.mode {
+        RotationMode::Off => None,
+        RotationMode::Sequential => Some(match list.iter().position(|id| *id == current) {
+            Some(i) => list[(i + 1) % list.len()],
+            None => list[0],
+        }),
+        RotationMode::Random => Some(others[(seed % others.len() as u64) as usize]),
+    }
+}
+
+/// Spreads the clock's bits so nearby times pick different themes.
+fn seed(now: i64) -> u64 {
+    let mut z = (now as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Switches to the next theme when the rotation interval has passed.
+fn rotate_if_due(app: &AppHandle) {
+    let store = app.state::<Store>();
+    let saved = store.get();
+    if saved.rotation.mode == RotationMode::Off {
+        return;
+    }
+    let showing = wallpaper::is_open(app)
+        && !app.state::<crate::hotkey::HotkeyState>().is_frozen()
+        && !wallpaper::all_stopped(app);
+    let scenery = app.state::<Scenery>();
+    let Some(next) = scenery.rotation_due(&saved.rotation, showing, TICK.as_secs(), now_ms())
+    else {
+        return;
+    };
+    let custom = saved.bindings.get(next).map(Vec::as_slice);
+    match scenery.apply_theme(next, custom) {
+        Ok(theme_id) => {
+            emit_to_wallpapers(app, THEME_EVENT, ThemePayload { theme_id });
+            if let Err(e) = app.emit(ACTIVE_THEME_EVENT, ThemePayload { theme_id }) {
+                tracing::warn!("cannot emit {ACTIVE_THEME_EVENT}: {e}");
+            }
+            if let Err(e) = store.update(|s| s.theme_id = Some(theme_id.into())) {
+                tracing::warn!("{e}");
+            }
+        }
+        Err(e) => tracing::warn!("cannot rotate to {next}: {e}"),
+    }
+}
+
+/// Returns the saved theme rotation.
+#[tauri::command]
+pub fn get_rotation(store: State<'_, Store>) -> Rotation {
+    normalize_rotation(store.get().rotation)
+}
+
+/// Saves the theme rotation and starts its interval again from now.
+/// Returns what was saved: unknown themes dropped, the interval kept in range.
+#[tauri::command]
+pub fn set_rotation(
+    scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
+    rotation: Rotation,
+) -> Result<Rotation, String> {
+    let rotation = normalize_rotation(rotation);
+    scenery.restart_rotation();
+    let saved = rotation.clone();
+    store.update(|s| s.rotation = saved)?;
+    Ok(rotation)
 }
 
 /// Ids of the standard gallery themes (`layered-scene` is applied from Layer Studio).
@@ -700,6 +835,76 @@ mod tests {
             .get()
             .bindings
             .contains_key("leek-field"));
+    }
+
+    fn rotation(mode: RotationMode, minutes: u32, themes: &[&str]) -> Rotation {
+        Rotation {
+            mode,
+            interval_minutes: minutes,
+            themes: themes.iter().map(|t| (*t).to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn rotation_keeps_known_gallery_themes_once() {
+        let r = normalize_rotation(rotation(
+            RotationMode::Random,
+            0,
+            &["aquarium", "nope", "layered-scene", "aquarium", "traveller"],
+        ));
+        assert_eq!(r.themes, ["aquarium", "traveller"]);
+        assert_eq!(r.interval_minutes, MIN_ROTATION_MINUTES);
+        let r = normalize_rotation(rotation(RotationMode::Sequential, 99_999, &[]));
+        assert_eq!(r.interval_minutes, MAX_ROTATION_MINUTES);
+    }
+
+    #[test]
+    fn sequential_rotation_wraps_and_random_never_repeats() {
+        let list = ["starry-lake", "aquarium", "traveller"];
+        let seq = rotation(RotationMode::Sequential, 5, &list);
+        assert_eq!(next_in_rotation("starry-lake", &seq, 0), Some("aquarium"));
+        assert_eq!(next_in_rotation("traveller", &seq, 0), Some("starry-lake"));
+        assert_eq!(next_in_rotation("ink-flow", &seq, 0), Some("starry-lake"));
+        let random = rotation(RotationMode::Random, 5, &list);
+        let mut seen = BTreeSet::new();
+        for n in 0..200 {
+            let next = next_in_rotation("aquarium", &random, seed(n)).unwrap();
+            assert_ne!(next, "aquarium");
+            seen.insert(next);
+        }
+        assert_eq!(seen.len(), 2);
+        let one = rotation(RotationMode::Random, 5, &["aquarium"]);
+        assert_eq!(next_in_rotation("aquarium", &one, 1), None);
+        assert_eq!(
+            next_in_rotation("aquarium", &rotation(RotationMode::Off, 5, &list), 1),
+            None
+        );
+    }
+
+    #[test]
+    fn rotation_counts_only_shown_time() {
+        let s = Scenery::new("starry-lake").unwrap();
+        let r = rotation(RotationMode::Sequential, 1, &["starry-lake", "aquarium"]);
+        for _ in 0..59 {
+            assert_eq!(s.rotation_due(&r, true, 1, 0), None);
+        }
+        // Hidden or previewed time does not count.
+        assert_eq!(s.rotation_due(&r, false, 1, 0), None);
+        s.set_preview(
+            Some(BTreeMap::from([("waves".into(), 0.5)])),
+            Some(60),
+            None,
+            0,
+        )
+        .unwrap();
+        assert_eq!(s.rotation_due(&r, true, 1, 1_000), None);
+        assert_eq!(s.rotation_due(&r, true, 1, 61_000), Some("aquarium"));
+        // Applying a theme by hand starts the interval again.
+        s.apply_theme("aquarium", None).unwrap();
+        assert_eq!(s.rotation_due(&r, true, 59, 70_000), None);
+        assert_eq!(s.rotation_due(&r, true, 1, 71_000), Some("starry-lake"));
+        let off = rotation(RotationMode::Off, 1, &["starry-lake", "aquarium"]);
+        assert_eq!(s.rotation_due(&off, true, 600, 80_000), None);
     }
 
     #[test]

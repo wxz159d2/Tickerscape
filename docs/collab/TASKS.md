@@ -67,4 +67,5 @@
 | W16 | 社群主題庫（免費，v1.2）：主題索引放 GitHub、程式內瀏覽與下載 | — | W15 | 待辦 | — |
 | W19 | 單張圖片加行情效果（決策 0021） | — | W08k | 待辦 | — |
 | W20 | 影片桌布 MP4、WebM（決策 0021） | — | W19 | 待辦 | — |
+| W21 | 自動換主題：固定、依序輪播、隨機播放，可自選主題與間隔；動到 `apps/desktop/`、`packages/contracts/`、`docs/contracts/ipc.md`、`locales/` | claude | — | 待審 | claude/W21-theme-rotation |
 | W17 | Linux（社群） | — | MVP | 待辦 | — |
