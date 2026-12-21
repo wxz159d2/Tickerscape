@@ -106,16 +106,6 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
     const boatRoll =
       (Math.cos(swell * 0.85 + 0.4) * 0.01 + Math.sin(swell * 1.6) * 0.003) * waveScale;
 
-    const fr = this.sky.fishRipple;
-    const fishVec: [number, number, number, number] = fr.active
-      ? [
-          fr.x,
-          fr.y,
-          0.01 + (fr.age / fr.duration) * 0.13,
-          Math.sin((fr.age / fr.duration) * Math.PI) * (1 - fr.age / fr.duration),
-        ]
-      : [0, 0, 0, 0];
-
     // Pass 2: Composite real-time mirrored lake reflection, glints, wake ripples, mist & boat
     G.use(gl, this.compositeProg, null, {
       uUpper: this.upperTarget,
@@ -134,8 +124,6 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
       uBoatHeave: boatHeave,
       uBoatRoll: boatRoll,
     });
-    const fishLoc = this.compositeProg.uniforms.get("uFishRipple");
-    if (fishLoc) gl.uniform4fv(fishLoc, fishVec);
     G.fill(gl);
   }
 }

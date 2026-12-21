@@ -24,7 +24,7 @@ describe("starry-lake theme", () => {
     expect(DEFAULT_STARRY_LAKE_PARAMS.clarity).toBeGreaterThan(0);
   });
 
-  it("spawns spontaneous meteors, meteor_shower bursts, fish ripples, and freezes at dt=0", () => {
+  it("spawns spontaneous meteors, meteor_shower bursts, and freezes at dt=0", () => {
     const sim = new SkySimulation();
     // Advance 12s -> spontaneous meteor spawns
     for (let i = 0; i < 120; i += 1) {
