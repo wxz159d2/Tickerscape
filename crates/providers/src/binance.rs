@@ -124,6 +124,8 @@ pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
     } else {
         0.0
     };
+    let num = |s: &Option<String>| s.as_deref().and_then(|v| v.parse::<f64>().ok());
+    let (day_high, day_low) = crate::day_range(num(&m.high), num(&m.low));
     Some(Quote {
         asset: AssetId::new(EXCHANGE, &m.symbol).ok()?,
         price,
@@ -131,8 +133,8 @@ pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
         volume: m.base_volume.parse().ok(),
         ts: m.event_time,
         delayed: false,
-        day_high: m.high.as_deref().and_then(|s| Decimal::from_str(s).ok()),
-        day_low: m.low.as_deref().and_then(|s| Decimal::from_str(s).ok()),
+        day_high,
+        day_low,
     })
 }
 
