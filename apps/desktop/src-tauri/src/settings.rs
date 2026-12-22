@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use tickerscape_bindings::Binding;
+use tickerscape_signals::Mood;
 
 const FILE: &str = "settings.json";
 
@@ -47,12 +48,6 @@ pub enum Quality {
     High,
 }
 
-/// An unknown value must not reset the other settings.
-fn quality_or_auto<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Quality, D::Error> {
-    let raw = serde_json::Value::deserialize(deserializer)?;
-    Ok(serde_json::from_value(raw).unwrap_or_default())
-}
-
 /// How the wallpaper moves between themes on its own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -90,8 +85,20 @@ impl Default for Rotation {
     }
 }
 
-/// A damaged rotation entry must not reset the other settings.
-fn rotation_or_default<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Rotation, D::Error> {
+/// What moves the picture (decision 0024).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SceneSource {
+    /// Made-up slow changes; no connection to any market.
+    Ambient,
+    /// The quotes of the watchlist.
+    Market,
+}
+
+/// An unknown value must not reset the other settings.
+fn known_or_default<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(
+    deserializer: D,
+) -> Result<T, D::Error> {
     let raw = serde_json::Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(raw).unwrap_or_default())
 }
@@ -111,10 +118,42 @@ pub struct Settings {
     pub locale: Option<String>,
     /// Global freeze shortcut accelerator (`None` = default, `Some("")` = disabled).
     pub boss_hotkey: Option<String>,
-    #[serde(default, deserialize_with = "quality_or_auto")]
+    #[serde(default, deserialize_with = "known_or_default")]
     pub quality: Quality,
-    #[serde(default, deserialize_with = "rotation_or_default")]
+    #[serde(default, deserialize_with = "known_or_default")]
     pub rotation: Rotation,
+    /// `None` until the user chooses; see [`Settings::scene_source`].
+    #[serde(default, deserialize_with = "known_or_default")]
+    pub source: Option<SceneSource>,
+    #[serde(default, deserialize_with = "known_or_default")]
+    pub mood: Mood,
+}
+
+impl Settings {
+    /// The user's choice, or else the market once there is something to watch.
+    /// A new user sees a living picture without setting anything up.
+    pub fn scene_source(&self) -> SceneSource {
+        self.source.unwrap_or(if self.watchlist.is_empty() {
+            SceneSource::Ambient
+        } else {
+            SceneSource::Market
+        })
+    }
+
+    /// Settings saved before decision 0024 may bind `market_session` or `portfolio_pnl`,
+    /// which never had a value. `watchlist.downside` replaces the latter; it grows on bad days.
+    fn replace_dead_signals(&mut self) {
+        for b in self.bindings.values_mut().flatten() {
+            if b.signal == "market_session" {
+                b.signal = "watchlist.closed".into();
+            }
+            if b.signal == "portfolio_pnl" {
+                b.signal = "watchlist.downside".into();
+                b.invert = !b.invert;
+                b.range = None;
+            }
+        }
+    }
 }
 
 /// Settings state managed by Tauri. Saves on every change.
@@ -127,7 +166,7 @@ impl Store {
     /// Reads `settings.json` in `dir`. A damaged file is kept as `settings.bad.json`.
     pub fn open(dir: &Path) -> Self {
         let path = dir.join(FILE);
-        let current = match std::fs::read(&path) {
+        let mut current = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
                 tracing::warn!("settings file is damaged, starting fresh: {e}");
                 if let Err(e) = std::fs::rename(&path, dir.join("settings.bad.json")) {
@@ -141,6 +180,7 @@ impl Store {
                 Settings::default()
             }
         };
+        current.replace_dead_signals();
         Self {
             path,
             current: Mutex::new(current),
@@ -266,5 +306,29 @@ mod tests {
         assert!(!s.bindings.contains_key("leek-field"));
         assert_eq!(s.bindings["aquarium"].len(), 1);
         assert!(s.bindings["aquarium"][0].invert);
+    }
+
+    #[test]
+    fn the_scene_follows_the_market_only_when_there_is_one() {
+        let mut s = Settings::default();
+        assert_eq!(s.scene_source(), SceneSource::Ambient);
+        s.watchlist = vec!["TWSE:2330".into()];
+        assert_eq!(s.scene_source(), SceneSource::Market);
+        s.source = Some(SceneSource::Ambient);
+        assert_eq!(s.scene_source(), SceneSource::Ambient);
+    }
+
+    #[test]
+    fn an_old_portfolio_binding_becomes_downside_and_bad_values_are_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"{ "watchlist": ["TWSE:2330"], "source": "weather", "mood": 3,
+            "bindings": { "glow-pond": [
+                { "signal": "portfolio_pnl", "param": "mist", "invert": true }] } }"#;
+        std::fs::write(dir.path().join(FILE), old).unwrap();
+        let s = Store::open(dir.path()).get();
+        assert_eq!(s.watchlist, ["TWSE:2330"]);
+        assert_eq!((s.source, s.mood), (None, Mood::Wander));
+        let b = &s.bindings["glow-pond"][0];
+        assert_eq!((b.signal.as_str(), b.invert), ("watchlist.downside", false));
     }
 }

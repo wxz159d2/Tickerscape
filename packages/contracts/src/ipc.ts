@@ -122,6 +122,17 @@ export interface WallpaperState {
   previewExpiresAt?: number | null;
 }
 
+/** What moves the picture: made-up slow changes, or the quotes of the watchlist. */
+export type SceneSource = "ambient" | "market";
+
+/** Character of the ambient source. */
+export type SceneMood = "wander" | "serene" | "sunny" | "lively" | "misty";
+
+export interface Scene {
+  source: SceneSource;
+  mood: SceneMood;
+}
+
 /** How the wallpaper moves between themes on its own. */
 export type RotationMode = "off" | "sequential" | "random";
 
@@ -219,6 +230,8 @@ export interface IpcCommands {
   search_assets: { args: { query: string }; result: AssetInfo[] };
   get_watchlist: { args: Record<string, never>; result: string[] };
   set_watchlist: { args: { assets: string[] }; result: WatchProblem[] };
+  get_scene_source: { args: Record<string, never>; result: Scene };
+  set_scene_source: { args: { scene: Scene }; result: WatchProblem[] };
   get_volume_statuses: { args: Record<string, never>; result: Record<string, VolumeStatusInfo> };
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };

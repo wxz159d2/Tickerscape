@@ -4,6 +4,6 @@
     { "signal": "watchlist.change", "param": "warmth" },
     { "signal": "watchlist.volatility", "param": "activity" },
     { "signal": "watchlist.breadth", "param": "brightness" },
-    { "signal": "portfolio_pnl", "param": "mist", "invert": true }
+    { "signal": "watchlist.downside", "param": "mist" }
   ]
 }

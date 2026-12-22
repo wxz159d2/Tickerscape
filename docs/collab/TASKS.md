@@ -48,7 +48,9 @@
 | W08q | 螢光池補回狐狸被切掉的左後腳掌；動到 `themes/glow-pond/` | claude | W08p | 完成 | claude/W08q-fox-paw（PR #91 已合併） |
 | W08r | 螢光池補回狐狸前腳掌與腳下影子；動到 `themes/glow-pond/` | claude | W08q | 完成 | claude/W08r-fox-front-paws（PR #92 已合併） |
 | W08s | 螢光池湖面改為靜水倒影，動態改由碎月光、螢火蟲倒影與風紋表現，移除隨機漣漪；動到 `themes/glow-pond/` | claude | W08r | 完成 | claude/W08s-pond-still-water（PR #93） |
-| W08t | 螢光池：月光與螢火蟲倒影共用同一組水波，移除直條狀光斑；水黽改為點水的螢火蟲；動到 `themes/glow-pond/` | claude | W23c | 待審 | claude/W08t-pond-reflections |
+| W08t | 螢光池：月光與螢火蟲倒影共用同一組水波，移除直條狀光斑；水黽改為點水的螢火蟲；動到 `themes/glow-pond/` | claude | W23c | 完成 | PR #106 已合併 |
+| W24a | 資安：核心指令逐視窗授權、CSP 收緊、開發用 vitest 升到 4；動到 `apps/desktop/src-tauri/` | claude | — | 完成 | PR #107 已合併 |
+| W24 | 一鍵開始首頁、自然變化模式、修好從不變動的參數（`[contract]`，決策 0024）；動到 `apps/desktop/`、`crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | W24a、W08t | 完成（決策已採納） | PR #108 |
 | W22 | 不存歷史的訊號換算：以各市場正常波動 σ 為尺標、開啟即有值的波動、持平門檻、事件回落重新觸發與各主題預設事件（決策 0022）；動到 `crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | — | 完成 | claude/W22-signal-scale（PR #94 已合併） |
 | W22b | 報價加入當日最高、最低價（`[contract]`，決策 0022），讓開啟時的波動改用振幅；動到 `crates/provider/`、`crates/providers/`、`crates/signals/` | claude | W22 | 完成 | claude/W22b-quote-day-range（PR #95 已合併） |
 | W23 | 量能加速訊號（決策 0023）：資料源成交量統一為 `volume_delta`、`volume_pace` 訊號、爆量事件與各主題呈現 | claude | W22b | 進行中（決策已採納） | claude/W23-volume-pace |
@@ -56,7 +58,7 @@
 | W22c | 永豐的當日高低價（快照、tick_stk、quote_idx），見[工作單 B1](WORK-antigravity.md)；動到 `crates/providers/src/shioaji.rs` | antigravity | W22b | 完成 | antigravity/W22c-shioaji-day-range（PR #99 已合併） |
 | T01 | 修正不穩定的 Finnhub 模擬連線測試，見[工作單 B2](WORK-antigravity.md)；動到 `crates/providers/src/finnhub.rs` | antigravity | — | 完成 | antigravity/T01-finnhub-flaky-test（PR #100 已合併） |
 | W23b | 量能訊號第二階段：`volume_pace`、事件 `hold`、備援切換重設量能、設定介面量能狀態（決策 0023），見[工作單 B3](WORK-antigravity.md) | antigravity | W23a | 完成 | PR #101、#102、#103 已合併；換來源誤報由 claude/W23b-source-change-settle 修正 |
-| W23c | 量能第三階段：九個主題的量能參數與爆量畫面（含城市夜景窗上雨滴），量測 GPU（決策 0023 第 5 節） | claude | W23b | 待審 | claude/W23c-volume-themes |
+| W23c | 量能第三階段：九個主題的量能參數與爆量畫面（含城市夜景窗上雨滴），量測 GPU（決策 0023 第 5 節） | claude | W23b | 完成 | PR #105 已合併 |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |

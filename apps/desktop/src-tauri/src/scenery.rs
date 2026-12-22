@@ -3,7 +3,9 @@
 //! Wallpaper windows only ever receive a theme id, 0..1 visual params and
 //! event names. Asset ids and prices stay in this module (AGENTS.md section 5).
 
-use crate::settings::{Rotation, RotationMode, Store, MAX_ROTATION_MINUTES, MIN_ROTATION_MINUTES};
+use crate::settings::{
+    Rotation, RotationMode, SceneSource, Store, MAX_ROTATION_MINUTES, MIN_ROTATION_MINUTES,
+};
 use crate::wallpaper;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
 use tickerscape_bindings::{Binding, BindingEngine, Codebook, Frame};
 use tickerscape_provider::{AssetId, Market, Quote};
-use tickerscape_signals::{Config, SignalEngine, VolumeStatus};
+use tickerscape_signals::{ambient, Config, Mood, SignalEngine, SignalValue, VolumeStatus};
 use tokio::sync::broadcast::{error::RecvError, Receiver};
 
 pub const FRAME_EVENT: &str = "wallpaper://frame";
@@ -151,6 +153,10 @@ struct PreviewOverride {
 
 struct Inner {
     signals: SignalEngine,
+    source: SceneSource,
+    mood: Mood,
+    /// The ambient source starts from here, so it always opens on a bright moment.
+    ambient_since: i64,
     theme_id: &'static str,
     bindings: BindingEngine,
     /// Latest params, so a window that loads late starts from the current look.
@@ -161,6 +167,15 @@ struct Inner {
     preview_ended: bool,
     /// Seconds the current theme has been shown, for rotation.
     shown_secs: u64,
+}
+
+impl Inner {
+    fn current_signals(&self, now: i64) -> Vec<SignalValue> {
+        match self.source {
+            SceneSource::Ambient => ambient(self.mood, now - self.ambient_since),
+            SceneSource::Market => self.signals.compute(now),
+        }
+    }
 }
 
 /// Shared scenery state managed by Tauri.
@@ -179,6 +194,9 @@ impl Scenery {
         let (theme_id, bindings) = load_engine(theme_id, custom_bindings)?;
         Ok(Self(Mutex::new(Inner {
             signals: SignalEngine::new(Config::default()),
+            source: SceneSource::Market,
+            mood: Mood::default(),
+            ambient_since: 0,
             theme_id,
             bindings,
             params: BTreeMap::new(),
@@ -190,6 +208,19 @@ impl Scenery {
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Chooses what moves the picture. A change shows at once instead of easing in.
+    pub fn set_source(&self, source: SceneSource, mood: Mood) {
+        let mut inner = self.lock();
+        if (inner.source, inner.mood) == (source, mood) {
+            return;
+        }
+        inner.source = source;
+        inner.mood = mood;
+        inner.ambient_since = now_ms();
+        inner.bindings.restart();
+        inner.params.clear();
     }
 
     pub fn set_watchlist(&self, assets: Vec<(AssetId, Market)>) {
@@ -231,7 +262,7 @@ impl Scenery {
             inner.preview = None;
             inner.preview_ended = true;
         }
-        let signals = inner.signals.compute(now);
+        let signals = inner.current_signals(now);
         let frame = inner.bindings.tick(&signals, now);
         inner.params.clone_from(&frame.params);
         frame
@@ -247,7 +278,7 @@ impl Scenery {
         let mut inner = self.lock();
         let Some(raw) = params else {
             inner.preview_ended |= inner.preview.take().is_some();
-            let signals = inner.signals.compute(now);
+            let signals = inner.current_signals(now);
             let frame = inner.bindings.tick(&signals, now);
             inner.params.clone_from(&frame.params);
             return Ok((None, frame));
@@ -351,7 +382,7 @@ impl Scenery {
         let (_, engine) = load_engine(theme_id, Some(bindings))?;
         inner.bindings = engine;
         inner.params.clear();
-        let signals = inner.signals.compute(now);
+        let signals = inner.current_signals(now);
         let frame = inner.bindings.tick(&signals, now);
         inner.params.clone_from(&frame.params);
         Ok(Some(frame))
@@ -747,6 +778,44 @@ mod tests {
             day_low: None,
             volume_delta: None,
             volume_is_ticks: false,
+        }
+    }
+
+    #[test]
+    fn ambient_moves_every_param_of_every_theme_without_quotes() {
+        for t in &THEMES {
+            let scenery = Scenery::new(t.id).unwrap();
+            assert!(scenery.tick(0).params.is_empty(), "no market, no signals");
+            scenery.set_source(SceneSource::Ambient, Mood::Misty);
+            let misty = scenery.tick(1_000).params;
+            assert_eq!(
+                misty.len(),
+                scenery.lock().bindings.codebook().bindings.len()
+            );
+            scenery.set_source(SceneSource::Ambient, Mood::Sunny);
+            let sunny = scenery.tick(2_000).params;
+            assert_ne!(misty, sunny, "{} shows the new mood at once", t.id);
+        }
+    }
+
+    /// Every default binding must have a signal behind it once quotes arrive;
+    /// volume alone needs time to warm up.
+    #[test]
+    fn no_default_binding_is_dead() {
+        for t in &THEMES {
+            let scenery = Scenery::new(t.id).unwrap();
+            scenery.set_watchlist(vec![("TWSE:2330".parse().unwrap(), Market::TwStock)]);
+            scenery.ingest(quote("TWSE:2330", -3.0));
+            let params = scenery.tick(2_000).params;
+            for b in default_bindings(t.id).unwrap() {
+                let waits = b.signal.ends_with("volume_pace");
+                assert!(
+                    waits || params.contains_key(&b.param),
+                    "{} {}",
+                    t.id,
+                    b.param
+                );
+            }
         }
     }
 

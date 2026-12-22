@@ -16,6 +16,7 @@ import type {
   ShioajiDownloadProgress,
   ShioajiServiceState,
   QualityLevel,
+  Scene,
   ThemeRotation,
   VolumeStatusInfo,
   WallpaperEnabledEvent,
@@ -83,6 +84,14 @@ export async function getWatchlist(): Promise<string[]> {
 
 export async function setWatchlist(assets: string[]): Promise<WatchProblem[]> {
   return invoke<WatchProblem[]>("set_watchlist", { assets });
+}
+
+export async function getSceneSource(): Promise<Scene> {
+  return invoke<Scene>("get_scene_source");
+}
+
+export async function setSceneSource(scene: Scene): Promise<WatchProblem[]> {
+  return invoke<WatchProblem[]>("set_scene_source", { scene });
 }
 
 export async function getVolumeStatuses(): Promise<Record<string, VolumeStatusInfo>> {

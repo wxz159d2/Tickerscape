@@ -9,6 +9,7 @@
     resolveInitialLocale,
   } from "./lib/i18n.ts";
   import { getAppInfo, getLocale, isTauriRuntime, listProviders, setLocale } from "./lib/ipc.ts";
+  import QuickStart from "./components/QuickStart.svelte";
   import LayerStudio from "./components/LayerStudio.svelte";
   import SettingsPanel from "./components/SettingsPanel.svelte";
   import ThemeGallery from "./components/ThemeGallery.svelte";
@@ -21,6 +22,7 @@
   let lastSyncedLocale = $state<Locale | null>(null);
   let appearance = $state<Appearance>("dark");
   let activeSection = $state<NavSection>("overview");
+  let settingsTab = $state<"wizard" | "watchlist">("wizard");
 
   let coreInfo = $state<AppInfo | null>(null);
   let providerCount = $state<number>(0);
@@ -87,8 +89,8 @@
   const navItems: { id: NavSection; key: string }[] = [
     { id: "overview", key: "nav.overview" },
     { id: "themes", key: "nav.themes" },
-    { id: "layerStudio", key: "nav.layerStudio" },
     { id: "settings", key: "nav.settings" },
+    { id: "layerStudio", key: "nav.layerStudio" },
   ];
 </script>
 
@@ -109,7 +111,10 @@
           class="nav-item"
           class:active={activeSection === item.id}
           aria-current={activeSection === item.id ? "page" : undefined}
-          onclick={() => (activeSection = item.id)}
+          onclick={() => {
+            settingsTab = "wizard";
+            activeSection = item.id;
+          }}
         >
           {t(item.key)}
         </button>
@@ -148,13 +153,27 @@
   <main class="content">
     <header class="hero">
       <h2>{t(`nav.${activeSection}`)}</h2>
-      <p>{t("app.subtitle")}</p>
+      <p>{t(`nav.${activeSection}.subtitle`)}</p>
     </header>
 
     {#if activeSection === "overview"}
-      <section class="card" aria-labelledby="core-status-heading">
+      <QuickStart
+        {locale}
+        onOpenSettings={(tab) => {
+          settingsTab = tab;
+          activeSection = "settings";
+        }}
+      />
+    {:else if activeSection === "themes"}
+      <ThemeGallery {locale} />
+    {:else if activeSection === "layerStudio"}
+      <LayerStudio {locale} />
+    {:else if activeSection === "settings"}
+      <SettingsPanel {locale} initialTab={settingsTab} />
+
+      <details class="card about">
+        <summary>{t("status.title")}</summary>
         <div class="card-header">
-          <h3 id="core-status-heading">{t("status.title")}</h3>
           <button type="button" class="btn-secondary" onclick={() => void refreshCoreStatus()}>
             {t("status.refresh")}
           </button>
@@ -199,17 +218,7 @@
         </dl>
 
         <p class="muted">{t("status.providersCount", { count: providerCount })}</p>
-      </section>
-    {:else if activeSection === "themes"}
-      <ThemeGallery {locale} />
-    {:else if activeSection === "layerStudio"}
-      <LayerStudio {locale} />
-    {:else if activeSection === "settings"}
-      <SettingsPanel {locale} />
-    {:else}
-      <section class="card">
-        <p class="muted">{t("placeholder.comingSoon")}</p>
-      </section>
+      </details>
     {/if}
   </main>
 </div>
@@ -377,9 +386,18 @@
     margin-bottom: 1rem;
   }
 
-  .card-header h3 {
+  .about {
+    margin-top: 1.25rem;
+  }
+
+  .about summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .about .card-header {
+    justify-content: flex-end;
     margin: 0;
-    font-size: 1rem;
   }
 
   .btn-secondary {

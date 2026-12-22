@@ -62,6 +62,8 @@
   "market.tw_stock": "Taiwan Stocks",
   "settings.watchlist.heading": "Watchlist (No Artificial Symbol Cap)",
   "settings.watchlist.hint": "Free, open-source, personal use with no artificial cap; limited only by your providers' quotas. Format: EXCHANGE:SYMBOL (e.g. TWSE:2330).",
+  "settings.watchlist.ambient": "The picture follows its own rhythm now, so no quotes are fetched.",
+  "settings.watchlist.followMarket": "Follow the market",
   "settings.watchlist.inputPlaceholder": "Enter EXCHANGE:SYMBOL, e.g. NASDAQ:AAPL",
   "settings.watchlist.add": "Add",
   "settings.watchlist.remove": "Remove",
