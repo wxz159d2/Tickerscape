@@ -161,25 +161,24 @@ impl Outputs {
         let _ = self.quotes.send(quote);
     }
 
+    /// Tells listeners which assets another provider serves now, even before it
+    /// sends a quote. Called once routes have settled: a provider that is only
+    /// tried and refuses at once, such as one without a key, is not a change.
+    fn announce_sources(&self) {
+        let mut guard = self.lock();
+        let shared = &mut *guard;
+        for (asset, serving) in &shared.routes {
+            let Some(serving) = *serving else { continue };
+            let previous = shared.last_provider.insert(asset.clone(), serving);
+            if previous.is_some_and(|p| p != serving) {
+                let _ = self.source_changes.send(asset.clone());
+            }
+        }
+    }
+
     /// Applies new routes and passes on what the new providers already sent.
     fn set_routes(&self, routes: Routes) {
         let mut shared = self.lock();
-        // Notify listeners whenever an asset switches from one serving provider to another,
-        // even before the new provider sends its first quote (e.g. switching to a volumeless source).
-        for (asset, next) in &routes {
-            if let Some(next_id) = *next {
-                let prev = shared
-                    .routes
-                    .get(asset)
-                    .copied()
-                    .flatten()
-                    .or_else(|| shared.last_provider.get(asset).copied());
-                if prev.is_some_and(|p| p != next_id) {
-                    shared.last_provider.insert(asset.clone(), next_id);
-                    let _ = self.source_changes.send(asset.clone());
-                }
-            }
-        }
         shared.routes = routes;
         for ((provider, asset), quote) in std::mem::take(&mut shared.held) {
             match shared.routes.get(&asset).copied() {
@@ -398,6 +397,7 @@ impl DataHub {
             }
             // Each further round has blocked at least one more provider.
             if !blocked {
+                self.out.announce_sources();
                 return refused;
             }
         }

@@ -13,10 +13,7 @@
     WatchProblem,
   } from "@tickerscape/contracts";
   import { isApiKeySaved, parseApiKeyErrorCode } from "../lib/api-key.ts";
-  import {
-    createHotkeyRecorder,
-    DEFAULT_BOSS_HOTKEY,
-  } from "../lib/hotkey.ts";
+  import { createHotkeyRecorder, DEFAULT_BOSS_HOTKEY } from "../lib/hotkey.ts";
   import {
     changeColorTone,
     defaultColorConvention,
@@ -795,7 +792,7 @@
                   {provider.delayed ? t("settings.wizard.delayed") : t("settings.wizard.realtime")}
                 </span>
                 <span class="tag">
-                  {#if (coreInfo?.needsKey ?? provider.needsKey)}
+                  {#if coreInfo?.needsKey ?? provider.needsKey}
                     {t("settings.wizard.needsKey")}
                   {:else if provider.localService}
                     {t("settings.wizard.localCliAuth")}
@@ -841,11 +838,7 @@
                     placeholder={t("settings.wizard.secretPlaceholder")}
                   />
                 {/if}
-                <button
-                  type="submit"
-                  class="btn-primary"
-                  disabled={savingKey[provider.id]}
-                >
+                <button type="submit" class="btn-primary" disabled={savingKey[provider.id]}>
                   {#if savingKey[provider.id]}
                     {provider.id === "shioaji"
                       ? t("settings.wizard.savingShioaji")
@@ -941,9 +934,7 @@
                 {locale}
                 refreshTick={shioajiRefreshTick}
                 onInstalled={() => {
-                  watchProblems = watchProblems.filter(
-                    (p) => p.reason !== "service_not_installed",
-                  );
+                  watchProblems = watchProblems.filter((p) => p.reason !== "service_not_installed");
                   void refreshProviders();
                 }}
                 onRemoved={() => {
@@ -1073,11 +1064,7 @@
                   {t("settings.watchlist.goToKey")}
                 </button>
               {:else if problem.reason === "service_not_installed"}
-                <button
-                  type="button"
-                  class="link-btn"
-                  onclick={() => void goToShioajiService()}
-                >
+                <button type="button" class="link-btn" onclick={() => void goToShioajiService()}>
                   {t("settings.watchlist.goToService")}
                 </button>
               {/if}
@@ -1649,18 +1636,18 @@
   }
 
   .volume-warming {
-    background: rgba(212, 167, 44, 0.18);
-    color: #c69026;
+    background: rgba(212, 167, 44, 0.12);
+    color: var(--status-warn);
   }
 
   .volume-ready {
-    background: rgba(56, 178, 136, 0.18);
-    color: #2eb886;
+    background: rgba(56, 178, 136, 0.12);
+    color: var(--status-ok);
   }
 
   .volume-surge {
-    background: rgba(229, 83, 75, 0.18);
-    color: #e5534b;
+    background: rgba(229, 83, 75, 0.12);
+    color: var(--status-err);
     font-weight: 600;
   }
 
