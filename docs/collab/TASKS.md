@@ -48,9 +48,9 @@
 | W08q | 螢光池補回狐狸被切掉的左後腳掌；動到 `themes/glow-pond/` | claude | W08p | 完成 | claude/W08q-fox-paw（PR #91 已合併） |
 | W08r | 螢光池補回狐狸前腳掌與腳下影子；動到 `themes/glow-pond/` | claude | W08q | 完成 | claude/W08r-fox-front-paws（PR #92 已合併） |
 | W08s | 螢光池湖面改為靜水倒影，動態改由碎月光、螢火蟲倒影與風紋表現，移除隨機漣漪；動到 `themes/glow-pond/` | claude | W08r | 完成 | claude/W08s-pond-still-water（PR #93） |
-| W08t | 螢光池：月光與螢火蟲倒影共用同一組水波，移除直條狀光斑；水黽改為點水的螢火蟲；動到 `themes/glow-pond/` | claude | W23c | 待審 | claude/W08t-pond-reflections |
-| W24a | 資安：核心指令逐視窗授權、CSP 收緊、開發用 vitest 升到 4；動到 `apps/desktop/src-tauri/` | claude | — | 待審 | claude/W24a-command-permissions |
-| W24 | 一鍵開始首頁、自然變化模式、修好從不變動的參數（`[contract]`，決策 0024）；動到 `apps/desktop/`、`crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | W24a、W08t | 待審（決策待核准） | claude/W24-first-principles |
+| W08t | 螢光池：月光與螢火蟲倒影共用同一組水波，移除直條狀光斑；水黽改為點水的螢火蟲；動到 `themes/glow-pond/` | claude | W23c | 完成 | PR #106 已合併 |
+| W24a | 資安：核心指令逐視窗授權、CSP 收緊、開發用 vitest 升到 4；動到 `apps/desktop/src-tauri/` | claude | — | 完成 | PR #107 已合併 |
+| W24 | 一鍵開始首頁、自然變化模式、修好從不變動的參數（`[contract]`，決策 0024）；動到 `apps/desktop/`、`crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | W24a、W08t | 完成（決策已採納） | PR #108 |
 | W22 | 不存歷史的訊號換算：以各市場正常波動 σ 為尺標、開啟即有值的波動、持平門檻、事件回落重新觸發與各主題預設事件（決策 0022）；動到 `crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | — | 完成 | claude/W22-signal-scale（PR #94 已合併） |
 | W22b | 報價加入當日最高、最低價（`[contract]`，決策 0022），讓開啟時的波動改用振幅；動到 `crates/provider/`、`crates/providers/`、`crates/signals/` | claude | W22 | 完成 | claude/W22b-quote-day-range（PR #95 已合併） |
 | W23 | 量能加速訊號（決策 0023）：資料源成交量統一為 `volume_delta`、`volume_pace` 訊號、爆量事件與各主題呈現 | claude | W22b | 進行中（決策已採納） | claude/W23-volume-pace |

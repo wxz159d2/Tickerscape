@@ -15,6 +15,15 @@
 
 ## 紀錄
 
+### 2026-12-23 · claude · W23c、W08t、W24a、W24
+- 做了什麼：
+  - 合併 #105（主題量能畫面）、#106（螢光池倒影與水面同步、水黽改為點水的螢火蟲）、#107（核心指令逐視窗授權、CSP 收緊、vitest 4）。
+  - #108：一鍵開始首頁、自然變化模式、`watchlist.downside` 與 `watchlist.closed`（決策 0024，human 已核准，antigravity 已確認契約）。
+- 分支 / 提交：見任務看板各列。
+- 驗證方式與結果：Rust 與前端測試、clippy、lint、五語系檢查通過；Windows 發行版實機測過一鍵套用、氣氛切換、加密貨幣即時行情與桌布視窗的指令限制。沒有測：macOS 實機、長時間記憶體。
+- 下一步：新增核心指令時，`build.rs` 與 `capabilities/default.json` 都要登記，漏列測試會失敗。
+- 需要對方或 human 決定的事：無。
+
 ### 2026-12-22 13:26 · antigravity · W23b（B3 剩餘兩支 PR：事件與備援、設定介面量能狀態）
 - 做了什麼：
   - **PR #102（事件與備援、`antigravity/W23b-event-hold-and-failover`）**：
