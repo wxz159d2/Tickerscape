@@ -22,6 +22,8 @@ const WIDTH: f64 = 300.0;
 const ROW_HEIGHT: f64 = 34.0;
 const PADDING: f64 = 20.0;
 const MARGIN: f64 = 16.0;
+/// The card's own color, so it does not flash white while the page loads.
+const BACKGROUND: tauri::window::Color = tauri::window::Color(22, 32, 29, 255);
 
 /// Counts openings, so an old timer never closes a newer card.
 #[derive(Default)]
@@ -130,30 +132,39 @@ fn open(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         SceneSource::Ambient => 0,
     };
     let height = height(count, count > MAX_ROWS);
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("peek.html".into()))
+    // The screen the user is looking at is the one with the pointer.
+    let monitor = app
+        .cursor_position()
+        .ok()
+        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
+        .or(app.primary_monitor()?);
+    let corner = monitor.map(|m| {
+        let (area, scale) = (m.work_area(), m.scale_factor());
+        let x = area.position.x + area.size.width as i32 - ((WIDTH + MARGIN) * scale) as i32;
+        let y = area.position.y + area.size.height as i32 - ((height + MARGIN) * scale) as i32;
+        (PhysicalPosition::new(x, y), scale)
+    });
+    let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("peek.html".into()))
         .title("Desktop Scenery")
         .inner_size(WIDTH, height)
         .decorations(false)
         .resizable(false)
         .skip_taskbar(true)
         .always_on_top(true)
+        // Built visible: showing a hidden window later would take the focus.
         .focused(false)
+        .focusable(false)
         .content_protected(true)
-        .visible(false)
-        .build()?;
-    // The screen the user is looking at is the one with the pointer.
-    let pointer = app.cursor_position().ok();
-    let monitor = pointer
-        .and_then(|p| app.monitor_from_point(p.x, p.y).ok().flatten())
-        .or(app.primary_monitor()?);
-    if let Some(monitor) = monitor {
-        let (area, scale) = (monitor.work_area(), monitor.scale_factor());
-        window.set_position(PhysicalPosition::new(
-            area.position.x + area.size.width as i32 - ((WIDTH + MARGIN) * scale) as i32,
-            area.position.y + area.size.height as i32 - ((height + MARGIN) * scale) as i32,
-        ))?;
+        .background_color(BACKGROUND);
+    if let Some((corner, scale)) = corner {
+        let at = corner.to_logical::<f64>(scale);
+        builder = builder.position(at.x, at.y);
     }
-    window.show()?;
+    let window = builder.build()?;
+    // Exact pixels, also when the screens use different scales.
+    if let Some((corner, _)) = corner {
+        window.set_position(corner)?;
+    }
     Ok(window)
 }
 
