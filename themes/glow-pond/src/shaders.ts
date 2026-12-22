@@ -349,9 +349,9 @@ void main() {
     return;
   }
   if (vPlace.w > 1.5) {
-    float shape = smoothstep(0.05, -0.05, abs(vP.y) - 0.42 * (1.0 - vP.x * vP.x));
+    float shape = smoothstep(0.05, -0.05, abs(vP.y) - 0.24 * (1.0 - vP.x * vP.x));
     float vein = smoothstep(0.07, 0.02, abs(vP.y)) * 0.25;
-    vec3 leaf = tsLinearToSrgb(vec3(0.050, 0.075, 0.040) * (1.0 + vein + 0.5 * vP.y));
+    vec3 leaf = tsLinearToSrgb(mix(vec3(0.030, 0.085, 0.075), vec3(0.060, 0.100, 0.055), uWarmth) * (1.0 + vein + 0.5 * vP.y));
     float a = shape * vLook.z * (1.0 - step(0.95, m.b));
     o = vec4(leaf * a, a);
     return;

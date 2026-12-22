@@ -1,12 +1,10 @@
 // What touches the still pond: falling leaves, water striders and the rings they
 // leave. Positions are pixels of the 1600x900 view.
-import { createRng, mix, SURGE_SECONDS } from "@tickerscape/theme-sdk/webgl";
+import { createRng, mix } from "@tickerscape/theme-sdk/webgl";
 
 export const RINGS = 9;
-export const MAX_LEAVES = 34;
+export const MAX_LEAVES = 12;
 export const STRIDERS = 7;
-/** Leaves that the gust of a volume surge brings down. */
-const GUST_LEAVES = 26;
 /** Open water where striders skate, clear of the log and the lily pads. */
 const OPEN = { x0: 812, x1: 1052, y0: 618, y1: 712 } as const;
 const AFLOAT_SECONDS = 11;
@@ -53,7 +51,6 @@ export class Surface {
   readonly striders: Strider[];
   private readonly rng = createRng(77);
   private nextLeaf = 0.5;
-  private gusted = 0;
 
   constructor() {
     const { rng } = this;
@@ -83,20 +80,19 @@ export class Surface {
   private addLeaf(): void {
     if (this.leaves.length >= MAX_LEAVES) return;
     const { rng } = this;
-    const right = rng() < 0.6;
+    // They let go of the willow twigs on the right.
     this.leaves.push({
-      x: right ? mix(1090, 1520, rng()) : mix(900, 1100, rng()),
-      y: right ? mix(120, 260, rng()) : 110,
+      x: mix(1130, 1420, rng()),
+      y: mix(150, 245, rng()),
       floor: mix(612, 800, rng()),
       age: 0,
       afloat: 0,
-      size: mix(8, 14, rng()),
+      size: mix(5, 8, rng()),
       seed: rng() * 9,
     });
   }
 
-  /** `surge` is the time since a gust shook the trees, or -1. */
-  step(dt: number, breeze: number, ripples: number, surge: number): void {
+  step(dt: number, breeze: number, ripples: number): void {
     if (dt <= 0) return;
     const { rng } = this;
     for (const ring of this.rings) ring.age += dt;
@@ -106,22 +102,16 @@ export class Surface {
       this.nextLeaf += 0.6 + rng() * 0.8;
       this.addLeaf();
     }
-    const due = surge < 0 ? 0 : Math.min(GUST_LEAVES, Math.floor((surge / 3.2) * GUST_LEAVES) + 1);
-    for (; this.gusted < due; this.gusted += 1) this.addLeaf();
-    if (surge < 0) this.gusted = 0;
-    const gust = surge < 0 ? 0 : Math.max(0, 1 - surge / (SURGE_SECONDS * 0.6));
 
     for (let i = this.leaves.length - 1; i >= 0; i -= 1) {
       const leaf = this.leaves[i]!;
       leaf.age += dt;
       if (leaf.y < leaf.floor) {
-        leaf.y += dt * (52 + gust * 38 + 22 * Math.sin(leaf.age * 2.3 + leaf.seed));
-        leaf.x +=
-          dt *
-          (Math.cos(leaf.age * 1.7 + leaf.seed) * 55 - breeze * 30 - gust * (60 + leaf.seed * 6));
+        leaf.y += dt * (46 + 20 * Math.sin(leaf.age * 2.3 + leaf.seed));
+        leaf.x += dt * (Math.cos(leaf.age * 1.7 + leaf.seed) * 48 - breeze * 30);
         // Keep off the log and the banks.
         leaf.x += dt * (Math.max(0, 850 - leaf.x) - Math.max(0, leaf.x - 1440)) * 1.6;
-        if (leaf.y >= leaf.floor) this.ring(leaf.x, leaf.floor, leaf.size > 11 ? 1 : 0.7);
+        if (leaf.y >= leaf.floor) this.ring(leaf.x, leaf.floor, leaf.size > 6.5 ? 1 : 0.7);
       } else {
         leaf.afloat += dt;
         leaf.x -= dt * (3 + breeze * 8);

@@ -10,6 +10,7 @@ import {
   SPRITE_FS,
   SPRITE_VS,
 } from "./shaders.ts";
+import { STREAM_FLIES, streamAt, streamHeart } from "./stream.ts";
 import { MAX_LEAVES, RINGS, STRIDERS, Surface, type Ring } from "./surface.ts";
 import { MAX_FIREFLIES, Swarm, toPicture } from "./swarm.ts";
 
@@ -84,8 +85,12 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     this.foxProg = G.createProgram(gl, FOX_FS, FOX_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.foxMesh = new G.MeshGrid(gl, 32, 24);
-    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + STRIDERS, [4, 4, 4]);
-    this.frontSprites = new G.QuadBatch(gl, MAX_FIREFLIES + MOTES + MAX_LEAVES, [4, 4, 4]);
+    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + STRIDERS + STREAM_FLIES, [4, 4, 4]);
+    this.frontSprites = new G.QuadBatch(
+      gl,
+      MAX_FIREFLIES + MOTES + MAX_LEAVES + STREAM_FLIES,
+      [4, 4, 4],
+    );
     this.empty = gl.createVertexArray();
   }
 
@@ -106,7 +111,7 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
   render(f: G.LivingFrame<GlowPondParams>): void {
     const { gl, swarm, fox, surface } = this;
     const { warmth, breeze, fireflies, mist } = f.params;
-    const gust = (f.event >= 0 ? 0.15 : 0) + G.surgeLevel(f.surge, 0.6, 7) * 0.4;
+    const gust = (f.event >= 0 ? 0.15 : 0) + G.surgeLevel(f.surge, 0.6, 7) * 0.2;
     const wind = this.wind.step(
       f.dt,
       { volatility: breeze, calm: f.calm, eventGust: gust },
@@ -114,9 +119,12 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     );
     swarm.step(f.dt, fireflies, breeze);
     this.time += f.dt;
-    surface.step(f.dt, breeze, f.params.ripples, f.surge);
+    surface.step(f.dt, breeze, f.params.ripples);
     const friend = toPicture(...swarm.friend.p);
-    fox.step(f.dt, friend.x, friend.y);
+    // The fox follows its friend, and turns to the stream while that passes.
+    const heart = toPicture(...streamHeart(f.surge));
+    const drawn = G.surgeLevel(f.surge, 2, 3) * 0.8;
+    fox.step(f.dt, G.mix(friend.x, heart.x, drawn), G.mix(friend.y, heart.y, drawn));
 
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
@@ -197,6 +205,14 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       backSprites.push(s.x, under, size, 1, fly.seed, 0, fly.light * 0.42, tint, depth, 0, 0, 0);
       const target = depth >= 0.8 ? frontSprites : backSprites;
       target.push(s.x, s.y, size, 0, fly.seed, 0, fly.light, tint, depth, fly.v[0], 0, 0);
+    }
+    for (const fly of streamAt(f.surge)) {
+      const s = toPicture(...fly.p);
+      const under = 505 + (1.6 + fly.p[1]) * s.scale;
+      const size = Math.max(5, 34 * (s.scale / 175) * fly.size);
+      const tint = fly.amber ? 1 : 0;
+      backSprites.push(s.x, under, size, 1, fly.seed, 0, fly.light * 0.4, tint, 1, 0, 0, 0);
+      frontSprites.push(s.x, s.y, size, 0, fly.seed, 0, fly.light, tint, 0.8, 0, 0, 0);
     }
     if (f.event >= 0) {
       for (let i = 0; i < MOTES; i += 1) {
