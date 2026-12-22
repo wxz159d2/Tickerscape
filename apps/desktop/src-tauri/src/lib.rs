@@ -206,3 +206,44 @@ fn start_watchlist(app: AppHandle, saved: Vec<String>) {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    fn allowed(capability: &str) -> BTreeSet<String> {
+        let file: serde_json::Value = serde_json::from_str(capability).unwrap();
+        let list = file["permissions"].as_array().unwrap().iter();
+        list.filter_map(|p| p.as_str()?.strip_prefix("allow-"))
+            .map(|c| c.replace('-', "_"))
+            .collect()
+    }
+
+    /// Names between `start` and `end` in a source file, one per line.
+    fn listed(source: &str, start: &str, end: &str) -> BTreeSet<String> {
+        let body = source
+            .split_once(start)
+            .unwrap()
+            .1
+            .split_once(end)
+            .unwrap()
+            .0;
+        body.lines()
+            .map(|l| l.trim().trim_matches(|c| c == ',' || c == '"'))
+            .filter(|l| !l.is_empty())
+            .map(|l| l.rsplit("::").next().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn every_command_is_restricted_and_wallpapers_only_read_their_state() {
+        let handled = listed(include_str!("lib.rs"), "generate_handler![", "])");
+        let restricted = listed(include_str!("../build.rs"), "&[&str] = &[", "];");
+        assert_eq!(handled, restricted, "list new commands in build.rs too");
+        let settings = allowed(include_str!("../capabilities/default.json"));
+        assert_eq!(settings, handled);
+        let wallpaper = allowed(include_str!("../capabilities/wallpaper.json"));
+        let own = ["get_active_layer_pack", "get_wallpaper_state"].map(String::from);
+        assert_eq!(wallpaper, BTreeSet::from(own));
+    }
+}
