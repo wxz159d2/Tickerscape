@@ -1,9 +1,11 @@
 //! Tauri entry point. Commands follow docs/contracts/ipc.md.
 
+mod autostart;
 mod commands;
 mod hotkey;
 mod keys;
 mod layer_store;
+mod peek;
 mod scenery;
 mod settings;
 mod tray;
@@ -22,8 +24,10 @@ use tickerscape_providers::shioaji_service::Service;
 /// Builds and runs the Tauri application.
 pub fn run() {
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            tray::show_settings(app);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == autostart::BACKGROUND_ARG) {
+                tray::show_settings(app);
+            }
         }))
         .plugin(hotkey::plugin())
         .invoke_handler(tauri::generate_handler![
@@ -61,6 +65,12 @@ pub fn run() {
             hotkey::set_boss_hotkey,
             hotkey::set_boss_hotkey_suspended,
             hotkey::set_freeze,
+            hotkey::get_peek_hotkey,
+            hotkey::set_peek_hotkey,
+            peek::get_peek,
+            peek::show_peek,
+            autostart::get_autostart,
+            autostart::set_autostart,
             wallpaper::set_wallpaper_enabled,
             wallpaper::set_quality,
         ])
@@ -74,6 +84,7 @@ pub fn run() {
             };
             app.manage(store);
             app.manage(hotkey::HotkeyState::default());
+            app.manage(peek::Peek::default());
             app.manage(wallpaper::Switch::default());
             app.manage(wallpaper::Pauses::default());
             app.manage(Keys::new(keychain_service()));
@@ -97,12 +108,16 @@ pub fn run() {
             start_watchlist(app.handle().clone(), watchlist);
             commands::start_health_watchdog(app.handle().clone());
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
-            hotkey::setup(app.handle(), saved.boss_hotkey.as_deref());
+            hotkey::setup(app.handle(), saved.clone());
             tray::setup(
                 app.handle(),
                 wallpaper::is_open(app.handle()),
                 saved.locale.as_deref(),
             )?;
+            autostart::refresh(app.handle());
+            if !std::env::args().any(|a| a == autostart::BACKGROUND_ARG) {
+                tray::show_settings(app.handle());
+            }
             Ok(())
         })
         .build(tauri::generate_context!());
@@ -249,7 +264,9 @@ mod tests {
         let restricted = listed(include_str!("../build.rs"), "&[&str] = &[", "];");
         assert_eq!(handled, restricted, "list new commands in build.rs too");
         let settings = allowed(include_str!("../capabilities/default.json"));
-        assert_eq!(settings, handled);
+        let peek = allowed(include_str!("../capabilities/peek.json"));
+        assert_eq!(peek, BTreeSet::from(["get_peek".to_string()]));
+        assert_eq!(settings, &handled - &peek);
         let wallpaper = allowed(include_str!("../capabilities/wallpaper.json"));
         let own = ["get_active_layer_pack", "get_wallpaper_state"].map(String::from);
         assert_eq!(wallpaper, BTreeSet::from(own));

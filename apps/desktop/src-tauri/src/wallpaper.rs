@@ -3,6 +3,7 @@
 //!
 //! The settings UI switches it with `set_wallpaper_enabled`; the choice is saved.
 //! `TICKERSCAPE_WALLPAPER=1` forces it on for one run, for development.
+//! `TICKERSCAPE_NEVER_PAUSE=1` keeps it drawing behind other windows, for long measurements.
 
 use crate::settings::{Quality, Store};
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use std::sync::{Mutex as StdMutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tickerscape_wallpaper::{
-    attach, covered, power_state, refresh_desktop, PauseReason, ScreenRect,
+    attach, covered, power_state, refresh_desktop, PauseReason, PowerState, ScreenRect,
 };
 use tokio::sync::Mutex;
 
@@ -200,6 +201,13 @@ fn raw_handle(_window: &tauri::WebviewWindow) -> Result<isize, String> {
     Err("wallpaper mode is not supported on this platform yet".into())
 }
 
+fn pause_reason(state: &PowerState, hidden: bool) -> Option<PauseReason> {
+    if std::env::var("TICKERSCAPE_NEVER_PAUSE").as_deref() == Ok("1") {
+        return None;
+    }
+    state.pause_reason(hidden)
+}
+
 /// Why `window` should pause right now. For a wallpaper window the answer is
 /// remembered, so the watcher only reports what changes after it.
 pub fn current_pause(window: &WebviewWindow) -> Option<PauseReason> {
@@ -209,7 +217,7 @@ pub fn current_pause(window: &WebviewWindow) -> Option<PauseReason> {
     }
     let pauses = window.state::<Pauses>();
     let hidden = raw_handle(window).is_ok_and(|raw| covered(&[raw]) == [true]);
-    let reason = state.pause_reason(hidden);
+    let reason = pause_reason(&state, hidden);
     pauses.lock().insert(window.label().to_string(), reason);
     reason
 }
@@ -244,7 +252,7 @@ fn report_pauses(app: &AppHandle) -> bool {
     let mut told = pauses.lock();
     told.retain(|label, _| open.iter().any(|(l, _)| l == label));
     for ((label, _), hidden) in open.iter().zip(hidden) {
-        let reason = state.pause_reason(hidden);
+        let reason = pause_reason(&state, hidden);
         stopped |= reason.is_some_and(PauseReason::stops);
         if told.get(label) == Some(&reason) {
             continue;

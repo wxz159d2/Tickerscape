@@ -90,6 +90,11 @@ pub(crate) fn downside(strength: f64) -> f64 {
     let slope = if strength < 0.0 { 0.3 } else { 0.1 };
     (DOWNSIDE_REST - slope * strength).clamp(0.0, 1.0)
 }
+
+/// Once a market closes, its day keeps this share of its effect on the picture:
+/// enough to tell how it went, without a storm that lasts all night.
+const CLOSED_WEIGHT: f64 = 0.5;
+
 /// Momentum is clamped to this many sigmas before it adds to strength.
 const MOMENTUM_CLAMP: f64 = 1.5;
 const MOMENTUM_WEIGHT: f64 = 0.5;
@@ -156,6 +161,16 @@ impl SignalEngine {
             next.insert(id, Tracked { market, ..tracked });
         }
         self.assets = next;
+    }
+
+    pub fn last_quote(&self, asset: &AssetId) -> Option<&Quote> {
+        self.assets.get(asset)?.last.as_ref()
+    }
+
+    /// Whether the market of a watched asset is closed at `now` (Unix ms).
+    pub fn is_closed(&self, asset: &AssetId, now: i64) -> bool {
+        let t = self.assets.get(asset);
+        t.is_some_and(|t| is_market_closed(t.market, now))
     }
 
     /// Resets one asset's volume warm-up (e.g. when its data source changes on failover).
@@ -260,8 +275,10 @@ impl SignalEngine {
                 -3.0 * sigma,
                 3.0 * sigma,
             ));
-            strengths.push(z);
-            closed += usize::from(is_market_closed(t.market, now));
+            let shut = is_market_closed(t.market, now);
+            let weight = if shut { CLOSED_WEIGHT } else { 1.0 };
+            strengths.push(z * weight);
+            closed += usize::from(shut);
             if z > FLAT_BAND {
                 up += 1;
             } else if z >= -FLAT_BAND {
@@ -275,7 +292,7 @@ impl SignalEngine {
 
             let vol = volatility(t, z, now, c);
             out.push(sig(format!("{id}.volatility"), vol, 0.0, VOLATILITY_FULL));
-            vols.push((vol / VOLATILITY_FULL).min(1.0));
+            vols.push((vol / VOLATILITY_FULL).min(1.0) * weight);
 
             if let Some(pace) = t.volume.pace(now) {
                 out.push(sig(format!("{id}.volume_pace"), pace, -1.0, 1.0));
@@ -424,14 +441,17 @@ mod tests {
         e
     }
 
+    /// Tuesday 2026-06-16 10:00 in Taipei, when every market used here is open.
+    const OPEN: i64 = 1_781_575_200_000;
+
     #[test]
     fn per_asset_and_watchlist_signals() {
         let mut e = engine();
-        e.ingest(quote("TWSE:2330", 1050, 2.0, 0));
-        e.ingest(quote("BINANCE:BTCUSDT", 90_000, -4.0, 0));
-        e.ingest(quote("NASDAQ:AAPL", 200, 1.0, 0)); // not watched
+        e.ingest(quote("TWSE:2330", 1050, 2.0, OPEN));
+        e.ingest(quote("BINANCE:BTCUSDT", 90_000, -4.0, OPEN));
+        e.ingest(quote("NASDAQ:AAPL", 200, 1.0, OPEN)); // not watched
 
-        let s = e.compute(0);
+        let s = e.compute(OPEN);
         let tw = get(&s, "TWSE:2330.change_pct").unwrap();
         assert_eq!((tw.value, tw.min, tw.max), (2.0, -4.5, 4.5));
         assert_eq!(get(&s, "BINANCE:BTCUSDT.change_pct").unwrap().max, 9.0);
@@ -477,6 +497,29 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_market_calms_down_but_still_tells_the_day() {
+        // Ten hours later the market in Taipei is closed.
+        let (open, shut) = (OPEN, OPEN + 600 * MINUTE);
+        let mut e = SignalEngine::new(Config::default());
+        e.set_watchlist([
+            (id("TWSE:2330"), Market::TwStock),
+            (id("TWSE:0050"), Market::TwStock),
+        ]);
+        e.ingest(quote("TWSE:2330", 1000, -4.5, open));
+        e.ingest(quote("TWSE:0050", 100, -4.5, open));
+        let at = |now, key| get(&e.compute(now), key).unwrap().value;
+        assert_eq!(at(open, "watchlist.closed"), 0.0);
+        assert_eq!(at(shut, "watchlist.closed"), 1.0);
+        assert!((at(open, "watchlist.strength") + 3.0).abs() < 1e-9);
+        assert!((at(shut, "watchlist.strength") + 1.5).abs() < 1e-9);
+        assert!(at(shut, "watchlist.volatility") < at(open, "watchlist.volatility"));
+        assert!(at(shut, "watchlist.downside") > downside(0.0) + 0.3);
+        // The numbers of a single asset stay what they are.
+        assert_eq!(at(shut, "TWSE:2330.change_pct"), -4.5);
+        assert!(e.is_closed(&id("TWSE:2330"), shut) && !e.is_closed(&id("TWSE:2330"), open));
+    }
+
+    #[test]
     fn portfolio_and_alerts() {
         let mut e = engine();
         e.set_holdings([(id("TWSE:2330"), 1000.0)]);
@@ -494,8 +537,8 @@ mod tests {
         let mut e = SignalEngine::new(Config::default());
         e.set_watchlist([(id("TWSE:2330"), Market::TwStock)]);
         // One normal day's move: one sigma.
-        e.ingest(quote("TWSE:2330", 1015, 1.5, 0));
-        let s = e.compute(0);
+        e.ingest(quote("TWSE:2330", 1015, 1.5, OPEN));
+        let s = e.compute(OPEN);
         assert!((get(&s, "watchlist.strength").unwrap().value - 1.0).abs() < 1e-9);
         let change = get(&s, "watchlist.change").unwrap().value;
         // Mapped to 0..1 over -1..1 this is about 0.79, not 0.65 as with a ±5% scale.

@@ -61,6 +61,39 @@ cargo test --workspace
 
 依順序做。被擋住就跳到下一項，並在 PR 或收尾紀錄寫明原因。
 
+### C 系列（2026-12-23 指派，最優先）
+
+先審查 W25 的 PR（契約變更，需要你確認），合併後從最新 `main` 依序開始。
+
+### C1 第三方授權聲明（W12，決策 0017 第 4 節）
+
+可改：`scripts/generate-third-party-licenses.mjs`、`package.json` 的指令、`.gitignore`。
+
+- [ ] 依決策 0017 的允許清單，從 `cargo metadata` 與 `pnpm licenses list --recursive --json` 產生 `THIRD_PARTY_LICENSES.txt`：套件名稱、版本、授權種類、授權全文；MPL-2.0 另附原始碼取得方式。
+- [ ] 未知或不在清單內的授權一律失敗，並列出套件名稱。雙授權（例如 `MIT OR Apache-2.0`）選清單內的一個。
+- [ ] 只列會散布出去的套件（不含只用於開發與測試的）。測試涵蓋：雙授權、未知授權、缺少授權檔。
+- [ ] 清單需要增加授權種類時，標 `HUMAN`，不要自行放行。
+
+### C2 Windows 安裝版與免安裝版（W12，決策 0017 第 1、3 節）
+
+可改：`apps/desktop/src-tauri/`、`scripts/`、`docs/`。分兩個 PR：先做免安裝資料目錄，再做打包。
+
+- [ ] **免安裝資料目錄**：執行檔旁有 `portable` 時，設定檔、圖層工坊作品、永豐程式與 WebView2 資料都改放 `data/`。無法寫入時顯示明確錯誤，不得默默改用系統目錄。Key 仍只放系統鑰匙圈。
+- [ ] 免安裝版的開機自動啟動沿用 `autostart.rs`，換資料夾後開啟一次就會更新路徑，不必另做。
+- [ ] **安裝版**：NSIS、僅目前使用者、五種語言，附 `LICENSE`、`NOTICE`、`THIRD_PARTY_LICENSES.txt`。移除時要刪掉登入啟動項目（`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Tickerscape`），並詢問是否一併刪除設定；預設保留。
+- [ ] **打包指令**：一個指令同時產生安裝檔與免安裝 `.zip`，並印出檔案大小與 SHA-256。
+- [ ] 在 PR 說明寫出實測結果：安裝、啟動、更新安裝、移除，以及免安裝版換資料夾後仍保有設定。
+- 不做：簽章、公證、自動更新、公開發行、`.github/workflows/`。
+
+### C3 設定頁整理（W26）
+
+可改：`apps/desktop/src/`、`locales/`。首頁（`QuickStart.svelte`）已能完成日常操作，設定頁只留進階需要的東西。
+
+- [ ] 先在 PR 或 Issue 提出分頁的新分法與草圖，claude 看過再動工。
+- [ ] 每個分頁只做一件事；第一次使用的人不必進設定頁也能用。說明文字縮短，不出現內部代號。
+- [ ] `SettingsPanel.svelte` 目前超過 1,700 行，依分頁拆成元件，行為不變；快捷鍵欄位沿用 `HotkeyField.svelte`。
+- [ ] 只用鍵盤可操作、五語系在 960×640 不溢出，附前後截圖。
+
 ### B 系列（2026-12-22 指派，優先於 A 系列剩餘項目）
 
 ### B1 永豐的當日高低價（W22c）
@@ -126,7 +159,7 @@ cargo test --workspace
 - [ ] 各種 `problem` 有五語系指引；`unreachable` 顯示 `programPath` 與防護軟體排除方式。
 - [ ] 說明只申請行情權限的 Key。清單出現 `service_not_installed` 時連到安裝畫面。
 
-### A3 系統匣與老闆鍵（W10）
+### A3 系統匣與老闆鍵（W10，已完成）
 
 可改：`apps/desktop/src-tauri/`、`apps/desktop/src/`、`docs/contracts/ipc.md`。分兩個 PR。
 
@@ -141,7 +174,7 @@ cargo test --workspace
 ### A5 圖層主題與長時間測試（W08）
 
 - [ ] 修正 `layered-scene` 在直式螢幕被縱向拉長。
-- [ ] 五款主題各連續執行 30 分鐘，記錄記憶體與每格時間。
+- [x] 長時間執行的記憶體與 CPU：由 claude 在 W25 以九款主題輪播量測。
 
 ### A6 設定介面的無障礙（W09）
 
@@ -177,4 +210,4 @@ cargo test --workspace
 
 ### A12 打包（W12）
 
-- [ ] 先寫決策紀錄：安裝版與免安裝版的作法、第三方授權聲明的產生方式。human 核准後才實作。不含簽章、公證與實際發行。
+決策 0017 已核准，實作改列 C1、C2。

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "peek",
+  "description": "The decoder card may only read the numbers it shows.",
+  "windows": ["peek"],
+  "permissions": ["allow-get-peek"]
+}

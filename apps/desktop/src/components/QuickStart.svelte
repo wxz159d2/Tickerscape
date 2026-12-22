@@ -13,12 +13,14 @@
   import { formatMessage } from "../lib/i18n.ts";
   import {
     applyTheme,
+    getAutostart,
     getSceneSource,
     getWallpaperState,
     getWatchlist,
     isTauriRuntime,
     listenActiveTheme,
     listenWallpaperEnabled,
+    setAutostart,
     setSceneSource,
     setWallpaperEnabled,
     setWatchlist,
@@ -52,6 +54,7 @@
   let pack = $state<MarketPack["id"]>("crypto");
   let watchlist = $state<string[]>([]);
   let enabled = $state(false);
+  let autostart = $state(false);
   let busy = $state(false);
   let error = $state("");
   let note = $state("");
@@ -86,6 +89,18 @@
     }
   }
 
+  async function changeAutostart(): Promise<void> {
+    error = note = "";
+    try {
+      await setAutostart(autostart);
+    } catch (err) {
+      error = t("home.autostartError", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    autostart = await getAutostart();
+  }
+
   async function stop(): Promise<void> {
     busy = true;
     error = note = "";
@@ -106,11 +121,13 @@
     void listenWallpaperEnabled((e) => (enabled = e.enabled)).then(keep);
     void listenActiveTheme((e) => (picture = e.themeId)).then(keep);
     try {
-      const [state, scene, saved] = await Promise.all([
+      const [state, scene, saved, starts] = await Promise.all([
         getWallpaperState(),
         getSceneSource(),
         getWatchlist(),
+        getAutostart(),
       ]);
+      autostart = starts;
       enabled = state.enabled;
       if (state.enabled && PICTURES.some((p) => p.id === state.themeId)) picture = state.themeId;
       ({ source, mood } = scene);
@@ -204,6 +221,15 @@
       {t("theme.gallery.disableWallpaper")}
     </button>
   {/if}
+  <label class="autostart">
+    <input
+      type="checkbox"
+      bind:checked={autostart}
+      disabled={!isTauriRuntime()}
+      onchange={() => void changeAutostart()}
+    />
+    {t("home.autostart")}
+  </label>
   <p class="result" class:bad={error !== ""} role="status">{error || note}</p>
 </div>
 
@@ -231,7 +257,7 @@
     font-size: 0.85rem;
   }
 
-  input {
+  input[type="radio"] {
     position: absolute;
     opacity: 0;
     pointer-events: none;
@@ -373,6 +399,15 @@
   button:disabled {
     opacity: 0.6;
     cursor: default;
+  }
+
+  .autostart {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    cursor: pointer;
   }
 
   .result {

@@ -28,7 +28,7 @@
 | W01 | 桌布引擎：Windows WorkerW、macOS 桌面層級視窗、多螢幕、高 DPI、自動暫停。Windows 與即時行情畫面待審；macOS 待 S05 | claude | S03 | 進行中 | claude/W01-live-wallpaper |
 | W02 | 資料中樞：轉接器框架、正規化、限流、快取、重連、備援 | claude | S03、C01 | 進行中 | claude/W02-hub-binance |
 | W03 | 首批轉接器（見 docs/data-sources.md 與決策 0005）：Binance、Coinbase、CoinMarketCap、Finnhub、Alpaca、gold-api.com、OANDA、永豐 Shioaji（本機服務）、富果、證交所與櫃買 OpenAPI；每個轉接器附授權資訊 | claude | W02、S08（Shioaji 部分） | 進行中 | claude/W02-hub-binance（已合併）、claude/W03-finnhub（已合併）；claude/W03-shioaji-service（代管 Shioaji 服務，已合併） |
-| W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 待辦 | — |
+| W04 | 交易所行事曆：台股、美股、加密貨幣與 OANDA 商品的時段、假日、時區 | claude | S03 | 完成 | `crates/provider/src/calendar.rs`；假日表每年更新 |
 | W05 | 訊號引擎 | claude | W02 | 完成 | claude/W05-signal-engine |
 | W06 | 綁定引擎與密碼本 | claude | W05、C01 | 完成 | claude/W06-binding-engine |
 | W07 | 主題執行環境：沙盒 iframe、訊息管道、效能預算 | antigravity | S04、C01 | 完成 | antigravity/W07-theme-runtime |
@@ -39,7 +39,7 @@
 | W08d | 即時光影引擎與正式主題：雨窗夜城、流光；動到 `themes/` 與 `packages/theme-sdk/` 的部分在此登記 | claude | W08b、W01 | 完成 | claude/W08d-ink-flow |
 | W08e | 水族箱與韭菜田改為底圖加即時繪製（G3-C、G2-B） | antigravity | W08c、W08d | 完成 | antigravity/W08e-aquarium-live、antigravity/W08e-leek-live |
 | W08g | 韭菜與魚改用真實素材，見[工作單](WORK-2026-12-16-sprites.md)。階段 1 素材候選待審；階段 2 接入 `themes/leek-field/`、`themes/aquarium/` | antigravity | W08e | 完成 | 素材已接入，並由 W08h 第 0b、0c 步重做 |
-| W08h | **最優先**：星夜湖畔、螢光池、旅人、黃昏田野、深海礁岩做成會動的內建主題，見[優先工作單](WORK-2026-12-17-living-themes.md) | claude | W08d | 待審 | 第 0、0b、0c 步已合併（#66、#68、#69）；五款主題由 claude 依 human 指示完成，分支 claude/W08h-living-themes |
+| W08h | **最優先**：星夜湖畔、螢光池、旅人、黃昏田野、深海礁岩做成會動的內建主題，見[優先工作單](WORK-2026-12-17-living-themes.md) | claude | W08d | 完成 | 第 0、0b、0c 步已合併（#66、#68、#69）；五款主題由 claude 依 human 指示完成，分支 claude/W08h-living-themes |
 | W08k | 主題拆層與降低繪圖負荷：圖層重做、七款主題降載，並寫成[動態圖製作流程](../conventions/living-pictures.md)。韭菜田仍高於 12 ms 目標 | claude | W08h | 完成 | claude/W08k-5-themes（PR #84 已合併） |
 | W08m | 韭菜田降載到 1080p 每格 12 ms 以內；動到 `themes/leek-field/` 與 `packages/theme-sdk/src/webgl/post.ts` | claude | W08k | 完成 | claude/W08m-leek-load（PR #86 已合併） |
 | W08n | 韭菜田的雨改為落在田裡並濺起水花；動到 `themes/leek-field/` | claude | W08m | 完成 | claude/W08n-leek-rain（PR #87 已合併） |
@@ -51,18 +51,20 @@
 | W08t | 螢光池：月光與螢火蟲倒影共用同一組水波，移除直條狀光斑；水黽改為點水的螢火蟲；動到 `themes/glow-pond/` | claude | W23c | 完成 | PR #106 已合併 |
 | W24a | 資安：核心指令逐視窗授權、CSP 收緊、開發用 vitest 升到 4；動到 `apps/desktop/src-tauri/` | claude | — | 完成 | PR #107 已合併 |
 | W24 | 一鍵開始首頁、自然變化模式、修好從不變動的參數（`[contract]`，決策 0024）；動到 `apps/desktop/`、`crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | W24a、W08t | 完成（決策已採納） | PR #108 |
+| W25 | 天天能用（`[contract]`）：開機自動啟動、休市時畫面平靜、解碼小卡、九款主題長時間量測；動到 `apps/desktop/`、`crates/signals/`、`packages/contracts/`、`locales/` | claude | W24 | 待審 | claude/W25-daily-use |
+| W26 | 設定頁整理：分頁減量、一頁一件事，見[工作單 C3](WORK-antigravity.md) | antigravity | W25 | 待辦 | — |
 | W22 | 不存歷史的訊號換算：以各市場正常波動 σ 為尺標、開啟即有值的波動、持平門檻、事件回落重新觸發與各主題預設事件（決策 0022）；動到 `crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | — | 完成 | claude/W22-signal-scale（PR #94 已合併） |
 | W22b | 報價加入當日最高、最低價（`[contract]`，決策 0022），讓開啟時的波動改用振幅；動到 `crates/provider/`、`crates/providers/`、`crates/signals/` | claude | W22 | 完成 | claude/W22b-quote-day-range（PR #95 已合併） |
-| W23 | 量能加速訊號（決策 0023）：資料源成交量統一為 `volume_delta`、`volume_pace` 訊號、爆量事件與各主題呈現 | claude | W22b | 進行中（決策已採納） | claude/W23-volume-pace |
+| W23 | 量能加速訊號（決策 0023）：資料源成交量統一為 `volume_delta`、`volume_pace` 訊號、爆量事件與各主題呈現 | claude | W22b | 完成（決策已採納） | claude/W23-volume-pace |
 | W23a | 量能第一階段（`[contract]`，決策 0023）：報價新增 `volume_delta`、`volume_is_ticks`，各轉接器填入成交量或報價次數；動到 `crates/provider/`、`crates/providers/` | claude | W22b | 完成 | claude/W23a-volume-delta（PR #97 已合併） |
 | W22c | 永豐的當日高低價（快照、tick_stk、quote_idx），見[工作單 B1](WORK-antigravity.md)；動到 `crates/providers/src/shioaji.rs` | antigravity | W22b | 完成 | antigravity/W22c-shioaji-day-range（PR #99 已合併） |
 | T01 | 修正不穩定的 Finnhub 模擬連線測試，見[工作單 B2](WORK-antigravity.md)；動到 `crates/providers/src/finnhub.rs` | antigravity | — | 完成 | antigravity/T01-finnhub-flaky-test（PR #100 已合併） |
 | W23b | 量能訊號第二階段：`volume_pace`、事件 `hold`、備援切換重設量能、設定介面量能狀態（決策 0023），見[工作單 B3](WORK-antigravity.md) | antigravity | W23a | 完成 | PR #101、#102、#103 已合併；換來源誤報由 claude/W23b-source-change-settle 修正 |
 | W23c | 量能第三階段：九個主題的量能參數與爆量畫面（含城市夜景窗上雨滴），量測 GPU（決策 0023 第 5 節） | claude | W23b | 完成 | PR #105 已合併 |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
-| W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
+| W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 待審 | 靜止快捷鍵已合併（#64，決策 0018）；解碼小卡在 W25 |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
-| W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | antigravity | S03 | 待辦 | 規格已核准（決策 0017），待實作；簽章與公證另案 |
+| W12 | 打包與發行：兩平台安裝版與免安裝版、簽章、公證、自動更新（GitHub Releases）；開發期間不簽章 | antigravity | S03 | 待辦 | 規格已核准（決策 0017），做法見[工作單 C1、C2](WORK-antigravity.md)；簽章與公證另案 |
 | W13 | 主題 SDK、範本、本機預覽、歷史回放資料 | antigravity | W07 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |
 | W14 | 官網與文件站（五語系），含「支援市場與資料授權」頁，內容以 docs/data-sources.md 為準 | antigravity | W11 | 進行中 | antigravity/W13c-followups、antigravity/W14c-open-source（PR #30、#32 已合併） |
 | W18a | 圖層工坊（核心，決策 0006）：layers.json 型別、圖層匯入驗證（契約 layer-pack §4）、清除 EXIF、寫入主題包 | claude | S03 | 完成 | claude/S03-core-scaffold |

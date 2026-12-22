@@ -118,6 +118,8 @@ pub struct Settings {
     pub locale: Option<String>,
     /// Global freeze shortcut accelerator (`None` = default, `Some("")` = disabled).
     pub boss_hotkey: Option<String>,
+    /// Shortcut of the decoder card, saved the same way.
+    pub peek_hotkey: Option<String>,
     #[serde(default, deserialize_with = "known_or_default")]
     pub quality: Quality,
     #[serde(default, deserialize_with = "known_or_default")]
@@ -146,6 +148,7 @@ impl Settings {
         for b in self.bindings.values_mut().flatten() {
             if b.signal == "market_session" {
                 b.signal = "watchlist.closed".into();
+                b.range = None;
             }
             if b.signal == "portfolio_pnl" {
                 b.signal = "watchlist.downside".into();

@@ -26,7 +26,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2022",
     rollupOptions: {
-      input: [page("./index.html"), page("./wallpaper.html")],
+      input: [page("./index.html"), page("./wallpaper.html"), page("./peek.html")],
     },
   },
 });

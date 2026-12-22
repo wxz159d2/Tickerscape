@@ -4028,6 +4028,7 @@ dependencies = [
  "tickerscape-wallpaper",
  "tokio",
  "tracing",
+ "windows",
 ]
 
 [[package]]
