@@ -462,3 +462,27 @@ async fn source_changes_fires_on_failover_and_failback() {
     hub.check_health_and_reconcile(t2 + 31_000).await;
     assert_eq!(changes.try_recv().unwrap(), id(BTC));
 }
+
+#[tokio::test]
+async fn editing_the_watchlist_is_not_a_source_change() {
+    // The preferred provider has no key, so each edit tries it and falls back.
+    let main = Fake::new("main", &["BINANCE"], 100, Mode::KeyMissing);
+    let backup = Fake::new("backup", &["BINANCE"], 200, Mode::Works);
+    let mut hub = hub(&[&main, &backup]);
+    let mut changes = hub.source_changes();
+
+    hub.set_watchlist(&[id(BTC)]).await;
+    settle().await;
+    assert!(changes.try_recv().is_err());
+
+    hub.set_watchlist(&[id(BTC), id("BINANCE:ETHUSDT")]).await;
+    settle().await;
+    assert!(changes.try_recv().is_err());
+
+    // A key for the preferred provider does move the asset over.
+    main.set(Mode::Works);
+    hub.set_watchlist(&[id(BTC)]).await;
+    settle().await;
+    assert_eq!(changes.try_recv().unwrap(), id(BTC));
+    assert!(changes.try_recv().is_err());
+}
