@@ -104,17 +104,20 @@ type Wanted = (Arc<dyn ProviderAdapter>, Vec<AssetId>);
 struct Shared {
     latest: BTreeMap<AssetId, Quote>,
     routes: Routes,
+    /// Last provider that actually served each asset, to detect failover/failback.
+    last_provider: BTreeMap<AssetId, &'static str>,
     /// Quotes from providers that are not serving, for when they take over.
     held: BTreeMap<(&'static str, AssetId), Quote>,
     health: Health,
 }
 
-/// Where quotes and health events go.
+/// Where quotes, health events, and source-change notices go.
 #[derive(Clone)]
 struct Outputs {
     shared: Arc<Mutex<Shared>>,
     quotes: broadcast::Sender<Quote>,
     health: broadcast::Sender<HealthEvent>,
+    source_changes: broadcast::Sender<AssetId>,
 }
 
 impl Outputs {
@@ -149,6 +152,11 @@ impl Outputs {
             ProviderHealthState::Ok
         };
         self.report(shared.health.show(provider, state));
+        if let Some(prev) = shared.last_provider.insert(quote.asset.clone(), provider) {
+            if prev != provider {
+                let _ = self.source_changes.send(quote.asset.clone());
+            }
+        }
         shared.latest.insert(quote.asset.clone(), quote.clone());
         let _ = self.quotes.send(quote);
     }
@@ -156,6 +164,22 @@ impl Outputs {
     /// Applies new routes and passes on what the new providers already sent.
     fn set_routes(&self, routes: Routes) {
         let mut shared = self.lock();
+        // Notify listeners whenever an asset switches from one serving provider to another,
+        // even before the new provider sends its first quote (e.g. switching to a volumeless source).
+        for (asset, next) in &routes {
+            if let Some(next_id) = *next {
+                let prev = shared
+                    .routes
+                    .get(asset)
+                    .copied()
+                    .flatten()
+                    .or_else(|| shared.last_provider.get(asset).copied());
+                if prev.is_some_and(|p| p != next_id) {
+                    shared.last_provider.insert(asset.clone(), next_id);
+                    let _ = self.source_changes.send(asset.clone());
+                }
+            }
+        }
         shared.routes = routes;
         for ((provider, asset), quote) in std::mem::take(&mut shared.held) {
             match shared.routes.get(&asset).copied() {
@@ -231,11 +255,13 @@ impl DataHub {
                 shared: Arc::new(Mutex::new(Shared {
                     latest: BTreeMap::new(),
                     routes: BTreeMap::new(),
+                    last_provider: BTreeMap::new(),
                     held: BTreeMap::new(),
                     health: Health::new(recovery_hold_ms),
                 })),
                 quotes: broadcast::channel(1024).0,
                 health: broadcast::channel(128).0,
+                source_changes: broadcast::channel(256).0,
             },
             quote_timeout_ms: quote_timeout_ms.max(1),
             watched: Vec::new(),
@@ -280,6 +306,12 @@ impl DataHub {
         self.out.health.subscribe()
     }
 
+    /// Emits an asset id whenever its serving provider changes (failover or failback),
+    /// so the signal engine can reset scale-dependent state such as volume pace.
+    pub fn source_changes(&self) -> broadcast::Receiver<AssetId> {
+        self.out.source_changes.subscribe()
+    }
+
     /// Current health state of all tracked providers (`get_health`).
     pub fn health_snapshot(&self) -> Vec<HealthEvent> {
         self.out.lock().health.snapshot()
@@ -299,6 +331,7 @@ impl DataHub {
         {
             let mut shared = self.out.lock();
             shared.latest.retain(|k, _| assets.contains(k));
+            shared.last_provider.retain(|k, _| assets.contains(k));
             shared.held.clear();
             shared.health.unblock_all();
         }

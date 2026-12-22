@@ -154,6 +154,13 @@ impl SignalEngine {
         }
     }
 
+    /// Resets volume warm-up for all watched assets (fallback when source-change notifications lag).
+    pub fn reset_all_volumes(&mut self) {
+        for t in self.assets.values_mut() {
+            t.volume.reset();
+        }
+    }
+
     /// Returns an asset's volume-pace status at `now` (Unix ms) for UI display.
     pub fn volume_status(&self, asset: &AssetId, now: i64) -> VolumeStatus {
         self.assets
@@ -590,14 +597,14 @@ mod tests {
             VolumeStatus::NoData
         );
 
-        // Resetting FX puts only FX back into warm-up; BTC remains ready.
+        // Resetting FX returns it cleanly to NoData; BTC remains ready.
         e.reset_volume(&id("FX:EURUSD"));
         let after = e.compute(20 * MINUTE);
         assert!(get(&after, "FX:EURUSD.volume_pace").is_none());
-        assert!(matches!(
+        assert_eq!(
             e.volume_status(&id("FX:EURUSD"), 20 * MINUTE),
-            VolumeStatus::WarmingUp { is_ticks: true }
-        ));
+            VolumeStatus::NoData
+        );
         assert!(get(&after, "BINANCE:BTCUSDT.volume_pace").is_some());
         assert!((get(&after, "watchlist.volume_pace").unwrap().value - btc_p).abs() < 1e-9);
     }

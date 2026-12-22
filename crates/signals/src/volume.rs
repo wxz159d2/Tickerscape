@@ -31,6 +31,8 @@ pub enum VolumeStatus {
     NoData,
     /// Receiving `volume_delta`, still inside the 15-minute warm-up or after a gap/reset.
     WarmingUp { is_ticks: bool },
+    /// Warm-up is complete, but baseline volume is zero (almost no trading).
+    Thin { is_ticks: bool },
     /// Enough complete minutes exist to compute `volume_pace`.
     Ready {
         /// Clamped -1..1 pace signal (`0` = normal, `+0.5` = 2x, `+1` = >=4x).
@@ -62,8 +64,15 @@ impl VolumeWindow {
         Self::default()
     }
 
-    /// Clears all accumulated buckets and restarts warm-up (e.g. on provider failover).
+    /// Clears all accumulated buckets and returns to `NoData` (e.g. on provider
+    /// failover, where the new source may not carry volume at all).
     pub fn reset(&mut self) {
+        self.clear_buckets();
+        self.ever_seen = false;
+        self.is_ticks = false;
+    }
+
+    fn clear_buckets(&mut self) {
         self.start_minute = None;
         self.buckets.clear();
         self.last_ts = None;
@@ -74,12 +83,16 @@ impl VolumeWindow {
         if !(delta.is_finite() && delta >= 0.0) {
             return;
         }
+        // Never mix FX tick counts and traded volume in the same baseline.
+        if self.ever_seen && self.is_ticks != is_ticks {
+            self.clear_buckets();
+        }
         self.is_ticks = is_ticks;
         self.ever_seen = true;
 
         if let Some(prev_ts) = self.last_ts {
             if ts - prev_ts > MAX_GAP_MS {
-                self.reset();
+                self.clear_buckets();
             }
         }
 
@@ -108,12 +121,14 @@ impl VolumeWindow {
         self.last_ts = Some(self.last_ts.map_or(ts, |prev| prev.max(ts)));
     }
 
-    /// Computes `volume_pace` (-1..=1) at `now` (Unix ms), or `None` while warming up
-    /// or disconnected.
+    /// Computes `volume_pace` (-1..=1) at `now` (Unix ms), or `None` while warming up,
+    /// disconnected, or thinly traded.
     pub fn pace(&self, now: i64) -> Option<f64> {
         match self.status(now) {
             VolumeStatus::Ready { pace, .. } => Some(pace),
-            VolumeStatus::NoData | VolumeStatus::WarmingUp { .. } => None,
+            VolumeStatus::NoData | VolumeStatus::WarmingUp { .. } | VolumeStatus::Thin { .. } => {
+                None
+            }
         }
     }
 
@@ -180,7 +195,7 @@ impl VolumeWindow {
         let fast = fast_slice.iter().sum::<f64>() / FAST_MINUTES as f64;
         let baseline = trimmed_mean_drop_top_10pct(base_slice);
         if !(baseline.is_finite() && baseline > 0.0) {
-            return VolumeStatus::WarmingUp {
+            return VolumeStatus::Thin {
                 is_ticks: self.is_ticks,
             };
         }
@@ -397,5 +412,38 @@ mod tests {
             }
             other => panic!("expected Ready, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn switching_is_ticks_resets_window_and_zero_baseline_reports_thin() {
+        let mut w = VolumeWindow::new();
+        push_minutes(&mut w, 0, &[100.0; 20], false);
+        assert!(matches!(
+            w.status(20 * MINUTE),
+            VolumeStatus::Ready {
+                is_ticks: false,
+                ..
+            }
+        ));
+
+        // Switching from traded volume to FX ticks clears old buckets instead of mixing scales.
+        w.push(20 * MINUTE + 10_000, 1.0, true);
+        assert_eq!(w.pace(21 * MINUTE), None);
+        assert_eq!(
+            w.status(21 * MINUTE),
+            VolumeStatus::WarmingUp { is_ticks: true }
+        );
+
+        // Reset returns cleanly to NoData (so failover to a volumeless source does not stick on WarmingUp).
+        w.reset();
+        assert_eq!(w.status(21 * MINUTE), VolumeStatus::NoData);
+
+        // Full warm-up with zero baseline reports Thin rather than WarmingUp.
+        push_minutes(&mut w, 0, &[0.0; 20], false);
+        assert_eq!(w.pace(20 * MINUTE), None);
+        assert_eq!(
+            w.status(20 * MINUTE),
+            VolumeStatus::Thin { is_ticks: false }
+        );
     }
 }

@@ -59,7 +59,7 @@ pub enum Curve {
     Step,
 }
 
-/// When `when` becomes true, the theme plays `play`.
+/// When `when` becomes true (and stays true for `hold`, if set), the theme plays `play`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventRule {
     pub when: Condition,
@@ -72,6 +72,9 @@ pub struct EventRule {
     /// the condition stops holding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rearm: Option<f64>,
+    /// How long the condition must hold continuously before playing (e.g. `"2m"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<Span>,
 }
 
 /// `<signal> <op> <number>[%]`, e.g. `XAUUSD.change_pct > 2%`.
@@ -224,11 +227,12 @@ mod tests {
           "bindings": [
             { "signal": "TWSE:IX0001.change_pct", "param": "sun.altitude", "curve": "sigmoid", "smooth": "30s" },
             { "signal": "watchlist.volatility",   "param": "fog.density",  "curve": "linear",  "smooth": "60s" },
-            { "signal": "BINANCE:BTCUSDT.volume_ratio", "param": "waterfall.flow", "curve": "linear" }
+            { "signal": "BINANCE:BTCUSDT.volume_pace", "param": "waterfall.flow", "curve": "linear" }
           ],
           "events": [
             { "when": "XAUUSD.change_pct > 2%", "play": "egret_flyby" },
-            { "when": "portfolio_pnl < -3%",   "play": "light_rain" }
+            { "when": "portfolio_pnl < -3%",   "play": "light_rain" },
+            { "when": "watchlist.volume_pace >= 0.75", "play": "surge", "hold": "2m", "rearm": 0.4, "cooldown": "10m" }
           ]
         }"#;
         let cb = Codebook::from_json(json).unwrap();
@@ -238,6 +242,9 @@ mod tests {
         assert_eq!(cb.bindings[2].smooth, None);
         assert_eq!(cb.events[1].when.op, Op::Lt);
         assert_eq!(cb.events[1].when.value, -3.0);
+        assert_eq!(cb.events[2].hold, Some(Span(120_000)));
+        assert_eq!(cb.events[2].rearm, Some(0.4));
+        assert_eq!(cb.events[2].cooldown, Some(Span(600_000)));
 
         let again = Codebook::from_json(&cb.to_json().unwrap()).unwrap();
         assert_eq!(again, cb);
