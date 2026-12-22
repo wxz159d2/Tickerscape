@@ -15,8 +15,12 @@ export interface SceneFrame {
   traffic: number;
   /** 0..1: cold night to warm dusk. */
   warmth: number;
-  /** 0..1: running drops and mist. */
+  /** 0..1: mist on the glass. */
+  mist: number;
+  /** 0..1: number and speed of the drops. */
   rain: number;
+  /** Seconds since a sudden shower began, or -1. */
+  surge: number;
   /** 1 at launch, 0 when gone. */
   fireworks: number;
 }
@@ -111,7 +115,7 @@ export class RainWindowScene implements G.Scene<SceneFrame> {
   render(f: SceneFrame): void {
     this.time += f.dt;
     this.moving.advance(f.dt, f.traffic);
-    this.water.advance(f.dt, f.rain);
+    this.water.advance(f.dt, f.rain, f.surge);
     this.drawCity(f);
     this.drawWater(f.dt);
     G.use(this.gl, this.programs.glass, null, {
@@ -121,7 +125,7 @@ export class RainWindowScene implements G.Scene<SceneFrame> {
       wipe: this.wiped,
       aspect: this.aspect,
       time: this.time,
-      mist: mix(0.14, 0.76, f.rain),
+      mist: mix(0.14, 0.76, f.mist),
       hazeCol: ramp(HAZE, f.warmth),
     });
     G.fill(this.gl);
@@ -189,7 +193,7 @@ export class RainWindowScene implements G.Scene<SceneFrame> {
     const { gl, drops } = this;
     drops.reset();
     for (const d of this.water.drops) {
-      if (onlyRunning && d.speed <= 0) continue;
+      if (d.age <= 0 || (onlyRunning && d.speed <= 0)) continue;
       drops.push(d.x, d.y, d.r * d.age, d.stretch, d.seed);
     }
     G.use(gl, this.programs.drop, out, { aspect: this.aspect, mode, grow });

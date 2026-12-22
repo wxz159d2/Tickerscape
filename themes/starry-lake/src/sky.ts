@@ -1,5 +1,5 @@
 // Procedural celestial & lake micro-events for starry-lake:
-// - Irregular spontaneous shooting stars (18..45s intervals)
+// - Irregular small shooting stars, from one in a minute or two to one every few seconds
 // - `meteor_shower` event cascade (6..10 bright meteors over ~5.5s)
 // - Organic cabin lantern & window flicker
 
@@ -17,6 +17,11 @@ export interface Meteor {
 }
 
 export const MAX_METEORS = 8;
+
+/** How many times faster than usual small meteors come; 0.5 is the usual rate. */
+export function meteorRate(meteors: number): number {
+  return meteors < 0.5 ? 0.4 + meteors * 1.2 : 1 + 8 * Math.pow(meteors * 2 - 1, 1.5);
+}
 
 function fract(x: number): number {
   return x - Math.floor(x);
@@ -61,7 +66,7 @@ export class SkySimulation {
    * Advances meteors and cabin lantern flicker.
    * When `dt === 0` (frozen), state stays completely still.
    */
-  step(dt: number, starlight: number, meteorShowerPulse: number): void {
+  step(dt: number, starlight: number, meteorShowerPulse: number, meteors = 0.5): void {
     if (dt <= 0) return;
     this.time += dt;
 
@@ -81,8 +86,8 @@ export class SkySimulation {
       }
     }
 
-    // Irregular spontaneous shooting stars (every 18..45s)
-    this.nextSpontaneousMeteor -= dt;
+    // Irregular small shooting stars (every 18..45s at the usual rate)
+    this.nextSpontaneousMeteor -= dt * meteorRate(meteors);
     if (this.nextSpontaneousMeteor <= 0) {
       this.spawnMeteor(0.85 + starlight * 0.3);
       this.nextSpontaneousMeteor = this.rng.range(18, 45);
@@ -101,7 +106,10 @@ export class SkySimulation {
     const f2 = Math.sin(this.time * 9.3 + 1.1) * 0.045;
     const f3 = Math.sin(this.time * 17.1 + 2.7) * 0.025;
     const slow = Math.sin(this.time * 0.65) * 0.06;
-    this.lanternGlow = Math.max(0.45, Math.min(1.25, 0.72 + starlight * 0.32 + f1 + f2 + f3 + slow));
+    this.lanternGlow = Math.max(
+      0.45,
+      Math.min(1.25, 0.72 + starlight * 0.32 + f1 + f2 + f3 + slow),
+    );
   }
 
   private spawnMeteor(brightness: number): void {

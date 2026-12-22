@@ -5,14 +5,40 @@
   "entry": "index.html",
   "defaultFps": 30,
   "params": [
-    { "name": "lights", "description": "Lit skyline windows and warm/cool glow", "default": 0.55 },
+    {
+      "name": "lights",
+      "description": "Lit skyline windows and warm/cool glow",
+      "default": 0.55
+    },
     {
       "name": "traffic",
       "description": "Speed and density of boulevard light trails",
       "default": 0.4
     },
-    { "name": "skyGlow", "description": "Horizon twilight warmth", "default": 0.5 },
-    { "name": "fog", "description": "Mist layer over the waterfront", "default": 0.2 }
+    {
+      "name": "skyGlow",
+      "description": "Horizon twilight warmth",
+      "default": 0.5
+    },
+    {
+      "name": "fog",
+      "description": "Mist layer over the waterfront",
+      "default": 0.2
+    },
+    {
+      "name": "rain",
+      "description": "Rain on the window: a few drops, or a downpour",
+      "default": 0.5
+    }
   ],
-  "events": [{ "name": "fireworks", "description": "Skyline fireworks celebration" }]
+  "events": [
+    {
+      "name": "fireworks",
+      "description": "Skyline fireworks celebration"
+    },
+    {
+      "name": "volume_surge",
+      "description": "A sudden shower hits the window"
+    }
+  ]
 }

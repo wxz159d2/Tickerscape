@@ -1,9 +1,13 @@
 // Decides where force and ink enter the water. Positions are 0..1 from the bottom left.
-import { mix } from "@tickerscape/theme-sdk/webgl";
+import { createRng, mix } from "@tickerscape/theme-sdk/webgl";
 
 export const STREAMS = 5;
 const BURST_JETS = 14;
 const BURST_SECONDS = 0.45;
+const DROP_SECONDS = 0.3;
+/** The surge lets this many drops fall in a row, one after another. */
+const SURGE_DROPS = 11;
+const SURGE_STEP = 0.24;
 
 export interface Dab {
   x: number;
@@ -22,6 +26,23 @@ export interface Flow {
   streams: number;
   /** The `bloom` event: 1 at the start, 0 when gone. */
   bloom: number;
+  /** 0..1: from a rare drop of ink to one after another. */
+  drops: number;
+  /** Seconds since the volume surge started, or -1. */
+  surge: number;
+}
+
+interface Drop {
+  x: number;
+  y: number;
+  age: number;
+  size: number;
+  main: boolean;
+}
+
+/** Mean seconds between two drops of ink. */
+export function dropInterval(drops: number): number {
+  return 11 * Math.pow(0.045, drops);
 }
 
 /** 0..1 weight of each stream, so streams fade in and out instead of popping. */
@@ -35,6 +56,10 @@ export class Currents {
   private time = 20;
   private burstLeft = 0;
   private lastBloom = 0;
+  private readonly rng = createRng(23);
+  private readonly falling: Drop[] = [];
+  private nextDrop = 1.5;
+  private surged = 0;
 
   advance(dt: number, f: Flow): { force: Dab[]; ink: Dab[] } {
     const force: Dab[] = [];
@@ -43,7 +68,9 @@ export class Currents {
     this.phase += dt * mix(0.14, 0.5, f.flow);
     const { phase, time } = this;
     // More streams share slightly more ink, so the water always stays mostly dark.
-    const share = mix(1, 1.25, f.streams) / mix(2.5, STREAMS, f.streams);
+    // Falling drops bring ink of their own, so the streams give up some of theirs.
+    const share =
+      (mix(1, 1.25, f.streams) / mix(2.5, STREAMS, f.streams)) * mix(1.06, 0.82, f.drops);
 
     for (let i = 0; i < STREAMS; i += 1) {
       const weight = streamWeight(i, f.streams);
@@ -79,7 +106,48 @@ export class Currents {
       this.burstLeft -= dt;
       this.burst(dt, force, ink);
     }
+    this.drip(dt, f, force, ink);
     return { force, ink };
+  }
+
+  /** Drops of ink sink into the water and roll up into small mushrooms. */
+  private drip(dt: number, f: Flow, force: Dab[], ink: Dab[]): void {
+    const { rng, falling } = this;
+    this.nextDrop -= dt / dropInterval(f.drops);
+    if (this.nextDrop <= 0) {
+      this.nextDrop += 0.5 + rng();
+      falling.push({
+        x: mix(0.16, 0.84, rng()),
+        y: mix(0.42, 0.86, rng()),
+        age: 0,
+        size: mix(0.75, 1.2, rng()),
+        main: rng() < 0.5,
+      });
+    }
+    const due = f.surge < 0 ? 0 : Math.min(SURGE_DROPS, Math.floor(f.surge / SURGE_STEP) + 1);
+    for (; this.surged < due; this.surged += 1) {
+      const u = this.surged / (SURGE_DROPS - 1);
+      const y = 0.62 + 0.2 * Math.sin(u * Math.PI);
+      falling.push({ x: mix(0.16, 0.84, u), y, age: 0, size: 1.45, main: this.surged % 2 === 0 });
+    }
+    if (f.surge < 0) this.surged = 0;
+
+    for (let i = falling.length - 1; i >= 0; i -= 1) {
+      const d = falling[i]!;
+      d.age += dt;
+      if (d.age > DROP_SECONDS) {
+        falling.splice(i, 1);
+        continue;
+      }
+      const amount = dt * 9 * d.size;
+      const at = { x: d.x, y: d.y - d.age * 0.12 };
+      force.push({ ...at, radius: 0.018 * d.size, amount: [0, -8 * dt * d.size, 0] });
+      ink.push({
+        ...at,
+        radius: 0.0095 * d.size,
+        amount: d.main ? [amount, 0, amount * 0.5] : [0, amount, amount * 0.5],
+      });
+    }
   }
 
   /** A flower of light opens from the middle. */

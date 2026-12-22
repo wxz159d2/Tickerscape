@@ -1,6 +1,7 @@
 // The part every living picture theme shares: parameters, loading and freezing.
 import type { SessionState } from "@tickerscape/contracts";
 import type { ImageSet } from "./plate.ts";
+import { surgeTime } from "./surge.ts";
 import { createSceneRenderer, type Scene } from "./view.ts";
 
 export interface LivingFrame<P> {
@@ -12,6 +13,8 @@ export interface LivingFrame<P> {
   calm: number;
   /** Seconds since the theme event started, or -1. */
   event: number;
+  /** Seconds since the volume surge started, or -1. */
+  surge: number;
 }
 
 export interface LivingOptions {
@@ -21,6 +24,8 @@ export interface LivingOptions {
   frozen: boolean;
   /** 1 when the event starts, falling to 0. */
   pulse?: number;
+  /** The same for the volume surge. */
+  surge?: number;
 }
 
 export interface LivingThemeSpec<P, K extends string> {
@@ -31,10 +36,7 @@ export interface LivingThemeSpec<P, K extends string> {
   still: P;
   images: ImageSet<K>;
   eventSeconds: number;
-  create(
-    gl: WebGL2RenderingContext,
-    images: Record<K, HTMLImageElement>,
-  ): Scene<LivingFrame<P>>;
+  create(gl: WebGL2RenderingContext, images: Record<K, HTMLImageElement>): Scene<LivingFrame<P>>;
 }
 
 /** Turns a falling 1..0 pulse into seconds since the event started. */
@@ -98,7 +100,7 @@ export function createLivingTheme<P extends { [K in keyof P]: number }, K extend
     defaults: spec.defaults,
     preload: () => spec.images.load(),
     resolve,
-    render(ctx, { params, timeSec, session, frozen, pulse = 0 }) {
+    render(ctx, { params, timeSec, session, frozen, pulse = 0, surge = 0 }) {
       let clock = clocks.get(ctx.canvas);
       if (!clock) clocks.set(ctx.canvas, (clock = new EventClock(spec.eventSeconds)));
       draw(ctx, timeSec, (elapsed) => {
@@ -109,6 +111,7 @@ export function createLivingTheme<P extends { [K in keyof P]: number }, K extend
           frozen,
           calm: session === "closed" ? 1 : 0,
           event: frozen ? -1 : clock.step(dt, pulse),
+          surge: frozen ? -1 : surgeTime(surge),
         };
       });
     },

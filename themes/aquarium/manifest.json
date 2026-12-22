@@ -5,16 +5,40 @@
   "entry": "index.html",
   "defaultFps": 30,
   "params": [
-    { "name": "activity", "description": "Fish school swimming speed", "default": 0.45 },
+    {
+      "name": "activity",
+      "description": "Fish school swimming speed",
+      "default": 0.45
+    },
     {
       "name": "buoyancy",
       "description": "School vertical depth (0=bottom, 1=surface)",
       "default": 0.5
     },
-    { "name": "bubbles", "description": "Air bubble density and rise speed", "default": 0.35 },
-    { "name": "clarity", "description": "Water brightness and sunlit caustic rays", "default": 0.7 }
+    {
+      "name": "bubbles",
+      "description": "Air bubble density and rise speed",
+      "default": 0.35
+    },
+    {
+      "name": "clarity",
+      "description": "Water brightness and sunlit caustic rays",
+      "default": 0.7
+    },
+    {
+      "name": "school",
+      "description": "A school of small fish: a few, or a large fast one",
+      "default": 0.5
+    }
   ],
   "events": [
-    { "name": "feeding_frenzy", "description": "Golden flakes drifting from the water surface" }
+    {
+      "name": "feeding_frenzy",
+      "description": "Golden flakes drifting from the water surface"
+    },
+    {
+      "name": "volume_surge",
+      "description": "The small fish turn into a whirling column"
+    }
   ]
 }

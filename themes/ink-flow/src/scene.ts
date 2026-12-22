@@ -98,7 +98,7 @@ export class InkScene implements Scene<FlowFrame> {
       Object.entries(PASSES).map(([name, source]) => [name, createProgram(gl, source)]),
     ) as Record<Pass, Program>;
     this.dabProgram = createProgram(gl, S.DAB_FS, S.DAB_VS);
-    this.dabs = new QuadBatch(gl, 32, [3, 3]);
+    this.dabs = new QuadBatch(gl, 64, [3, 3]);
 
     const fw = Math.max(1, Math.round(FLUID_HEIGHT * this.aspect));
     const pair = () => ({
@@ -112,7 +112,8 @@ export class InkScene implements Scene<FlowFrame> {
     const size = inkSize(w, h);
     this.ink = { read: createTarget(gl, ...size), write: createTarget(gl, ...size) };
     this.view = createTarget(gl, ...size, true);
-    for (let i = 0; i < WARM_UP_STEPS; i += 1) this.step({ ...first, bloom: 0, dt: 1 / 30 });
+    for (let i = 0; i < WARM_UP_STEPS; i += 1)
+      this.step({ ...first, bloom: 0, surge: -1, dt: 1 / 30 });
   }
 
   /** The ink moves to textures of the new size, so the picture does not restart. */

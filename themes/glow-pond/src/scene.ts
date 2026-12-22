@@ -10,10 +10,11 @@ import {
   SPRITE_FS,
   SPRITE_VS,
 } from "./shaders.ts";
+import { STREAM_FLIES, streamAt, streamHeart } from "./stream.ts";
+import { MAX_LEAVES, RINGS, STRIDERS, Surface, type Ring } from "./surface.ts";
 import { MAX_FIREFLIES, Swarm, toPicture } from "./swarm.ts";
 
 const LIGHTS = 14;
-const RINGS = 5;
 const MOTES = 60;
 
 /** Where the fox layer lies: x, y, width, height in the 1600x900 picture. */
@@ -30,13 +31,6 @@ export const LILIES = [
   [1168, 591, 10],
   [1208, 594, 10],
 ] as const;
-
-interface Ring {
-  x: number;
-  y: number;
-  age: number;
-  strength: number;
-}
 
 const rise = (t: number, from: number, to: number) => {
   const x = Math.max(0, Math.min(1, (t - from) / (to - from)));
@@ -69,11 +63,8 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
   private readonly wind = new G.WindField();
   private readonly swarm = new Swarm();
   private readonly fox = new Fox();
-  private readonly rng = G.createRng(77);
-  private readonly rings: Ring[] = [];
+  private readonly surface = new Surface();
   private time = 0;
-  private nextLeaf = 8;
-  private leaf = { x: 0, y: 0, floor: 0, age: -1, afloat: 0, seed: 0 };
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -94,8 +85,12 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     this.foxProg = G.createProgram(gl, FOX_FS, FOX_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.foxMesh = new G.MeshGrid(gl, 32, 24);
-    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + 2, [4, 4, 4]);
-    this.frontSprites = new G.QuadBatch(gl, MAX_FIREFLIES + MOTES + 2, [4, 4, 4]);
+    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + STRIDERS + STREAM_FLIES, [4, 4, 4]);
+    this.frontSprites = new G.QuadBatch(
+      gl,
+      MAX_FIREFLIES + MOTES + MAX_LEAVES + STREAM_FLIES,
+      [4, 4, 4],
+    );
     this.empty = gl.createVertexArray();
   }
 
@@ -113,57 +108,23 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     this.lightTex = G.createTarget(gl, sw, sh);
   }
 
-  private drop(x: number, y: number, strength: number): void {
-    this.rings.unshift({ x, y, age: 0, strength });
-    this.rings.length = Math.min(this.rings.length, RINGS);
-  }
-
-  private step(dt: number, breeze: number): void {
-    if (dt <= 0) return;
-    this.time += dt;
-    for (const ring of this.rings) ring.age += dt;
-    const leaf = this.leaf;
-    if (leaf.age < 0) {
-      this.nextLeaf -= dt;
-      if (this.nextLeaf <= 0) {
-        const floor = 620 + this.rng() * 190;
-        this.leaf = {
-          x: 960 + this.rng() * 180,
-          y: 120,
-          floor,
-          age: 0,
-          afloat: 0,
-          seed: this.rng() * 9,
-        };
-        this.nextLeaf = 14 + this.rng() * 26;
-      }
-      return;
-    }
-    leaf.age += dt;
-    if (leaf.y < leaf.floor) {
-      leaf.y += dt * (46 + 22 * Math.sin(leaf.age * 2.3 + leaf.seed));
-      leaf.x += dt * (Math.cos(leaf.age * 1.7 + leaf.seed) * 55 - breeze * 30);
-      if (leaf.y >= leaf.floor) this.drop(leaf.x, leaf.floor, 1);
-    } else {
-      leaf.afloat += dt;
-      leaf.x -= dt * (3 + breeze * 8);
-      if (leaf.afloat > 11) leaf.age = -1;
-    }
-  }
-
   render(f: G.LivingFrame<GlowPondParams>): void {
-    const { gl, swarm, fox } = this;
+    const { gl, swarm, fox, surface } = this;
     const { warmth, breeze, fireflies, mist } = f.params;
-    const gust = f.event >= 0 ? 0.15 : 0;
+    const gust = (f.event >= 0 ? 0.15 : 0) + G.surgeLevel(f.surge, 0.6, 7) * 0.2;
     const wind = this.wind.step(
       f.dt,
       { volatility: breeze, calm: f.calm, eventGust: gust },
       f.frozen,
     );
     swarm.step(f.dt, fireflies, breeze);
-    this.step(f.dt, breeze);
+    this.time += f.dt;
+    surface.step(f.dt, breeze, f.params.ripples);
     const friend = toPicture(...swarm.friend.p);
-    fox.step(f.dt, friend.x, friend.y);
+    // The fox follows its friend, and turns to the stream while that passes.
+    const heart = toPicture(...streamHeart(f.surge));
+    const drawn = G.surgeLevel(f.surge, 2, 3) * 0.8;
+    fox.step(f.dt, G.mix(friend.x, heart.x, drawn), G.mix(friend.y, heart.y, drawn));
 
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
@@ -181,7 +142,10 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       lights.push(spot.x, spot.y, fly.light * (fly.amber ? 1 : -1), water);
     }
     while (lights.length < LIGHTS * 4) lights.push(0, -9999, 0, 0);
-    const rings = [...this.rings, ...Array<Ring>(RINGS).fill({ x: 0, y: 0, age: 99, strength: 0 })]
+    const rings = [
+      ...surface.rings,
+      ...Array<Ring>(RINGS).fill({ x: 0, y: 0, age: 99, strength: 0 }),
+    ]
       .slice(0, RINGS)
       .flatMap((r) => [r.x, r.y, r.age, r.strength]);
     const lilies = LILIES.flatMap(([x, y, r], i) => [x, y, r, bloomOf(i, f.event)]);
@@ -219,24 +183,16 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     const { backSprites, frontSprites } = this;
     backSprites.reset();
     frontSprites.reset();
-    const { leaf } = this;
-    if (leaf.age >= 0) {
-      const fade = Math.min(1, leaf.age, (11 - leaf.afloat) / 2);
+    for (const s of surface.striders) {
+      if (s.presence < 0.01) continue;
+      const size = 6 + (s.y - 600) * 0.045;
+      backSprites.push(s.x, s.y, size, 3, s.toX - s.fromX, s.skate, s.presence, 0, 0, 0, 0, 0);
+    }
+    for (const leaf of surface.leaves) {
       const spin = leaf.afloat > 0 ? leaf.seed : leaf.seed + Math.sin(leaf.age * 1.9) * 1.3;
-      frontSprites.push(
-        leaf.x,
-        leaf.y,
-        13,
-        2,
-        spin,
-        leaf.afloat > 0 ? 0.35 : Math.cos(leaf.age * 2.6),
-        fade,
-        0,
-        0,
-        0,
-        0,
-        0,
-      );
+      const tilt = leaf.afloat > 0 ? 0.35 : Math.cos(leaf.age * 2.6);
+      const strength = Surface.leafStrength(leaf);
+      frontSprites.push(leaf.x, leaf.y, leaf.size, 2, spin, tilt, strength, 0, 0, 0, 0, 0);
     }
     for (const fly of swarm.flies) {
       if (fly.light < 0.01) continue;
@@ -249,6 +205,14 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       backSprites.push(s.x, under, size, 1, fly.seed, 0, fly.light * 0.42, tint, depth, 0, 0, 0);
       const target = depth >= 0.8 ? frontSprites : backSprites;
       target.push(s.x, s.y, size, 0, fly.seed, 0, fly.light, tint, depth, fly.v[0], 0, 0);
+    }
+    for (const fly of streamAt(f.surge)) {
+      const s = toPicture(...fly.p);
+      const under = 505 + (1.6 + fly.p[1]) * s.scale;
+      const size = Math.max(5, 34 * (s.scale / 175) * fly.size);
+      const tint = fly.amber ? 1 : 0;
+      backSprites.push(s.x, under, size, 1, fly.seed, 0, fly.light * 0.4, tint, 1, 0, 0, 0);
+      frontSprites.push(s.x, s.y, size, 0, fly.seed, 0, fly.light, tint, 0.8, 0, 0, 0);
     }
     if (f.event >= 0) {
       for (let i = 0; i < MOTES; i += 1) {

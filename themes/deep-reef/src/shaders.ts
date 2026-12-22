@@ -265,7 +265,7 @@ void main() {
 `;
 
 export const SPRITE_VS = /* glsl */ `${HEAD}
-layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 speck, 1 bubble, 2 halo, 3 manta)
+layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 speck, 1 bubble, 2 halo, 3 manta, 4 plankton)
 layout(location = 1) in vec4 aLook;  // seed, age, strength, distance
 out vec2 vP, vQ;
 flat out vec4 vPlace, vLook;
@@ -287,6 +287,14 @@ ${TONEMAP_GLSL}
 void main() {
   float seen = unhidden(vQ, vLook.w) * vLook.z;
   float r = length(vP);
+  if (vPlace.w > 3.5) {
+    // Living light: a sharp point in a soft halo, teal with some violet among it.
+    float halo = max(0.0, 1.0 - r), core = smoothstep(0.38, 0.10, r);
+    halo *= halo * 0.5;
+    vec3 tint = mix(vec3(0.16, 0.82, 0.92), vec3(0.42, 0.50, 1.0), step(0.72, fract(vLook.x * 0.37)));
+    o = vec4((tint * (halo + core * 0.7) + vec3(0.5) * core) * seen * through(vLook.w * 0.55), 0.0);
+    return;
+  }
   if (vPlace.w > 2.5) {
     // A manta far away, seen from slightly below; the wing tips trail the beat.
     vec2 p = vP;

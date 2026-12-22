@@ -17,6 +17,8 @@ use tickerscape_signals::SignalValue;
 const DEFAULT_COOLDOWN_MS: u64 = 5 * 60_000;
 const SIGMOID_STEEPNESS: f64 = 8.0;
 const DEFAULT_STEPS: f64 = 5.0;
+/// Volume signals (decision 0023). They only exist while volume is trustworthy.
+const VOLUME_SIGNAL_SUFFIX: &str = ".volume_pace";
 
 /// What the core sends to the theme on each tick (theme-protocol `params` and `event`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -80,7 +82,8 @@ impl BindingEngine {
     }
 
     /// Advances to `now` (Unix ms) with the latest signals. Signals that are
-    /// missing this tick keep their binding at its last value.
+    /// missing this tick keep their binding at its last value, except volume pace,
+    /// which glides back to normal: after the close it would otherwise stay high.
     pub fn tick(&mut self, signals: &[SignalValue], now: i64) -> Frame {
         let by_key: BTreeMap<&str, &SignalValue> =
             signals.iter().map(|s| (s.key.as_str(), s)).collect();
@@ -96,7 +99,13 @@ impl BindingEngine {
             if !self.declared.contains(&b.param) {
                 continue;
             }
-            let target = by_key.get(b.signal.as_str()).map(|s| map_value(b, s));
+            let target = match by_key.get(b.signal.as_str()) {
+                Some(s) => Some(map_value(b, s)),
+                None if b.signal.ends_with(VOLUME_SIGNAL_SUFFIX) && self.state[i].is_some() => {
+                    Some(map_value(b, &normal_volume(&b.signal)))
+                }
+                None => None,
+            };
             let current = match (self.state[i], target) {
                 (None, Some(t)) => Some(t),
                 (Some(prev), Some(t)) => Some(smooth(prev, t, dt, b.smooth)),
@@ -148,6 +157,16 @@ impl BindingEngine {
         }
 
         Frame { params, events }
+    }
+}
+
+/// The pace of a normal minute: volume is neither above nor below its usual level.
+fn normal_volume(key: &str) -> SignalValue {
+    SignalValue {
+        key: key.to_string(),
+        value: 0.0,
+        min: -1.0,
+        max: 1.0,
     }
 }
 
@@ -257,6 +276,22 @@ mod tests {
         // Signal missing: value held.
         let f = e.tick(&[], 20_000);
         assert_eq!(f.params["sun"], v);
+    }
+
+    #[test]
+    fn missing_volume_returns_to_normal() {
+        let mut b = binding("watchlist.volume_pace", "rain", Curve::Linear);
+        b.smooth = Some(Span(20_000));
+        let mut e = engine(vec![b], vec![], &["rain"]);
+        // Never had volume: the theme keeps its own default.
+        assert!(!e.tick(&[], 0).params.contains_key("rain"));
+        let busy = [sig("watchlist.volume_pace", 1.0, -1.0, 1.0)];
+        assert_eq!(e.tick(&busy, 1_000).params["rain"], 1.0);
+        // The market closes: glide, do not jump, and settle in the middle.
+        let v = e.tick(&[], 11_000).params["rain"];
+        assert!(v > 0.7 && v < 0.9, "{v}");
+        let v = e.tick(&[], 400_000).params["rain"];
+        assert!((v - 0.5).abs() < 1e-6, "{v}");
     }
 
     #[test]

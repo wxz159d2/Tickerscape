@@ -1,5 +1,5 @@
 import type { SessionState } from "@tickerscape/contracts";
-import { createSceneRenderer } from "@tickerscape/theme-sdk/webgl";
+import { createSceneRenderer, surgeTime } from "@tickerscape/theme-sdk/webgl";
 import { getLoadedPlate, preloadLeekField } from "./plate.ts";
 import { LeekFieldScene, type LeekFrame } from "./scene.ts";
 
@@ -10,6 +10,7 @@ export interface LeekFieldParams {
   wind: number;
   sunlight: number;
   rain: number;
+  insects: number;
 }
 
 export const DEFAULT_LEEK_PARAMS: LeekFieldParams = {
@@ -17,6 +18,7 @@ export const DEFAULT_LEEK_PARAMS: LeekFieldParams = {
   wind: 0.3,
   sunlight: 0.65,
   rain: 0.15,
+  insects: 0.5,
 };
 
 export interface LeekFieldRenderOptions {
@@ -26,6 +28,8 @@ export interface LeekFieldRenderOptions {
   frozen: boolean;
   /** 0..1 remaining intensity of the `sickle_cut` harvest sweep event. */
   cutPulse?: number;
+  /** 0..1 remaining part of the `volume_surge` event. */
+  surgePulse?: number;
 }
 
 function clamp01(v: number): number {
@@ -37,13 +41,14 @@ function clamp01(v: number): number {
  */
 export function resolveLeekParams(raw: LeekFieldParams, frozen: boolean): LeekFieldParams {
   if (frozen) {
-    return { growth: 0.5, wind: 0.08, sunlight: 0.65, rain: 0 };
+    return { growth: 0.5, wind: 0.08, sunlight: 0.65, rain: 0, insects: 0.4 };
   }
   return {
     growth: clamp01(raw.growth),
     wind: clamp01(raw.wind),
     sunlight: clamp01(raw.sunlight),
     rain: clamp01(raw.rain),
+    insects: clamp01(raw.insects),
   };
 }
 
@@ -77,6 +82,8 @@ export function renderLeekField(
     wind: p.wind,
     sunlight: p.sunlight,
     rain: p.rain,
+    insects: p.insects,
+    surge: frozen ? -1 : surgeTime(options.surgePulse ?? 0),
     dt: frozen ? 0 : dt,
     dim,
     cut,

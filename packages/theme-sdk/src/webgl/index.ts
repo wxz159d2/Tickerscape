@@ -6,6 +6,7 @@ export * from "./mesh-layer.ts";
 export * from "./picture-theme.ts";
 export * from "./plate.ts";
 export * from "./post.ts";
+export * from "./surge.ts";
 export * from "./view.ts";
 export * from "./water.ts";
 export * from "./wind.ts";

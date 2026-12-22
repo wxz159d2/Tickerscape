@@ -8,6 +8,22 @@ import { REPLAY_SCENARIOS, replayEventsBetween, sampleReplay } from "../src/repl
 
 type Catalog = Record<string, string>;
 
+/** Params of the built-in themes that follow the trading volume. */
+const VOLUME_PARAMS = new Set([
+  "insects",
+  "school",
+  "plankton",
+  "ripples",
+  "meteors",
+  "drops",
+  "seeds",
+]);
+/** These names mean volume in some themes only, so the default binding decides. */
+const boundToVolume = (theme: string, param: string): boolean =>
+  VOLUME_PARAMS.has(param) ||
+  (theme === "city-night" && param === "rain") ||
+  (theme === "traveller" && param === "birds");
+
 function detectBrowserLocale(): Locale {
   const langs = navigator.languages?.length ? navigator.languages : [navigator.language || "en"];
   for (const raw of langs) {
@@ -218,7 +234,9 @@ async function boot(): Promise<void> {
     const mapped: Record<string, number> = {};
     for (const p of manifest.params) {
       const k = p.name;
-      if (k in sample.params) {
+      if (boundToVolume(manifest.id, k)) {
+        mapped[k] = sample.params.volume ?? p.default;
+      } else if (k in sample.params) {
         mapped[k] = sample.params[k] ?? p.default;
       } else if (k === "growth" || k === "skyGlow" || k === "buoyancy" || k === "warmth") {
         mapped[k] = mood;

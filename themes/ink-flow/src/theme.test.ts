@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import bindings from "../bindings.default.json";
 import manifest from "../manifest.json";
-import { Currents, streamWeight, STREAMS } from "./currents.ts";
+import { Currents, dropInterval, streamWeight, STREAMS } from "./currents.ts";
 import { DEFAULT_INK_PARAMS, resolveInkParams } from "./index.ts";
 
-const calm = { flow: 0.3, warmth: 0.5, streams: 0.5, bloom: 0 };
+const calm = { flow: 0.3, warmth: 0.5, streams: 0.5, bloom: 0, drops: 0, surge: -1 };
 
 describe("ink-flow theme", () => {
   it("declares the params it draws and binds only those", () => {
@@ -19,8 +19,8 @@ describe("ink-flow theme", () => {
   });
 
   it("shows neutral colours when frozen and repairs broken input", () => {
-    const rally = { flow: 1, warmth: 1, streams: 1, glow: 1 };
-    const crash = { flow: 1, warmth: 0, streams: 0, glow: 0 };
+    const rally = { flow: 1, warmth: 1, streams: 1, glow: 1, drops: 1 };
+    const crash = { flow: 1, warmth: 0, streams: 0, glow: 0, drops: 0 };
     expect(resolveInkParams(rally, true)).toEqual(resolveInkParams(crash, true));
     expect(resolveInkParams({ ...rally, warmth: NaN, glow: 7 }, false)).toEqual({
       ...rally,
@@ -49,9 +49,26 @@ describe("ink-flow theme", () => {
     }
   });
 
+  it("lets ink drop more often with volume, and a whole row in a surge", () => {
+    expect(dropInterval(0)).toBeGreaterThan(8);
+    expect(dropInterval(1)).toBeLessThan(1);
+    const inked = (drops: number, surging: boolean) => {
+      const currents = new Currents();
+      let dabs = 0;
+      for (let i = 0; i < 300; i += 1) {
+        const surge = surging ? i / 30 : -1;
+        dabs += currents.advance(1 / 30, { ...calm, drops, surge }).ink.length;
+      }
+      return dabs;
+    };
+    expect(inked(1, false)).toBeGreaterThan(inked(0, false) + 50);
+    expect(inked(0, true)).toBeGreaterThan(inked(0, false) + 80);
+  });
+
   it("blooms once per event", () => {
     const currents = new Currents();
-    const quiet = currents.advance(1 / 30, calm).force.length;
+    // A bloom adds 14 jets at once; a drop of ink adds a single one.
+    const quiet = currents.advance(1 / 30, calm).force.length + 5;
     let pulse = 1;
     let bursts = 0;
     for (let i = 0; i < 120; i += 1) {

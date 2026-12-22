@@ -25,6 +25,8 @@ import {
   CURTAIN_VS,
   FINAL_FS,
   HAZE_FS,
+  INSECT_FS,
+  INSECT_VS,
   MACRO_CELLS,
   MACRO_FS,
   PARTICLE_FS,
@@ -36,6 +38,8 @@ import {
   SOIL_SLOPE_FS,
   SOIL_TILE_FS,
   SOIL_VS,
+  SPARROW_FS,
+  SPARROW_VS,
   SPLASH_FS,
   SPLASH_VS,
 } from "./shaders.ts";
@@ -45,6 +49,10 @@ export interface LeekFrame {
   wind: number;
   sunlight: number;
   rain: number;
+  /** 0..1: number and speed of the insects. */
+  insects: number;
+  /** Seconds since a flock of sparrows set off, or -1. */
+  surge: number;
   dt: number;
   dim: number;
   cut: number;
@@ -55,6 +63,8 @@ export interface LeekFrame {
 /** Drops in the air, and spots where drops land (the first ones are the drops above). */
 const RAINDROPS = 3600;
 const SPLASHES = 5200;
+const INSECTS = 260;
+const SPARROWS = 34;
 /** Rain amount at which drops begin to fall; below it the air is only damp. */
 const RAIN_STARTS = 0.5;
 const SOIL_GRID: [number, number] = [64, 80];
@@ -98,6 +108,8 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
   private readonly bladeProg: G.Program;
   private readonly solidBladeProg: G.Program;
   private readonly particleProg: G.Program;
+  private readonly insectProg: G.Program;
+  private readonly sparrowProg: G.Program;
   private readonly curtainProg: G.Program;
   private readonly rainProg: G.Program;
   private readonly splashProg: G.Program;
@@ -125,6 +137,8 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
   private readonly wind = new WindField();
 
   private time = 0;
+  /** Accumulated, so insects never jump when their speed changes. */
+  private flit = 0;
   private cutElapsed = -1;
   private lastCutPulse = 0;
   private frozenRenderedKey = "";
@@ -142,6 +156,8 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     this.bladeProg = G.createProgram(gl, BLADE_FS, BLADE_VS);
     this.solidBladeProg = G.createProgram(gl, BLADE_SOLID_FS, BLADE_VS);
     this.particleProg = G.createProgram(gl, PARTICLE_FS, PARTICLE_VS);
+    this.insectProg = G.createProgram(gl, INSECT_FS, INSECT_VS);
+    this.sparrowProg = G.createProgram(gl, SPARROW_FS, SPARROW_VS);
     this.curtainProg = G.createProgram(gl, CURTAIN_FS, CURTAIN_VS);
     this.rainProg = G.createProgram(gl, RAIN_FS, RAIN_VS);
     this.splashProg = G.createProgram(gl, SPLASH_FS, SPLASH_VS);
@@ -235,6 +251,7 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
       this.frozenRenderedKey = "";
     }
     this.time += dt;
+    this.flit += dt * (0.55 + f.insects * 1.7);
 
     // Trigger directional sickle_cut sweep on rising edge of `f.cut`
     if (!f.frozen && f.cut > 0.7 && this.lastCutPulse <= 0.7) {
@@ -354,13 +371,22 @@ export class LeekFieldScene implements G.Scene<LeekFrame> {
     gl.depthRange(0, 1);
     gl.depthFunc(gl.LESS);
 
-    // 4. Airborne golden pollen & sunlit meadow insects (depth-tested, alpha-blended)
+    // 4. Sparrows, then airborne pollen and insects (depth-tested, alpha-blended)
+    if (f.surge >= 0) {
+      gl.bindVertexArray(this.emptyVao);
+      G.use(gl, this.sparrowProg, this.post.ms, { ...shared, uSurge: f.surge });
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, SPARROWS);
+    }
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     G.use(gl, this.particleProg, this.post.ms, shared);
     gl.bindVertexArray(this.particleVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.particleData.counts[currentTier]);
+    const shown = 5 + Math.pow(f.insects, 1.6) * (INSECTS - 5);
+    gl.bindVertexArray(this.emptyVao);
+    G.use(gl, this.insectProg, this.post.ms, { ...shared, uFlit: this.flit, uShown: shown });
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.ceil(shown));
 
     // 5. Rain falling into the field: hidden by leaves in front, splashing where it lands
     if (shower > 0) {

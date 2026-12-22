@@ -21,6 +21,11 @@
       "param": "clouds",
       "invert": true,
       "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.volume_pace",
+      "param": "birds",
+      "smooth": "20s"
     }
   ],
   "events": [
@@ -33,6 +38,13 @@
       "when": "watchlist.momentum <= -0.75",
       "play": "petal_gust",
       "rearm": -0.5
+    },
+    {
+      "when": "watchlist.volume_pace >= 0.75",
+      "play": "volume_surge",
+      "hold": "2m",
+      "rearm": 0.4,
+      "cooldown": "10m"
     }
   ]
 }

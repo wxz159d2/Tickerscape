@@ -1,6 +1,7 @@
 import * as G from "@tickerscape/theme-sdk/webgl";
 import type { DuskFieldParams } from "./index.ts";
 import { Flock, MAX_BIRDS, toPicture } from "./flock.ts";
+import { DRIFTING, Seeds, SWEPT } from "./seeds.ts";
 import {
   AIR_FS,
   CLOUD_FS,
@@ -38,6 +39,7 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
   private readonly empty: WebGLVertexArrayObject;
   private readonly wind = new G.WindField();
   private readonly flock = new Flock();
+  private readonly seeds = new Seeds();
   private readonly motes: Mote[];
   private readonly air: G.Program;
   private cloudMap: G.Target;
@@ -65,7 +67,7 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
     this.air = G.createProgram(gl, AIR_FS);
     this.picture = G.createProgram(gl, PICTURE_FS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
-    this.sprites = new G.QuadBatch(gl, MAX_BIRDS + MOTES, [4, 4]);
+    this.sprites = new G.QuadBatch(gl, MAX_BIRDS + MOTES + DRIFTING + SWEPT, [4, 4]);
     this.empty = gl.createVertexArray();
     this.cloudMap = this.createMap(2);
     this.airMap = this.createMap(4);
@@ -98,6 +100,7 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
   render(f: G.LivingFrame<DuskFieldParams>): void {
     const { gl, flock, sprites } = this;
     const { warmth, wind, birds, haze } = f.params;
+    this.seeds.step(f.dt, f.params.seeds, wind, f.surge);
     this.time += f.dt;
     const t = this.time;
     const air = this.wind.step(f.dt, { volatility: wind, calm: f.calm }, f.frozen);
@@ -144,6 +147,10 @@ export class DuskFieldScene implements G.Scene<G.LivingFrame<DuskFieldParams>> {
       const y = m.y + Math.sin(t * (0.35 + (m.seed % 0.4)) + m.seed) * 22 * near;
       const flicker = 0.55 + 0.45 * Math.sin(t * (1.5 + (m.seed % 2)) + m.seed * 3);
       sprites.push(x, y, 1.6 + m.z * m.z * 7, 1, 0, 0, flicker * (0.3 + birds * 0.7), m.z);
+    }
+    for (const s of this.seeds.all) {
+      if (s.presence < 0.01) continue;
+      sprites.push(s.x, s.y, 2.8 + s.z * 11, 2, 0, s.tilt, s.presence, s.z);
     }
     sprites.upload();
     G.use(gl, this.sprite, null, shared);

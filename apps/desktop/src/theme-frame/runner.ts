@@ -3,7 +3,7 @@
 // startup never loads unused theme scripts or image assets.
 import type { SessionState } from "@tickerscape/contracts";
 import { connectTheme } from "@tickerscape/theme-sdk";
-import { takeGpuFrameMs } from "@tickerscape/theme-sdk/webgl";
+import { SURGE_EVENT, SURGE_SECONDS, takeGpuFrameMs } from "@tickerscape/theme-sdk/webgl";
 import { canvasSize, QualityGovernor } from "./quality.ts";
 
 export interface Picture {
@@ -13,6 +13,8 @@ export interface Picture {
   frozen: boolean;
   /** 1 when the event starts, 0 when it is over. */
   pulse: number;
+  /** The same for the volume surge. */
+  surge: number;
 }
 
 export interface BuiltinTheme {
@@ -34,6 +36,7 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
   const quality = new QualityGovernor();
   let timeSec = 0;
   let pulse = 0;
+  let surge = 0;
 
   const resize = () => {
     const [w, h] = canvasSize(innerWidth, innerHeight, devicePixelRatio, quality.scale);
@@ -44,11 +47,13 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
   connectTheme({
     // Frames arrive once a second; glide over a little longer than that.
     tauSeconds: 1.5,
-    onEvent: () => {
-      pulse = 1;
+    onEvent: (name) => {
+      if (name === SURGE_EVENT) surge = 1;
+      else pulse = 1;
     },
     onFreeze: () => {
       pulse = 0;
+      surge = 0;
     },
     onQuality: (level) => quality.setChoice(level),
     onFrame: ({ dtSeconds, targetFps, params, session, frozen }) => {
@@ -58,9 +63,10 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
       if (!frozen) {
         timeSec += dt;
       }
-      theme.draw(ctx, { params, timeSec, session, frozen, pulse });
+      theme.draw(ctx, { params, timeSec, session, frozen, pulse, surge });
       if (!frozen) {
         pulse = Math.max(0, pulse - dt / theme.eventSeconds);
+        surge = Math.max(0, surge - dt / SURGE_SECONDS);
       }
     },
   });

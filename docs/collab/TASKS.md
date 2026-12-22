@@ -55,7 +55,7 @@
 | W22c | 永豐的當日高低價（快照、tick_stk、quote_idx），見[工作單 B1](WORK-antigravity.md)；動到 `crates/providers/src/shioaji.rs` | antigravity | W22b | 完成 | antigravity/W22c-shioaji-day-range（PR #99 已合併） |
 | T01 | 修正不穩定的 Finnhub 模擬連線測試，見[工作單 B2](WORK-antigravity.md)；動到 `crates/providers/src/finnhub.rs` | antigravity | — | 完成 | antigravity/T01-finnhub-flaky-test（PR #100 已合併） |
 | W23b | 量能訊號第二階段：`volume_pace`、事件 `hold`、備援切換重設量能、設定介面量能狀態（決策 0023），見[工作單 B3](WORK-antigravity.md) | antigravity | W23a | 完成 | PR #101、#102、#103 已合併；換來源誤報由 claude/W23b-source-change-settle 修正 |
-| W23c | 量能第三階段：九個主題的量能參數與爆量畫面（含城市夜景窗上雨滴），量測 GPU（決策 0023 第 5 節） | claude | W23b | 待辦 | — |
+| W23c | 量能第三階段：九個主題的量能參數與爆量畫面（含城市夜景窗上雨滴），量測 GPU（決策 0023 第 5 節） | claude | W23b | 待審 | claude/W23c-volume-themes |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
 | W11 | 多語系：五語系字串、標的在地名稱、格式 | antigravity | S04 | 進行中 | antigravity/W13c-followups（PR #30 已合併） |

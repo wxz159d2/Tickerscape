@@ -24,12 +24,21 @@
       "name": "haze",
       "description": "Mist in the valley",
       "default": 0.35
+    },
+    {
+      "name": "seeds",
+      "description": "Dandelion seeds in the air: a few, or everywhere",
+      "default": 0.5
     }
   ],
   "events": [
     {
       "name": "bird_flock",
       "description": "A large flock rises from the field and leaves"
+    },
+    {
+      "name": "volume_surge",
+      "description": "Dandelion seeds are swept up into the sky"
     }
   ]
 }

@@ -74,7 +74,7 @@ void main() {
 /** Positions are pixels of a 1600x900 view of the painting, y down. */
 export const PICTURE_FS = /* glsl */ `${HEAD}
 uniform sampler2D uPlate, uMasks, uFields, uLight;
-uniform vec4 uRings[5];   // x, y, age, strength
+uniform vec4 uRings[9];   // x, y, age, strength
 uniform vec4 uLilies[8];  // x, y, radius, opening
 in vec2 uv;
 out vec4 o;
@@ -113,7 +113,7 @@ void main() {
   }
 
   // The pond is a still mirror: the painted water hardly moves, its life is in the light.
-  // Only a falling leaf's rings bend the reflections, as they would on real water.
+  // Only the rings of leaves and water striders bend the reflections, as they would on real water.
   vec2 slope = vec2(0.0);
   float rough = 0.0, tw = 0.0;
   float t = clamp((q.y - 520.0) / 380.0, 0.0, 1.0);
@@ -125,11 +125,12 @@ void main() {
     // Cat's paws: patches roughened by gusts drift across with the breeze (from the fields pass).
     rough = smoothstep(0.52, 0.80, field.a) * clamp(0.15 + uWind * 1.05, 0.0, 1.0);
     vec2 rings = vec2(0.0);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 9; i++) {
       vec4 r = uRings[i];
+      if (r.w * exp(-r.z * mix(1.7, 0.55, r.w)) < 0.02) continue;
       vec2 d = (q - r.xy) * vec2(1.0, 3.0);
       float dist = length(d), size = 12.0 + r.z * 46.0 * (0.4 + t);
-      float wave = sin((dist - size) * 0.32) * exp(-abs(dist - size) * 0.07) * exp(-r.z * 0.55) * r.w;
+      float wave = sin((dist - size) * 0.32) * exp(-abs(dist - size) * 0.07) * exp(-r.z * mix(1.7, 0.55, r.w)) * r.w;
       rings += d / max(dist, 1.0) * wave * 2.6;
     }
     slope += rings;
@@ -300,7 +301,7 @@ void main() {
 `;
 
 export const SPRITE_VS = /* glsl */ `${HEAD}
-layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 firefly, 1 its reflection, 2 leaf)
+layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 firefly, 1 its reflection, 2 leaf, 3 water strider)
 layout(location = 1) in vec4 aLook;  // spin or seed, tilt, strength, tint
 layout(location = 2) in vec4 aMore;  // nearness, velocity x
 out vec2 vP, vQ;
@@ -309,7 +310,9 @@ flat out float vNear;
 void main() {
   vP = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec2 d = vP * aPlace.z;
-  if (aPlace.w > 1.5) {
+  if (aPlace.w > 2.5) {
+    d.y *= 0.5;
+  } else if (aPlace.w > 1.5) {
     d = vec2(vP.x, vP.y * aLook.y) * aPlace.z;
     d = vec2(d.x * cos(aLook.x) - d.y * sin(aLook.x), d.x * sin(aLook.x) + d.y * cos(aLook.x));
   } else if (aPlace.w > 0.5) {
@@ -332,10 +335,23 @@ out vec4 o;
 ${TONEMAP_GLSL}
 void main() {
   vec3 m = texture(uMasks, tsTexel(vQ)).rgb;
+  if (vPlace.w > 2.5) {
+    // A water strider: a thin body on four long legs, each foot in a small bright dimple.
+    vec2 p = vec2(vP.x * (vLook.x < 0.0 ? -1.0 : 1.0), vP.y * 1.2);
+    float px = 1.3 / vPlace.z;
+    float body = smoothstep(0.11 + px, 0.11, length(vec2(max(0.0, abs(p.x) - 0.30), p.y)));
+    vec2 l = vec2(abs(p.x), abs(p.y));
+    float leg = smoothstep(0.03 + px, 0.03, abs(l.y - (l.x - 0.06) * 0.95)) * step(l.x, 0.74) * step(0.08, l.x);
+    float foot = exp(-dot(l - vec2(0.74, 0.64), l - vec2(0.74, 0.64)) * 60.0);
+    float a = max(body, leg * 0.75) * vLook.z * m.r;
+    vec3 dimple = mix(vec3(0.42, 0.62, 0.74), vec3(0.80, 0.72, 0.50), uWarmth) * foot * 0.42 * vLook.z * m.r;
+    o = vec4(vec3(0.020, 0.030, 0.035) * a + dimple, a);
+    return;
+  }
   if (vPlace.w > 1.5) {
-    float shape = smoothstep(0.05, -0.05, abs(vP.y) - 0.42 * (1.0 - vP.x * vP.x));
+    float shape = smoothstep(0.05, -0.05, abs(vP.y) - 0.24 * (1.0 - vP.x * vP.x));
     float vein = smoothstep(0.07, 0.02, abs(vP.y)) * 0.25;
-    vec3 leaf = tsLinearToSrgb(vec3(0.050, 0.075, 0.040) * (1.0 + vein + 0.5 * vP.y));
+    vec3 leaf = tsLinearToSrgb(mix(vec3(0.030, 0.085, 0.075), vec3(0.060, 0.100, 0.055), uWarmth) * (1.0 + vein + 0.5 * vP.y));
     float a = shape * vLook.z * (1.0 - step(0.95, m.b));
     o = vec4(leaf * a, a);
     return;

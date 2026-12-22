@@ -6,22 +6,42 @@ import {
   resolveStarryLakeParams,
   SkySimulation,
 } from "./index.ts";
+import { meteorRate } from "./sky.ts";
 
 describe("starry-lake theme", () => {
   it("clamps params to 0..1 and freezes to calm neutral values", () => {
     expect(manifest.id).toBe("starry-lake");
-    expect(manifest.params.map((p) => p.name)).toEqual(["clarity", "waves", "starlight", "mist"]);
+    expect(manifest.params.map((p) => p.name)).toEqual([
+      "clarity",
+      "waves",
+      "starlight",
+      "mist",
+      "meteors",
+    ]);
     expect(manifest.events.map((e) => e.name)).toEqual(["meteor_shower"]);
 
     expect(
-      resolveStarryLakeParams({ clarity: 1.5, waves: -0.3, starlight: Number.NaN, mist: 0.4 }, false),
-    ).toEqual({ clarity: 1, waves: 0, starlight: 0.5, mist: 0.4 });
+      resolveStarryLakeParams(
+        { clarity: 1.5, waves: -0.3, starlight: Number.NaN, mist: 0.4, meteors: 2 },
+        false,
+      ),
+    ).toEqual({ clarity: 1, waves: 0, starlight: 0.5, mist: 0.4, meteors: 1 });
 
-    expect(
-      resolveStarryLakeParams({ clarity: 0.99, waves: 0.95, starlight: 0.99, mist: 0.9 }, true),
-    ).toEqual({ clarity: 0.55, waves: 0.25, starlight: 0.55, mist: 0.2 });
+    const busy = { clarity: 0.99, waves: 0.95, starlight: 0.99, mist: 0.9, meteors: 1 };
+    expect(resolveStarryLakeParams(busy, true)).toEqual({
+      clarity: 0.55,
+      waves: 0.25,
+      starlight: 0.55,
+      mist: 0.2,
+      meteors: resolveStarryLakeParams({ ...busy, meteors: 0 }, true).meteors,
+    });
 
     expect(DEFAULT_STARRY_LAKE_PARAMS.clarity).toBeGreaterThan(0);
+  });
+
+  it("lets single meteors fall more often as volume grows", () => {
+    expect(meteorRate(1)).toBeGreaterThan(meteorRate(0.5) * 1.5);
+    expect(meteorRate(0.5)).toBeGreaterThan(meteorRate(0) * 1.5);
   });
 
   it("spawns spontaneous meteors, meteor_shower bursts, and freezes at dt=0", () => {

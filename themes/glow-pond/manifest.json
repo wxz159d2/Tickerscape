@@ -24,12 +24,21 @@
       "name": "mist",
       "description": "Mist over the water and between the trunks",
       "default": 0.35
+    },
+    {
+      "name": "ripples",
+      "description": "Water striders, rings and falling leaves",
+      "default": 0.5
     }
   ],
   "events": [
     {
       "name": "lily_bloom",
       "description": "Water lilies open one after another and glow"
+    },
+    {
+      "name": "volume_surge",
+      "description": "A gust drops many leaves on the pond"
     }
   ]
 }

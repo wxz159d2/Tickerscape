@@ -203,14 +203,14 @@ void main() {
 `;
 
 export const SPRITE_VS = /* glsl */ `${HEAD}
-layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 bird, 1 lit speck)
+layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 bird, 1 lit speck, 2 seed)
 layout(location = 1) in vec4 aLook;  // wing beat, bank, strength, wing span or nearness
 out vec2 vP, vQ;
 flat out vec4 vPlace, vLook;
 void main() {
   vP = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec2 d = vP * aPlace.z;
-  if (aPlace.w < 0.5) d = vec2(d.x * cos(aLook.y) - d.y * sin(aLook.y), d.x * sin(aLook.y) + d.y * cos(aLook.y));
+  if (aPlace.w < 0.5 || aPlace.w > 1.5) d = vec2(d.x * cos(aLook.y) - d.y * sin(aLook.y), d.x * sin(aLook.y) + d.y * cos(aLook.y));
   vQ = aPlace.xy + d;
   vPlace = aPlace;
   vLook = aLook;
@@ -226,6 +226,25 @@ out vec4 o;
 ${TONEMAP_GLSL}
 void main() {
   float near = texture(uMasks, tsTexel(vQ)).b;
+  if (vPlace.w > 1.5) {
+    // A dandelion seed: a tuft of fine hairs above, the seed on its stalk below.
+    vec2 p = vP - vec2(0.0, -0.32);
+    float r = length(p), px = 1.3 / vPlace.z;
+    float a = exp(-r * r * 11.0) * 0.55;
+    if (vPlace.z > 6.0) {
+      float turn = atan(p.x, -p.y);
+      float hairs = smoothstep(0.55, 0.95, abs(cos(turn * 5.5))) * smoothstep(2.5, 1.7, abs(turn));
+      a = max(a, hairs * smoothstep(0.64, 0.46, r) * (0.34 + 0.30 * r));
+      a = max(a, smoothstep(0.02 + px, 0.02, abs(vP.x)) * step(-0.32, vP.y) * step(vP.y, 0.70) * 0.42);
+      a = max(a, smoothstep(1.0 + px * 4.0, 1.0 - px * 4.0, length((vP - vec2(0.0, 0.78)) / vec2(0.05, 0.12))) * 0.8);
+    }
+    float back = exp(-length((vQ - SUN) * vec2(0.8, 1.0)) / 520.0);
+    float gap = vLook.w < 0.35 ? 1.0 - smoothstep(0.9, 1.0, near) : 1.0;
+    vec3 c = mix(vec3(0.95, 0.76, 0.52), vec3(0.62, 0.64, 0.68), gloom()) * (0.50 + 0.75 * back);
+    a = min(1.0, a * vLook.z * gap * mix(0.8, 1.1, back));
+    o = vec4(c * a, a * 0.7);
+    return;
+  }
   if (vPlace.w > 0.5) {
     // Dust and midges light up against the sun.
     float r = length(vP);

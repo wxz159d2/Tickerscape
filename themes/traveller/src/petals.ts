@@ -1,4 +1,4 @@
-// Petals, golden flecks and now and then a few birds, in picture pixels.
+// Petals and golden flecks, in picture pixels.
 import { createRng } from "@tickerscape/theme-sdk/webgl";
 import { gustAt } from "./gust.ts";
 
@@ -29,11 +29,7 @@ export interface Fleck {
 export class Petals {
   readonly petals: Petal[];
   readonly flecks: Fleck[];
-  /** Progress of a passing group of birds, or -1. */
-  birds = -1;
-  birdY = 300;
   time = 0;
-  private birdsAt = 12;
   private readonly rng = createRng(41);
 
   constructor() {
@@ -69,9 +65,13 @@ export class Petals {
       const wanted = i < count || gust > 0.25 ? 1 : 0;
       p.presence += (wanted - p.presence) * Math.min(1, dt * (wanted ? 1.6 : 0.5));
       // Light petals follow the air, with eddies that lift them now and then.
-      const eddy = Math.sin(p.x * 0.006 + t * 0.7 + p.seed) + Math.sin(p.y * 0.011 - t * 0.5 + p.seed * 2);
+      const eddy =
+        Math.sin(p.x * 0.006 + t * 0.7 + p.seed) + Math.sin(p.y * 0.011 - t * 0.5 + p.seed * 2);
       const ax = (36 + wind * 150 + gust * 520) * p.size + eddy * 16;
-      const ay = (20 - wind * 14) * p.size + Math.cos(p.x * 0.008 + t * 0.9 + p.seed) * (22 + wind * 30) - gust * 90;
+      const ay =
+        (20 - wind * 14) * p.size +
+        Math.cos(p.x * 0.008 + t * 0.9 + p.seed) * (22 + wind * 30) -
+        gust * 90;
       const follow = Math.min(1, dt * 1.5);
       p.vx += (ax - p.vx) * follow;
       p.vy += (ay - p.vy) * follow;
@@ -94,13 +94,5 @@ export class Petals {
       if (f.x > 1620) f.x = -20;
       if (f.y < -10) f.y = 760;
     });
-    if (this.birds >= 0) {
-      this.birds += dt / 34;
-      if (this.birds > 1) this.birds = -1;
-    } else if ((this.birdsAt -= dt) < 0) {
-      this.birds = 0;
-      this.birdY = 250 + this.rng() * 130;
-      this.birdsAt = 25 + this.rng() * 45;
-    }
   }
 }

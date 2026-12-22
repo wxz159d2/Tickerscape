@@ -22,6 +22,10 @@ export interface AquariumFrame {
   buoyancy: number;
   bubbles: number;
   clarity: number;
+  /** 0..1: number and speed of the small fish. */
+  school: number;
+  /** Seconds since they began to whirl, or -1. */
+  surge: number;
   dt: number;
   feed: number;
   calm: number;
@@ -159,7 +163,7 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
     const t0 = performance.now();
     const dt = f.frozen ? 0 : f.dt;
     if (f.frozen) {
-      const key = `${f.activity.toFixed(3)}:${f.buoyancy.toFixed(3)}:${f.bubbles.toFixed(3)}:${f.clarity.toFixed(3)}:${this.gl.drawingBufferWidth}x${this.gl.drawingBufferHeight}`;
+      const key = `${f.activity.toFixed(3)}:${f.buoyancy.toFixed(3)}:${f.bubbles.toFixed(3)}:${f.clarity.toFixed(3)}:${f.school.toFixed(3)}:${this.gl.drawingBufferWidth}x${this.gl.drawingBufferHeight}`;
       if (key === this.frozenRenderedKey) return;
       this.frozenRenderedKey = key;
     } else {
@@ -180,7 +184,7 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
       { volatility: f.activity, calm: f.calm, eventGust: feedActive * 0.3 },
       f.frozen,
     );
-    this.sim.step(dt, f.activity, f.buoyancy, feedActive);
+    this.sim.step(dt, f.activity, f.buoyancy, feedActive, f.school, f.surge);
 
     const { gl } = this;
     const w = gl.drawingBufferWidth;
@@ -220,18 +224,12 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
 
     // 2. 3D species-specific fish schools (depth-tested against fine coral branches!)
     gl.depthFunc(gl.LESS);
-    this.sim.packFish(this.fishData, this.fishRatios);
+    const fishCount = this.sim.packFish(this.fishData, this.fishRatios, currentTier);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.fishBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.fishData);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.fishData, 0, fishCount * 12);
     G.use(gl, this.fishProg, this.post.ms, shared);
     gl.bindVertexArray(this.fishVao);
-    gl.drawElementsInstanced(
-      gl.TRIANGLES,
-      this.fishIndexCount,
-      gl.UNSIGNED_SHORT,
-      0,
-      this.sim.fishCounts[currentTier],
-    );
+    gl.drawElementsInstanced(gl.TRIANGLES, this.fishIndexCount, gl.UNSIGNED_SHORT, 0, fishCount);
     gl.disable(gl.DEPTH_TEST);
 
     // Resolve MSAA -> post.scene

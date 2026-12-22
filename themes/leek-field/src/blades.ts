@@ -125,19 +125,19 @@ export function buildLeekBlades(aspect = 32 / 9): LeafFieldData {
 export const PARTICLE_FLOATS = 4;
 
 export interface MeadowParticleData {
-  /** `(x, y, z, seed)` where `seed > 0.78` denotes a darting sunlit insect, else golden pollen. */
+  /** `(x, y, z, seed)` of each mote. */
   data: Float32Array;
   counts: Record<QualityTier, number>;
 }
 
-/** Generates airborne 3D pollen motes and tiny sunlit meadow insects. */
+/** Generates airborne 3D pollen motes. Insects are placed by their own shader. */
 export function buildMeadowParticles(): MeadowParticleData {
   let rngState = 419;
   const rnd = (): number => {
     rngState = (rngState * 1664525 + 1013904223) >>> 0;
     return rngState / 4294967296;
   };
-  const total = 150;
+  const total = 120;
   const data = new Float32Array(total * PARTICLE_FLOATS);
   for (let i = 0; i < total; i += 1) {
     const z = 1.2 + Math.pow(rnd(), 1.25) * 13.0;
@@ -150,6 +150,6 @@ export function buildMeadowParticles(): MeadowParticleData {
   }
   return {
     data,
-    counts: { low: 45, medium: 95, high: total },
+    counts: { low: 36, medium: 76, high: total },
   };
 }

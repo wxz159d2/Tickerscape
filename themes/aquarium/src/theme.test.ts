@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import manifest from "../manifest.json";
-import { ReefSimulation, seabedHeight } from "./boids.ts";
+import { ReefSimulation, schoolShare, seabedHeight } from "./boids.ts";
 import { resolveAquariumParams } from "./index.ts";
 
 describe("aquarium theme", () => {
-  it("declares protocol 0 manifest with 4 visual params and feeding_frenzy event", () => {
+  it("declares protocol 0 manifest with 5 visual params and feeding_frenzy event", () => {
     expect(manifest.id).toBe("aquarium");
     expect(manifest.protocol).toBe(0);
     expect(manifest.params.map((p) => p.name)).toEqual([
@@ -12,19 +12,51 @@ describe("aquarium theme", () => {
       "buoyancy",
       "bubbles",
       "clarity",
+      "school",
     ]);
     expect(manifest.events.map((e) => e.name)).toContain("feeding_frenzy");
   });
 
   it("locks to calm mid-depth aquarium when frozen", () => {
     expect(
-      resolveAquariumParams({ activity: 0.95, buoyancy: 0.05, bubbles: 0.95, clarity: 0.1 }, true),
+      resolveAquariumParams(
+        { activity: 0.95, buoyancy: 0.05, bubbles: 0.95, clarity: 0.1, school: 1 },
+        true,
+      ),
     ).toEqual({
       activity: 0.12,
       buoyancy: 0.5,
       bubbles: 0.18,
       clarity: 0.65,
+      school: resolveAquariumParams(
+        { activity: 0, buoyancy: 0, bubbles: 0, clarity: 0, school: 0 },
+        true,
+      ).school,
     });
+  });
+
+  it("grows the small school with volume and gathers it into a column in a surge", () => {
+    expect(schoolShare(0)).toBeLessThan(0.1);
+    expect(schoolShare(1)).toBeCloseTo(1);
+    const shown = (sim: ReefSimulation) => sim.fish.filter((f) => f.shown > 0.5);
+    const quiet = new ReefSimulation(11);
+    const busy = new ReefSimulation(11);
+    for (let i = 0; i < 300; i += 1) {
+      quiet.step(1 / 30, 0.4, 0.5, 0, 0);
+      busy.step(1 / 30, 0.4, 0.5, 0, 1);
+    }
+    expect(shown(busy).length).toBeGreaterThan(shown(quiet).length + 120);
+
+    for (let i = 0; i < 150; i += 1) quiet.step(1 / 30, 0.4, 0.5, 0, 0, i / 30);
+    const school = quiet.fish.slice(quiet.fishCounts.high).filter((f) => f.shown > 0.5);
+    expect(school.length).toBeGreaterThan(150);
+    const near = school.filter((f) => Math.abs(f.p[0]) < 0.8);
+    expect(near.length).toBeGreaterThan(school.length * 0.85);
+
+    const out = new Float32Array(quiet.fish.length * 12);
+    const drawn = quiet.packFish(out, [1, 1, 1], "high");
+    expect(drawn).toBeLessThanOrEqual(quiet.fish.length);
+    expect(out.every(Number.isFinite)).toBe(true);
   });
 
   it("steers 3D fish schools higher under high buoyancy and during feeding_frenzy, while avoiding seabed", () => {
