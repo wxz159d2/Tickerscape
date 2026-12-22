@@ -11,7 +11,7 @@ import {
   SPRITE_VS,
 } from "./shaders.ts";
 import { STREAM_FLIES, streamAt, streamHeart } from "./stream.ts";
-import { MAX_LEAVES, RINGS, STRIDERS, Surface, type Ring } from "./surface.ts";
+import { DIPPERS, dipAt, MAX_LEAVES, RINGS, Surface, type Ring } from "./surface.ts";
 import { MAX_FIREFLIES, Swarm, toPicture } from "./swarm.ts";
 
 const LIGHTS = 14;
@@ -65,6 +65,7 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
   private readonly fox = new Fox();
   private readonly surface = new Surface();
   private time = 0;
+  private waterTime = 0;
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -85,10 +86,10 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     this.foxProg = G.createProgram(gl, FOX_FS, FOX_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.foxMesh = new G.MeshGrid(gl, 32, 24);
-    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + STRIDERS + STREAM_FLIES, [4, 4, 4]);
+    this.backSprites = new G.QuadBatch(gl, MAX_FIREFLIES * 2 + DIPPERS + STREAM_FLIES, [4, 4, 4]);
     this.frontSprites = new G.QuadBatch(
       gl,
-      MAX_FIREFLIES + MOTES + MAX_LEAVES + STREAM_FLIES,
+      MAX_FIREFLIES + DIPPERS + MOTES + MAX_LEAVES + STREAM_FLIES,
       [4, 4, 4],
     );
     this.empty = gl.createVertexArray();
@@ -117,6 +118,7 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       { volatility: breeze, calm: f.calm, eventGust: gust },
       f.frozen,
     );
+    this.waterTime += f.dt * (0.8 + wind.strength * 1.2);
     swarm.step(f.dt, fireflies, breeze);
     this.time += f.dt;
     surface.step(f.dt, breeze, f.params.ripples);
@@ -154,6 +156,7 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
       uScale: frame.scale,
       uOffset: frame.offset,
       uTime: this.time,
+      uWater: this.waterTime,
       uPhase: wind.phase,
       uWind: wind.strength * (0.6 + wind.gust * 0.8),
       uWarmth: warmth,
@@ -183,10 +186,13 @@ export class GlowPondScene implements G.Scene<G.LivingFrame<GlowPondParams>> {
     const { backSprites, frontSprites } = this;
     backSprites.reset();
     frontSprites.reset();
-    for (const s of surface.striders) {
-      if (s.presence < 0.01) continue;
-      const size = 6 + (s.y - 600) * 0.045;
-      backSprites.push(s.x, s.y, size, 3, s.toX - s.fromX, s.skate, s.presence, 0, 0, 0, 0, 0);
+    for (const d of surface.dippers) {
+      const { x, up, light } = dipAt(d);
+      if (light < 0.01) continue;
+      const size = 9 + (d.y - 600) * 0.05;
+      // It meets its own reflection at the surface.
+      backSprites.push(x, d.y + up, size, 1, d.seed, 0, light * 0.4, 0, 0.8, 0, 0, 0);
+      frontSprites.push(x, d.y - up, size, 0, d.seed, 0, light * 0.9, 0, 0.8, 0, 0, 0);
     }
     for (const leaf of surface.leaves) {
       const spin = leaf.afloat > 0 ? leaf.seed : leaf.seed + Math.sin(leaf.age * 1.9) * 1.3;
