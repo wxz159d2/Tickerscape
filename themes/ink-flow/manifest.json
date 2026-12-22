@@ -24,12 +24,21 @@
       "name": "glow",
       "description": "Brightness of the ink",
       "default": 0.5
+    },
+    {
+      "name": "drops",
+      "description": "How often a drop of ink falls into the water",
+      "default": 0.5
     }
   ],
   "events": [
     {
       "name": "bloom",
       "description": "A flower of light opens in the water"
+    },
+    {
+      "name": "volume_surge",
+      "description": "A string of drops blooms together"
     }
   ]
 }

@@ -464,20 +464,12 @@ void main() {
   vQuad = corner;
   vSeed = p.w;
 
-  bool isInsect = p.w > 0.78;
-  float driftX = uWindPhase * (isInsect ? 0.25 : 0.48) + p.w * 12.0;
-  float x = mod(p.x + driftX + 10.0, 20.0) - 10.0;
-  float z = p.z;
-  float bob = isInsect
-    ? sin(uTime * (3.2 + p.w * 2.5) + p.w * 31.0) * 0.12 + cos(uTime * 1.7 + p.x) * 0.06
-    : sin(uTime * (0.7 + p.w * 0.6) + p.w * 19.0) * 0.08;
-  float y = terrain(vec2(x, z)) + p.y + bob;
-
-  vec3 pos = vec3(x, y, z);
-  vec4 clip = project(pos);
-  float sizePx = isInsect ? mix(2.2, 4.0, fract(p.w * 17.0)) : mix(1.6, 3.6, fract(p.w * 11.0));
+  float x = mod(p.x + uWindPhase * 0.48 + p.w * 12.0 + 10.0, 20.0) - 10.0;
+  float y = terrain(vec2(x, p.z)) + p.y + sin(uTime * (0.7 + p.w * 0.6) + p.w * 19.0) * 0.08;
+  vec4 clip = project(vec3(x, y, p.z));
+  float sizePx = mix(1.6, 3.6, fract(p.w * 11.0));
   clip.xy += corner * (sizePx / uRes) * clip.w * 2.0;
-  vDepth = z;
+  vDepth = p.z;
   gl_Position = clip;
 }
 `;
@@ -491,16 +483,116 @@ out vec4 o;
 void main() {
   float r = length(vQuad);
   if (r > 1.0) discard;
-  bool isInsect = vSeed > 0.78;
-  float soft = pow(1.0 - r, isInsect ? 1.8 : 2.5);
-  float twinkle = 0.55 + 0.45 * sin(uTime * (isInsect ? 9.0 : 2.1) + vSeed * 43.0);
+  float twinkle = 0.55 + 0.45 * sin(uTime * 2.1 + vSeed * 43.0);
   // Pollen glows warm gold in sunlight; fades softly during heavy rain
-  vec3 col = isInsect
-    ? mix(vec3(0.4, 0.36, 0.28), vec3(1.4, 1.05, 0.62), warm())
-    : mix(vec3(0.45, 0.52, 0.42), vec3(1.75, 1.38, 0.68), warm());
+  vec3 col = mix(vec3(0.45, 0.52, 0.42), vec3(1.75, 1.38, 0.68), warm());
   float vis = (1.0 - uRain * 0.8) * (0.35 + 0.65 * uSun) * uDim;
-  float alpha = soft * twinkle * vis * (isInsect ? 0.72 : 0.48) * (1.0 - smoothstep(9.0, 15.0, vDepth));
+  float alpha = pow(1.0 - r, 2.5) * twinkle * vis * 0.48 * (1.0 - smoothstep(9.0, 15.0, vDepth));
   o = vec4(col * alpha, alpha);
+}
+`;
+
+/** Insects dart about in loose clouds that wander over the rows. */
+export const INSECT_VS = /* glsl */ `${HEAD}
+uniform float uFlit, uShown;
+out vec2 vQuad;
+out float vLight;
+
+void main() {
+  float id = float(gl_InstanceID);
+  // The first ones each belong to another cloud, so a few insects are spread out.
+  float cloud = mod(id, 13.0);
+  vec2 c = vec2(hash(vec2(cloud, 3.7)), hash(vec2(cloud, 9.1)));
+  vec3 r = vec3(hash(vec2(id, 1.3)), hash(vec2(id, 5.9)), hash(vec2(id, 7.7)));
+  float z = 1.9 * pow(5.5, fract(cloud * 0.618 + 0.1)) + 0.5 * sin(uFlit * 0.05 + c.x * 40.0);
+  float side = (c.y * 2.0 - 1.0) * (z * uAspect / LENS * 0.92) + 0.5 * sin(uFlit * 0.07 + c.x * 20.0);
+  float speed = 0.7 + r.x * 0.9;
+  vec3 dart = vec3(
+    sin(uFlit * speed + r.y * 40.0) + 0.45 * sin(uFlit * speed * 2.7 + r.z * 30.0),
+    0.6 * sin(uFlit * speed * 1.6 + r.z * 50.0) + 0.3 * sin(uFlit * speed * 3.9 + r.x * 60.0),
+    cos(uFlit * speed * 0.8 + r.x * 40.0));
+  vec3 pos = vec3(side, 0.62 + c.x * 0.30, z) + dart * vec3(0.42, 0.24, 0.40) * (0.5 + r.y);
+  pos.y = max(pos.y, 0.3) + terrain(pos.xz);
+  vec4 clip = project(pos);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  vQuad = corner;
+  float sizePx = clamp(0.0135 * (0.7 + 0.6 * r.z) * LENS / pos.z * uRes.y * 0.5, 1.9, 7.5);
+  clip.xy += corner * (sizePx / uRes) * clip.w * 2.0;
+  // Wings flash as the insect turns.
+  vLight = clamp(uShown - id, 0.0, 1.0) * (0.6 + 0.4 * sin(uTime * (17.0 + 9.0 * r.x) + id));
+  gl_Position = vLight > 0.0 ? clip : vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+export const INSECT_FS = /* glsl */ `${HEAD}
+in vec2 vQuad;
+in float vLight;
+out vec4 o;
+
+void main() {
+  float r = length(vQuad);
+  if (r > 1.0) discard;
+  float a = pow(1.0 - r, 1.3) * vLight * (1.0 - uRain * 0.45) * uDim;
+  vec3 col = mix(vec3(0.30, 0.32, 0.30), vec3(1.7, 1.25, 0.66), warm());
+  o = vec4(col * a, a * 0.8);
+}
+`;
+
+/** Sparrows cross low over the field from left to right, flapping in short bursts. */
+export const SPARROW_VS = /* glsl */ `${HEAD}
+uniform float uSurge;
+out vec2 vP;
+out float vFlap;
+out float vZ;
+
+void main() {
+  float id = float(gl_InstanceID);
+  vec3 r = vec3(hash(vec2(id, 2.3)), hash(vec2(id, 6.1)), hash(vec2(id, 8.9)));
+  float age = uSurge - 0.2 - r.x * 2.6;
+  float z = 4.2 + r.y * 6.5;
+  float edge = z * uAspect / LENS + 0.6;
+  float speed = 3.6 + r.z * 0.9 + 0.12 * edge;
+  float beat = age * (17.0 + 4.0 * r.x) + r.y * 6.0;
+  // Bounding flight: a burst of wing beats lifts the bird, then it folds and sinks.
+  float bout = sin(age * (3.0 + r.y) + r.z * 6.3);
+  float x = -edge + age * speed;
+  float y = 1.05 + 0.75 * r.z + 0.13 * bout + 0.10 * sin(age * 1.1 + r.x * 9.0) + 0.05 * z;
+  vFlap = mix(0.14, sin(beat), smoothstep(-0.45, 0.05, bout));
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  vP = corner;
+  vZ = z;
+  vec4 clip = project(vec3(x, y + terrain(vec2(x, z)), z));
+  float tilt = 0.10 + 0.12 * cos(age * (3.0 + r.y) + r.z * 6.3);
+  vec2 d = vec2(corner.x * cos(tilt) - corner.y * sin(tilt), corner.x * sin(tilt) + corner.y * cos(tilt));
+  clip.xy += d * 0.15 * LENS * vec2(1.0 / uAspect, 1.0);
+  gl_Position = age > 0.0 && x < edge ? clip : vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+export const SPARROW_FS = /* glsl */ `${HEAD}
+in vec2 vP;
+in float vFlap;
+in float vZ;
+out vec4 o;
+
+void main() {
+  vec2 p = vP;
+  float body = 1.0 - length(vec2(p.x + 0.02, p.y) / vec2(0.44, 0.17 + 0.05 * p.x));
+  float head = 1.0 - length((p - vec2(0.40, 0.07)) / vec2(0.15, 0.135));
+  float beak = min(0.60 - p.x, 0.05 - abs(p.y - 0.06) - (p.x - 0.50) * 0.45) * 8.0;
+  if (p.x < 0.48) beak = -1.0;
+  float tail = (0.055 - 0.03 * (p.x + 0.4) - abs(p.y + 0.02 + 0.10 * (p.x + 0.4))) * 9.0;
+  if (p.x > -0.3 || p.x < -0.86) tail = -1.0;
+  float t = (p.y - 0.05) / (vFlap * 0.88);
+  float wing = (mix(0.24, 0.05, t) - abs(p.x - mix(0.05, -0.30, t))) * 5.0;
+  if (t < 0.0 || t > 1.0) wing = -1.0;
+  if (max(max(max(body, head), max(beak, tail)), wing) < 0.0) discard;
+  vec3 skin = mix(vec3(0.34, 0.27, 0.20), vec3(0.15, 0.085, 0.045), smoothstep(-0.08, 0.05, p.y));
+  if (wing > max(body, head)) skin = mix(vec3(0.17, 0.10, 0.055), vec3(0.07, 0.05, 0.04), t);
+  // The low sun is behind them: edges and spread wings let some of it through.
+  float rim = 1.0 - smoothstep(0.0, 0.35, max(max(body, head), wing * 0.5));
+  vec3 col = skin * (uSkyLight * 1.7 + uSunLight * (0.10 + 0.22 * rim));
+  o = vec4(col, vZ);
 }
 `;
 

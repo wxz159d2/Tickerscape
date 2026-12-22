@@ -1,5 +1,6 @@
 import * as G from "@tickerscape/theme-sdk/webgl";
 import type { TravellerParams } from "./index.ts";
+import { Birds, CIRCLING, RISING } from "./birds.ts";
 import { gustFront } from "./gust.ts";
 import { FLECKS, PETALS, Petals } from "./petals.ts";
 import {
@@ -15,7 +16,6 @@ import {
   TRAVELLER_VS,
 } from "./shaders.ts";
 
-const BIRDS = 5;
 /** Exact 1600x900 picture-space rectangles of `traveller.webp` and `foreground.webp`. */
 const TRAVELLER_RECT: [number, number, number, number] = [792.5, 276.25, 668.75, 548.125];
 const FOREGROUND_RECT: [number, number, number, number] = [1174.375, 676.25, 241.25, 138.125];
@@ -42,6 +42,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
   private readonly empty: WebGLVertexArrayObject;
   private readonly wind = new G.WindField();
   private readonly petals = new Petals();
+  private readonly birds = new Birds();
   private time = 0;
 
   constructor(
@@ -69,7 +70,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.figureMesh = new G.MeshGrid(gl, 32, 32);
     this.foregroundMesh = new G.MeshGrid(gl, 16, 12);
-    this.sprites = new G.QuadBatch(gl, PETALS + FLECKS + BIRDS, [4, 4]);
+    this.sprites = new G.QuadBatch(gl, PETALS + FLECKS + CIRCLING + RISING, [4, 4]);
     this.empty = gl.createVertexArray();
   }
 
@@ -98,6 +99,7 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     const front = gustFront(f.event);
     const air = this.wind.step(f.dt, { volatility: wind, calm: f.calm }, f.frozen);
     petals.step(f.dt, wind * (1 - 0.4 * f.calm), sparkle, front);
+    this.birds.step(f.dt, f.params.birds, f.surge);
 
     // A flame: slow breathing, quick flutter, and a short dip when the gust arrives.
     const gust = Math.exp(-(((1080 - front) / 260) ** 2));
@@ -167,17 +169,10 @@ export class TravellerScene implements G.Scene<G.LivingFrame<TravellerParams>> {
     });
     this.foregroundMesh.draw();
 
-    // Pass 5: Distant gliding birds, golden embers, and fluttering petals
+    // Pass 5: Distant birds, golden embers, and fluttering petals
     sprites.reset();
-    if (petals.birds >= 0) {
-      for (let i = 0; i < BIRDS; i += 1) {
-        const side = i === 0 ? 0 : i % 2 ? 1 : -1;
-        const back = Math.ceil(i / 2);
-        const x = 1750 - petals.birds * 1950 + back * 34 + Math.sin(t * 0.7 + i) * 5;
-        const y =
-          petals.birdY + side * back * 13 + Math.sin(t * 0.5 + i * 2) * 5 - petals.birds * 60;
-        sprites.push(x, y, 9, 2, Math.sin(t * (5.2 + i * 0.23) + i * 1.3), 0, 0.75, 0);
-      }
+    for (const b of this.birds.all) {
+      if (b.presence > 0.01) sprites.push(b.x, b.y, b.size, 2, b.wing, 0, b.presence * 0.92, 0);
     }
     for (const fleck of petals.flecks) {
       const glint = Math.max(0, Math.sin(t * (0.8 + (fleck.seed % 1.4)) + fleck.seed * 5));

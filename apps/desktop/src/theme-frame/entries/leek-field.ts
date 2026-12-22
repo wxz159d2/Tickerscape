@@ -8,10 +8,11 @@ import { startThemeFrame } from "../runner.ts";
 void startThemeFrame({
   eventSeconds: 1.4,
   preload: preloadLeekField,
-  draw: (ctx, { params, pulse, ...rest }) =>
+  draw: (ctx, { params, pulse, surge, ...rest }) =>
     renderLeekField(ctx, {
       ...rest,
       params: { ...DEFAULT_LEEK_PARAMS, ...params },
       cutPulse: pulse,
+      surgePulse: surge,
     }),
 });

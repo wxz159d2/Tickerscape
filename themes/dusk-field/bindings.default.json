@@ -21,6 +21,11 @@
       "param": "haze",
       "invert": true,
       "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.volume_pace",
+      "param": "seeds",
+      "smooth": "20s"
     }
   ],
   "events": [
@@ -28,6 +33,13 @@
       "when": "watchlist.strength <= -2",
       "play": "bird_flock",
       "rearm": -1.5
+    },
+    {
+      "when": "watchlist.volume_pace >= 0.75",
+      "play": "volume_surge",
+      "hold": "2m",
+      "rearm": 0.4,
+      "cooldown": "10m"
     }
   ]
 }

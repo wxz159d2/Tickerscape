@@ -12,6 +12,8 @@ export interface StarryLakeFrame {
   waves: number;
   starlight: number;
   mist: number;
+  /** 0..1: how often a small meteor passes. */
+  meteors: number;
   calm: number;
   frozen: boolean;
   meteorShower: number;
@@ -75,7 +77,7 @@ export class StarryLakeScene implements G.Scene<StarryLakeFrame> {
       { volatility: f.waves, calm: f.calm, eventGust: f.meteorShower * 0.25 },
       f.frozen,
     );
-    this.sky.step(dt, f.starlight, f.meteorShower);
+    this.sky.step(dt, f.starlight, f.meteorShower, f.meteors);
 
     const { gl } = this;
     const { segments, alphas } = this.sky.packMeteors();

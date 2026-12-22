@@ -11,7 +11,10 @@
 
   type DemoTheme = "leek-field" | "city-night" | "aquarium" | "ink-flow";
 
-  const initialRoute = typeof window !== "undefined" ? parseHash(window.location.hash) : { page: "overview" as Page, doc: "getting-started" as DocSection };
+  const initialRoute =
+    typeof window !== "undefined"
+      ? parseHash(window.location.hash)
+      : { page: "overview" as Page, doc: "getting-started" as DocSection };
 
   let locale = $state<Locale>("zh-TW");
   let page = $state<Page>(initialRoute.page);
@@ -84,28 +87,34 @@
 
     if (demoTheme === "leek-field") {
       renderLeekField(ctx, {
-        params: { growth: wave, wind: frozen ? 0.1 : 0.4, sunlight: 0.72, rain: 0.08 },
+        params: {
+          growth: wave,
+          wind: frozen ? 0.1 : 0.4,
+          sunlight: 0.72,
+          rain: 0.08,
+          insects: 0.5,
+        },
         timeSec: sec,
         session: "open",
         frozen,
       });
     } else if (demoTheme === "city-night") {
       renderCityNight(ctx, {
-        params: { lights: 0.7, traffic: 0.55, skyGlow: wave, fog: 0.16 },
+        params: { lights: 0.7, traffic: 0.55, skyGlow: wave, fog: 0.16, rain: 0.5 },
         timeSec: sec,
         session: "open",
         frozen,
       });
     } else if (demoTheme === "ink-flow") {
       renderInkFlow(ctx, {
-        params: { flow: 0.45, warmth: wave, streams: 0.7, glow: 0.6 },
+        params: { flow: 0.45, warmth: wave, streams: 0.7, glow: 0.6, drops: 0.5 },
         timeSec: sec,
         session: "open",
         frozen,
       });
     } else {
       renderAquarium(ctx, {
-        params: { activity: 0.55, buoyancy: wave, bubbles: 0.45, clarity: 0.78 },
+        params: { activity: 0.55, buoyancy: wave, bubbles: 0.45, clarity: 0.78, school: 0.5 },
         timeSec: sec,
         session: "open",
         frozen,
@@ -227,11 +236,7 @@
         </a>
       </nav>
 
-      <select
-        class="locale-select"
-        aria-label={t(locale, "settings.language")}
-        bind:value={locale}
-      >
+      <select class="locale-select" aria-label={t(locale, "settings.language")} bind:value={locale}>
         {#each LOCALES as code (code)}
           <option value={code}>{t(locale, `locale.${code}`)}</option>
         {/each}
@@ -369,11 +374,7 @@
         </div>
       </section>
     {:else}
-      <DocsSection
-        {locale}
-        section={docSection}
-        onSelect={(next) => navigate("docs", next)}
-      />
+      <DocsSection {locale} section={docSection} onSelect={(next) => navigate("docs", next)} />
     {/if}
   </main>
 

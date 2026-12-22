@@ -25,7 +25,7 @@ import { deepReef } from "@tickerscape/theme-deep-reef";
 import { duskField } from "@tickerscape/theme-dusk-field";
 import { glowPond } from "@tickerscape/theme-glow-pond";
 import { traveller } from "@tickerscape/theme-traveller";
-import type { LivingTheme } from "@tickerscape/theme-sdk/webgl";
+import { SURGE_SECONDS, takeGpuFrameMs, type LivingTheme } from "@tickerscape/theme-sdk/webgl";
 import { computeGridMotionDiff, type MotionDiffReport } from "@tickerscape/theme-sdk";
 
 type PresetId = "crash" | "flat" | "rally" | "closed";
@@ -33,6 +33,8 @@ type AspectId = "16:9" | "16:10" | "21:9" | "32:9" | "9:16";
 
 interface InspectorTheme {
   id: string;
+  /** The param that follows the market's volume. */
+  volumeParam: string;
   eventSeconds: number;
   preload?: () => Promise<void>;
   presetParams: Record<PresetId, Record<string, number>>;
@@ -44,6 +46,7 @@ interface InspectorTheme {
       session: SessionState;
       frozen: boolean;
       pulse: number;
+      surge: number;
     },
   ) => void;
 }
@@ -56,20 +59,21 @@ const ASPECTS: Record<AspectId, [number, number]> = {
   "9:16": [450, 800],
 };
 
-/** Living picture themes list their params in one order: mood, motion, amount, haze. */
+/** Living picture themes list their params in one order: mood, motion, amount, haze, volume. */
 function living<P extends { [K in keyof P]: number }>(theme: LivingTheme<P>): InspectorTheme {
   const names = Object.keys(theme.defaults);
   const preset = (...values: number[]) =>
     Object.fromEntries(names.map((name, i) => [name, values[i]!]));
   return {
     id: theme.id,
+    volumeParam: names[4]!,
     eventSeconds: theme.eventSeconds,
     preload: theme.preload,
     presetParams: {
-      crash: preset(0.06, 0.85, 0.15, 0.85),
+      crash: preset(0.06, 0.85, 0.15, 0.85, 0.5),
       flat: { ...theme.defaults },
-      rally: preset(0.95, 0.45, 0.95, 0.1),
-      closed: preset(0.5, 0.2, 0.5, 0.35),
+      rally: preset(0.95, 0.45, 0.95, 0.1, 0.5),
+      closed: preset(0.5, 0.2, 0.5, 0.35, 0.5),
     },
     draw: (ctx, { params, ...rest }) =>
       theme.render(ctx, { ...rest, params: params as Record<string, number> }),
@@ -83,6 +87,7 @@ const THEMES: InspectorTheme[] = [
   living(deepReef),
   {
     id: "starry-lake",
+    volumeParam: "meteors",
     eventSeconds: 5.5,
     preload: preloadStarryLake,
     presetParams: {
@@ -100,6 +105,7 @@ const THEMES: InspectorTheme[] = [
   },
   {
     id: "city-night",
+    volumeParam: "rain",
     eventSeconds: 6,
     preload: preloadCityNight,
     presetParams: {
@@ -108,15 +114,17 @@ const THEMES: InspectorTheme[] = [
       rally: { lights: 0.92, traffic: 0.72, skyGlow: 0.92, fog: 0.12 },
       closed: { lights: 0.35, traffic: 0.25, skyGlow: 0.45, fog: 0.35 },
     },
-    draw: (ctx, { params, pulse, ...rest }) =>
+    draw: (ctx, { params, pulse, surge, ...rest }) =>
       renderCityNight(ctx, {
         ...rest,
         params: { ...DEFAULT_CITY_PARAMS, ...params },
         fireworksPulse: pulse,
+        surgePulse: surge,
       }),
   },
   {
     id: "aquarium",
+    volumeParam: "school",
     eventSeconds: 1.4,
     preload: preloadAquarium,
     presetParams: {
@@ -125,15 +133,17 @@ const THEMES: InspectorTheme[] = [
       rally: { activity: 0.78, buoyancy: 0.9, clarity: 0.92, bubbles: 0.88 },
       closed: { activity: 0.32, buoyancy: 0.5, clarity: 0.6, bubbles: 0.35 },
     },
-    draw: (ctx, { params, pulse, ...rest }) =>
+    draw: (ctx, { params, pulse, surge, ...rest }) =>
       renderAquarium(ctx, {
         ...rest,
         params: { ...DEFAULT_AQUARIUM_PARAMS, ...params },
         feedPulse: pulse,
+        surgePulse: surge,
       }),
   },
   {
     id: "leek-field",
+    volumeParam: "insects",
     eventSeconds: 1.4,
     preload: preloadLeekField,
     presetParams: {
@@ -142,15 +152,17 @@ const THEMES: InspectorTheme[] = [
       rally: { growth: 0.94, wind: 0.42, sunlight: 0.95, rain: 0.05 },
       closed: { growth: 0.5, wind: 0.22, sunlight: 0.5, rain: 0.15 },
     },
-    draw: (ctx, { params, pulse, ...rest }) =>
+    draw: (ctx, { params, pulse, surge, ...rest }) =>
       renderLeekField(ctx, {
         ...rest,
         params: { ...DEFAULT_LEEK_PARAMS, ...params },
         cutPulse: pulse,
+        surgePulse: surge,
       }),
   },
   {
     id: "ink-flow",
+    volumeParam: "drops",
     eventSeconds: 2,
     presetParams: {
       crash: { flow: 0.85, warmth: 0.1, streams: 0.25, glow: 0.15 },
@@ -158,11 +170,12 @@ const THEMES: InspectorTheme[] = [
       rally: { flow: 0.75, warmth: 0.92, streams: 0.9, glow: 0.9 },
       closed: { flow: 0.3, warmth: 0.5, streams: 0.45, glow: 0.4 },
     },
-    draw: (ctx, { params, pulse, ...rest }) =>
+    draw: (ctx, { params, pulse, surge, ...rest }) =>
       renderInkFlow(ctx, {
         ...rest,
         params: { ...DEFAULT_INK_PARAMS, ...params },
         bloomPulse: pulse,
+        surgePulse: surge,
       }),
   },
 ];
@@ -171,6 +184,8 @@ const themeSelect = document.getElementById("theme-select") as HTMLSelectElement
 const aspectSelect = document.getElementById("aspect-select") as HTMLSelectElement;
 const presetSelect = document.getElementById("preset-select") as HTMLSelectElement;
 const eventBtn = document.getElementById("event-btn") as HTMLButtonElement;
+const volumeInput = document.getElementById("volume-input") as HTMLInputElement;
+const surgeBtn = document.getElementById("surge-btn") as HTMLButtonElement;
 const freezeBtn = document.getElementById("freeze-btn") as HTMLButtonElement;
 const measureBtn = document.getElementById("measure-btn") as HTMLButtonElement;
 const freezeTestBtn = document.getElementById("freeze-test-btn") as HTMLButtonElement;
@@ -212,6 +227,8 @@ let activeTheme = THEMES[0]!;
 let activePreset: PresetId = "flat";
 let frozen = false;
 let pulse = 0;
+let surge = 0;
+let volume = 0.5;
 let timeSec = 0;
 let lastTs = performance.now();
 let lastDiff: MotionDiffReport | null = null;
@@ -242,7 +259,7 @@ function setPreset(preset: PresetId): void {
 
 function setFrozen(next: boolean): void {
   frozen = next;
-  if (frozen) pulse = 0;
+  if (frozen) pulse = surge = 0;
   freezeBtn.textContent = `Freeze: ${frozen ? "ON" : "OFF"}`;
   freezeBtn.classList.toggle("active", frozen);
 }
@@ -395,28 +412,53 @@ async function record20s(): Promise<void> {
   );
 }
 
-function tick(now: number): void {
-  const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
-  lastTs = now;
+function draw(dt: number): void {
   if (!frozen) {
     timeSec += dt;
     pulse = Math.max(0, pulse - dt / activeTheme.eventSeconds);
+    surge = Math.max(0, surge - dt / SURGE_SECONDS);
   }
   const session: SessionState = activePreset === "closed" ? "closed" : "open";
-  const params = activeTheme.presetParams[activePreset];
+  const params = {
+    ...activeTheme.presetParams[activePreset],
+    [activeTheme.volumeParam]: volume,
+  };
 
   const t0 = performance.now();
-  activeTheme.draw(ctx, { params, timeSec, session, frozen, pulse });
+  activeTheme.draw(ctx, { params, timeSec, session, frozen, pulse, surge });
   const elapsed = performance.now() - t0;
   frameTimesMs.push(elapsed);
   if (frameTimesMs.length > 180) frameTimesMs.shift();
+}
 
+function tick(now: number): void {
+  const dt = Math.min(0.1, Math.max(0, (now - lastTs) / 1000));
+  lastTs = now;
+  draw(dt);
   requestAnimationFrame(tick);
+}
+
+/** Median GPU milliseconds per frame over `seconds`, as the browser reports them. */
+async function measureGpu(seconds = 4): Promise<{ medianMs: number; samples: number }> {
+  const samples: number[] = [];
+  const until = performance.now() + seconds * 1000;
+  while (performance.now() < until) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const ms = takeGpuFrameMs(canvas);
+    if (ms !== null) samples.push(ms);
+  }
+  samples.sort((a, b) => a - b);
+  const medianMs = Number((samples[samples.length >> 1] ?? 0).toFixed(2));
+  return { medianMs, samples: samples.length };
 }
 
 themeSelect.addEventListener("change", () => void selectTheme(themeSelect.value));
 aspectSelect.addEventListener("change", () => applyAspect(aspectSelect.value as AspectId));
 presetSelect.addEventListener("change", () => setPreset(presetSelect.value as PresetId));
+volumeInput.addEventListener("input", () => (volume = Number(volumeInput.value)));
+surgeBtn.addEventListener("click", () => {
+  if (!frozen) surge = 1;
+});
 eventBtn.addEventListener("click", () => {
   if (!frozen) pulse = 1;
 });
@@ -434,6 +476,12 @@ declare global {
       applyAspect: (aspect: AspectId) => void;
       setFrozen: (on: boolean) => void;
       triggerEvent: () => void;
+      setVolume: (value: number) => void;
+      triggerSurge: () => void;
+      setSize: (width: number, height: number) => void;
+      measureGpu: typeof measureGpu;
+      /** Advances the picture without waiting, then draws once. */
+      advance: (seconds: number) => void;
       measure2s: typeof measure2s;
       runFreezeTest: typeof runFreezeTest;
     };
@@ -447,6 +495,21 @@ window.__MOTION_INSPECTOR__ = {
   setFrozen,
   triggerEvent: () => {
     if (!frozen) pulse = 1;
+  },
+  setVolume: (value) => {
+    volume = value;
+    volumeInput.value = String(value);
+  },
+  triggerSurge: () => {
+    if (!frozen) surge = 1;
+  },
+  setSize: (width, height) => {
+    canvas.width = overlay.width = width;
+    canvas.height = overlay.height = height;
+  },
+  measureGpu,
+  advance: (seconds) => {
+    for (let left = seconds; left > 0; left -= 1 / 30) draw(1 / 30);
   },
   measure2s,
   runFreezeTest,

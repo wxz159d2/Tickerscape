@@ -24,12 +24,21 @@
       "name": "clouds",
       "description": "How high the sea of clouds stands in the valley",
       "default": 0.35
+    },
+    {
+      "name": "birds",
+      "description": "Birds circling over the valley",
+      "default": 0.5
     }
   ],
   "events": [
     {
       "name": "petal_gust",
       "description": "A strong gust crosses the hill and carries petals"
+    },
+    {
+      "name": "volume_surge",
+      "description": "A large flock rises from behind the hills"
     }
   ]
 }

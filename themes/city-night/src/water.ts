@@ -1,10 +1,14 @@
 // Drops on the glass. x runs 0..aspect and y 0..1 from the bottom; radii share that scale.
-import { createRng, mix } from "@tickerscape/theme-sdk/webgl";
+import { createRng, mix, surgeLevel } from "@tickerscape/theme-sdk/webgl";
 
-const BEADS = 4200;
-const BIG = 330;
+const BEADS = 5400;
+const BIG = 640;
 export const DROP_COUNT = BEADS + BIG;
 export const MAX_RADIUS = 0.024;
+
+/** Share of the drops that a given amount of rain keeps on the glass. */
+const beadShare = (rain: number) => mix(0.06, 1, Math.pow(rain, 0.75));
+const bigShare = (rain: number) => mix(0.03, 1, Math.pow(rain, 1.1));
 
 /** Two drops can touch only within 2 * MAX_RADIUS, so neighbouring cells are enough. */
 const CELL = MAX_RADIUS * 2;
@@ -20,6 +24,8 @@ export interface Drop {
   seed: number;
   speed: number;
   big: boolean;
+  /** 0..1: the drop stays on the glass while the share is above this. */
+  order: number;
   /** Size factor; small beads grow in from 0 to 1. */
   age: number;
   hold: number;
@@ -33,11 +39,17 @@ export class Water {
   private nextBead = 0;
   private readonly columns: number;
   private cells: Drop[][] = [];
+  /** Drops still to hit the glass, below one. */
+  private hits = 0;
 
   constructor(aspect: number) {
     this.aspect = aspect;
     this.columns = Math.ceil(aspect / CELL) + 2;
     this.drops = Array.from({ length: DROP_COUNT }, (_, i) => this.create(i >= BEADS));
+    this.drops.forEach((d, i) => {
+      d.order = i < BEADS ? i / BEADS : (i - BEADS) / BIG;
+      if (d.order >= (d.big ? bigShare(0.5) : beadShare(0.5))) d.age = 0;
+    });
   }
 
   private create(big: boolean): Drop {
@@ -50,26 +62,52 @@ export class Water {
       seed: r(),
       speed: 0,
       big,
+      order: 0,
       age: big ? 1 : r(),
       hold: r() * 14,
       trail: 0,
     };
   }
 
-  advance(dt: number, rain: number): void {
+  /** `surge` is the time since a sudden shower began, or -1. */
+  advance(dt: number, amount: number, surge = -1): void {
     if (dt <= 0) return;
+    const shower = surgeLevel(surge, 0.5, 5);
+    const rain = Math.max(amount, shower);
+    const beads = beadShare(rain);
+    const bigs = bigShare(rain);
+    const grow = dt * mix(mix(0.25, 1, rain), 4, shower);
     this.sortIntoCells();
     for (const d of this.drops) {
-      if (d.age < 1) d.age = Math.min(1, d.age + dt * 0.5);
-      if (!d.big) continue;
-      if (d.speed > 0) {
-        this.slide(d, dt);
+      // Drops the rain no longer feeds dry up slowly.
+      if (d.order >= (d.big ? bigs : beads) && d.speed <= 0) {
+        d.age = Math.max(0, d.age - dt * 0.12);
         continue;
       }
-      d.hold -= dt * mix(0.4, 2.2, rain) * (d.r / 0.011);
+      if (d.age < 1) d.age = Math.min(1, d.age + grow);
+      if (!d.big) continue;
+      if (d.speed > 0) {
+        this.slide(d, dt * mix(0.85, 1.3, rain));
+        continue;
+      }
+      d.hold -= dt * mix(0.25, 3.4, rain) * (d.r / 0.011);
       if (d.r < 0.018) d.r += dt * 0.00007 * mix(0.5, 2, rain);
       if (d.hold <= 0 && d.r > 0.0085) d.speed = 0.02;
     }
+    this.hits += dt * (90 * Math.pow(rain, 3) + 260 * shower);
+    for (; this.hits >= 1; this.hits -= 1) this.hit(shower);
+  }
+
+  /** A fresh drop strikes the glass; in a shower the heavy ones run at once. */
+  private hit(shower: number): void {
+    const r = this.random;
+    const big = r() < mix(0.04, 0.12, shower);
+    const d = this.drops[big ? BEADS + Math.floor(r() * BIG) : Math.floor(r() * BEADS)];
+    if (!d || d.speed > 0) return;
+    Object.assign(d, this.create(big), { order: d.order, age: 0.45 });
+    if (!big) return;
+    d.r = mix(0.009, 0.017, r());
+    d.hold = r() < shower ? 0 : r() * 4;
   }
 
   /** Stick and slip: a drop speeds up, catches on the glass, then runs again. */
@@ -93,7 +131,7 @@ export class Water {
       d.hold = 6 + r() * 12;
     }
     if (d.y < -0.05) {
-      Object.assign(d, this.create(true), { y: 0.5 + r() * 0.6, age: 0 });
+      Object.assign(d, this.create(true), { order: d.order, y: 0.5 + r() * 0.6, age: 0 });
       d.r *= 0.6;
     }
   }
@@ -138,11 +176,18 @@ export class Water {
   private swallow(d: Drop): void {
     for (const other of this.near(d)) {
       const dy = other.y - d.y;
-      if (other === d || other.r > d.r || Math.abs(dy) > d.r * 1.5 || dy > d.r * 0.4) continue;
+      if (
+        other === d ||
+        other.age <= 0 ||
+        other.r > d.r ||
+        Math.abs(dy) > d.r * 1.5 ||
+        dy > d.r * 0.4
+      )
+        continue;
       const dx = other.x - d.x;
       if (dx * dx + dy * dy > (d.r + other.r) ** 2) continue;
       d.r = Math.min(MAX_RADIUS, Math.cbrt(d.r ** 3 + other.r ** 3 * 0.5));
-      Object.assign(other, this.create(other.big), { age: 0 });
+      Object.assign(other, this.create(other.big), { order: other.order, age: 0 });
     }
   }
 }

@@ -8,11 +8,12 @@
     ThemeRotation,
   } from "@tickerscape/contracts";
   import { REPLAY_SCENARIOS, sampleReplay } from "@tickerscape/theme-sdk";
-  import { renderLeekField } from "@tickerscape/theme-leek-field";
-  import { renderCityNight } from "@tickerscape/theme-city-night";
-  import { renderAquarium } from "@tickerscape/theme-aquarium";
-  import { renderInkFlow } from "@tickerscape/theme-ink-flow";
-  import { renderStarryLake } from "@tickerscape/theme-starry-lake";
+  import { SURGE_EVENT, SURGE_SECONDS } from "@tickerscape/theme-sdk/webgl";
+  import { DEFAULT_LEEK_PARAMS, renderLeekField } from "@tickerscape/theme-leek-field";
+  import { DEFAULT_CITY_PARAMS, renderCityNight } from "@tickerscape/theme-city-night";
+  import { DEFAULT_AQUARIUM_PARAMS, renderAquarium } from "@tickerscape/theme-aquarium";
+  import { DEFAULT_INK_PARAMS, renderInkFlow } from "@tickerscape/theme-ink-flow";
+  import { DEFAULT_STARRY_LAKE_PARAMS, renderStarryLake } from "@tickerscape/theme-starry-lake";
   import { glowPond } from "@tickerscape/theme-glow-pond";
   import { traveller } from "@tickerscape/theme-traveller";
   import { duskField } from "@tickerscape/theme-dusk-field";
@@ -39,7 +40,7 @@
   const t = (key: string, values?: Record<string, string | number>) =>
     formatMessage(locale, key, values);
 
-  /** Their params are listed in one order: mood, motion, amount, haze. */
+  /** Their params are listed in one order: mood, motion, amount, haze, volume. */
   const LIVING = {
     "glow-pond": glowPond,
     traveller,
@@ -56,10 +57,17 @@
     id: ThemeId;
     keyPrefix: string;
     eventName: string;
+    /** False for a theme that shows volume without a surge event. */
+    hasSurge?: false;
   }
 
   const THEMES: ThemeMeta[] = [
-    { id: "starry-lake", keyPrefix: "theme.starryLake", eventName: "meteor_shower" },
+    {
+      id: "starry-lake",
+      keyPrefix: "theme.starryLake",
+      eventName: "meteor_shower",
+      hasSurge: false,
+    },
     { id: "glow-pond", keyPrefix: "theme.glowPond", eventName: "lily_bloom" },
     { id: "traveller", keyPrefix: "theme.traveller", eventName: "petal_gust" },
     { id: "dusk-field", keyPrefix: "theme.duskField", eventName: "bird_flock" },
@@ -78,6 +86,8 @@
     wind: number;
     light: number;
     weather: number;
+    /** 0.5 is the usual volume for the time of day. */
+    volume: number;
     session: SessionState;
   }
 
@@ -94,6 +104,7 @@
       wind: 0.55,
       light: 0.92,
       weather: 0.08,
+      volume: 0.8,
       session: "open",
     },
     flat: {
@@ -102,6 +113,7 @@
       wind: 0.32,
       light: 0.58,
       weather: 0.28,
+      volume: 0.5,
       session: "open",
     },
     crash: {
@@ -110,9 +122,19 @@
       wind: 0.82,
       light: 0.22,
       weather: 0.88,
+      volume: 0.88,
       session: "open",
     },
-    closed: { mood: 0.5, energy: 0.16, wind: 0.18, light: 0.5, weather: 0.25, session: "closed" },
+    // Without trades there is no volume signal, and the param rests in the middle.
+    closed: {
+      mood: 0.5,
+      energy: 0.16,
+      wind: 0.18,
+      light: 0.5,
+      weather: 0.25,
+      volume: 0.5,
+      session: "closed",
+    },
   };
 
   let selected = $state<ThemeId>("starry-lake");
@@ -136,6 +158,7 @@
   let scenario = $state<"rally-day" | "crash-day" | "sideways-day">("rally-day");
   let frozen = $state(false);
   let eventPulse = $state(0);
+  let surgePulse = $state(0);
   let canvasEl = $state<HTMLCanvasElement | null>(null);
 
   let rafId = 0;
@@ -144,6 +167,10 @@
 
   function triggerEvent(): void {
     eventPulse = 1;
+  }
+
+  function triggerSurge(): void {
+    surgePulse = 1;
   }
 
   async function applySelectedTheme(): Promise<void> {
@@ -246,6 +273,7 @@
       wind: sample.params.wind ?? 0.3,
       light: sample.params.light ?? 0.6,
       weather: sample.params.weather ?? 0.2,
+      volume: sample.params.volume ?? 0.5,
       session: sample.session,
     };
   }
@@ -253,22 +281,52 @@
   function themeParamsFromSample(id: ThemeId, s: StaticMoodPreset): Record<string, number> {
     if (isLiving(id)) {
       const theme = LIVING[id];
-      const values = [s.mood, s.energy, s.light, s.weather];
+      const values = [s.mood, s.energy, s.light, s.weather, s.volume];
       return Object.fromEntries(Object.keys(theme.defaults).map((name, i) => [name, values[i]!]));
     }
     if (id === "leek-field") {
-      return { growth: s.mood, wind: s.wind, sunlight: s.light, rain: s.weather };
+      return {
+        growth: s.mood,
+        wind: s.wind,
+        sunlight: s.light,
+        rain: s.weather,
+        insects: s.volume,
+      };
     }
     if (id === "city-night") {
-      return { lights: s.light, traffic: s.energy, skyGlow: s.mood, fog: s.weather };
+      return {
+        lights: s.light,
+        traffic: s.energy,
+        skyGlow: s.mood,
+        fog: s.weather,
+        rain: s.volume,
+      };
     }
     if (id === "ink-flow") {
-      return { flow: s.energy, warmth: s.mood, streams: s.light, glow: 1 - s.weather };
+      return {
+        flow: s.energy,
+        warmth: s.mood,
+        streams: s.light,
+        glow: 1 - s.weather,
+        drops: s.volume,
+      };
     }
     if (id === "starry-lake") {
-      return { clarity: s.mood, waves: s.energy, starlight: s.light, mist: s.weather };
+      return {
+        clarity: s.mood,
+        waves: s.energy,
+        starlight: s.light,
+        mist: s.weather,
+        meteors: s.volume,
+      };
     }
-    return { activity: s.energy, buoyancy: s.mood, bubbles: s.wind, clarity: s.light };
+    return {
+      activity: s.energy,
+      buoyancy: s.mood,
+      bubbles: s.wind,
+      clarity: s.light,
+      school: s.volume,
+    };
   }
 
   async function previewStateOnWallpaper(): Promise<void> {
@@ -282,11 +340,13 @@
       }
       const sample = resolveSample(performance.now());
       const params = themeParamsFromSample(selected, sample);
-      const res = await setWallpaperPreview(
-        params,
-        180,
-        eventPulse > 0.2 ? activeMeta.eventName : null,
-      );
+      const event =
+        surgePulse > Math.max(0.2, eventPulse)
+          ? SURGE_EVENT
+          : eventPulse > 0.2
+            ? activeMeta.eventName
+            : null;
+      const res = await setWallpaperPreview(params, 180, event);
       wallpaperPreviewUntil = res.expiresAt;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -337,55 +397,44 @@
     if (eventPulse > 0) {
       eventPulse = Math.max(0, eventPulse - dt * 0.75);
     }
+    if (surgePulse > 0) surgePulse = Math.max(0, surgePulse - dt / SURGE_SECONDS);
 
-    const { mood, energy, wind, light, weather, session } = resolveSample(nowMs);
+    const sample = resolveSample(nowMs);
     const timeSec = (nowMs - startMs) / 1000;
+    const params = themeParamsFromSample(selected, sample);
+    const rest = { timeSec, session: sample.session, frozen, surgePulse };
 
     if (isLiving(selected)) {
-      const theme = LIVING[selected];
-      const values = [mood, energy, light, weather];
-      const params = Object.fromEntries(
-        Object.keys(theme.defaults).map((name, i) => [name, values[i]!]),
-      );
-      theme.render(ctx, { params, timeSec, session, frozen, pulse: eventPulse });
+      const { surgePulse: surge, ...common } = rest;
+      LIVING[selected].render(ctx, { params, ...common, pulse: eventPulse, surge });
     } else if (selected === "leek-field") {
       renderLeekField(ctx, {
-        params: { growth: mood, wind, sunlight: light, rain: weather },
-        timeSec,
-        session,
-        frozen,
+        params: { ...DEFAULT_LEEK_PARAMS, ...params },
+        ...rest,
         cutPulse: eventPulse,
       });
     } else if (selected === "city-night") {
       renderCityNight(ctx, {
-        params: { lights: light, traffic: energy, skyGlow: mood, fog: weather },
-        timeSec,
-        session,
-        frozen,
+        params: { ...DEFAULT_CITY_PARAMS, ...params },
+        ...rest,
         fireworksPulse: eventPulse,
       });
     } else if (selected === "ink-flow") {
       renderInkFlow(ctx, {
-        params: { flow: energy, warmth: mood, streams: light, glow: 1 - weather },
-        timeSec,
-        session,
-        frozen,
+        params: { ...DEFAULT_INK_PARAMS, ...params },
+        ...rest,
         bloomPulse: eventPulse,
       });
     } else if (selected === "starry-lake") {
       renderStarryLake(ctx, {
-        params: { clarity: mood, waves: energy, starlight: light, mist: weather },
-        timeSec,
-        session,
-        frozen,
+        params: { ...DEFAULT_STARRY_LAKE_PARAMS, ...params },
+        ...rest,
         meteorShowerPulse: eventPulse,
       });
     } else {
       renderAquarium(ctx, {
-        params: { activity: energy, buoyancy: mood, bubbles: wind, clarity: light },
-        timeSec,
-        session,
-        frozen,
+        params: { ...DEFAULT_AQUARIUM_PARAMS, ...params },
+        ...rest,
         feedPulse: eventPulse,
       });
     }
@@ -509,6 +558,7 @@
             onclick={() => {
               selected = item.id;
               eventPulse = 0;
+              surgePulse = 0;
             }}
           >
             <div class="item-top">
@@ -655,6 +705,12 @@
             {t("theme.gallery.triggerEvent")}
           </button>
 
+          {#if activeMeta.hasSurge !== false}
+            <button type="button" class="btn-secondary" onclick={triggerSurge}>
+              {t("theme.gallery.triggerSurge")}
+            </button>
+          {/if}
+
           <button
             type="button"
             class="btn-secondary"
@@ -705,6 +761,10 @@
         <div class="guide-item">
           <dt>{t("theme.guide.volatility")}</dt>
           <dd>{t(`${activeMeta.keyPrefix}.guide.volatility`)}</dd>
+        </div>
+        <div class="guide-item">
+          <dt>{t("theme.guide.volume")}</dt>
+          <dd>{t(`${activeMeta.keyPrefix}.guide.volume`)}</dd>
         </div>
         <div class="guide-item">
           <dt>{t("theme.guide.event")}</dt>

@@ -397,7 +397,7 @@ void main() {
     float a = smoothstep(0.16, 0.06, abs(vP.y - wing) / (1.1 - 0.7 * x)) * smoothstep(1.0, 0.9, x);
     a = max(a, smoothstep(0.26, 0.14, length(vP * vec2(0.9, 1.6) + vec2(0.0, 0.16))));
     a *= vLook.z * open;
-    o = vec4(tsLinearToSrgb(sky(vec3(0.050, 0.060, 0.085))) * a, a);
+    o = vec4(tsLinearToSrgb(sky(vec3(0.035, 0.042, 0.065))) * a, a);
     return;
   }
   if (vPlace.w > 0.5) {

@@ -25,6 +25,7 @@ const RINGS = 22;
 const SEGMENTS = 56;
 const SNOW = 130;
 const BUBBLES = 24;
+const PLANKTON = 460;
 const RIBBON_FLOATS = 8;
 /** Two edges per node and two extra corners to jump to the next chain. */
 const RIBBON_VERTICES = CHAINS * (NODES * 2 + 2);
@@ -49,6 +50,7 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
   private readonly ribbon: G.Program;
   private readonly sprite: G.Program;
   private readonly sprites: G.QuadBatch;
+  private readonly specks: G.QuadBatch;
   private readonly empty: WebGLVertexArrayObject;
   private readonly bellMesh: WebGLVertexArrayObject;
   private readonly ribbonMesh: WebGLVertexArrayObject;
@@ -56,6 +58,11 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
   private readonly ribbons = new Float32Array(RIBBON_VERTICES * RIBBON_FLOATS);
   private readonly jellies = new Jellies();
   private readonly snow: Drop[];
+  private readonly plankton: Drop[];
+  /** Accumulated, so a change of speed never makes plankton jump. */
+  private drift = 0;
+  /** The same for their flicker. */
+  private twinkle = 0;
   private readonly rng = G.createRng(8);
   private time = 0;
   private swell = 0;
@@ -77,6 +84,7 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
     this.ribbon = G.createProgram(gl, RIBBON_FS, RIBBON_VS);
     this.sprite = G.createProgram(gl, SPRITE_FS, SPRITE_VS);
     this.sprites = new G.QuadBatch(gl, SNOW + BUBBLES + MAX_JELLIES + 1, [4, 4]);
+    this.specks = new G.QuadBatch(gl, PLANKTON, [4, 4]);
     this.empty = gl.createVertexArray();
 
     this.bellMesh = gl.createVertexArray();
@@ -110,6 +118,12 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
       x: rng() * 1600,
       y: rng() * 900,
       z: 2.2 + rng() ** 1.4 * 14,
+      seed: rng() * 100,
+    }));
+    this.plankton = Array.from({ length: PLANKTON }, () => ({
+      x: rng() * 1600,
+      y: rng() * 900,
+      z: 2.4 + rng() ** 1.3 * 11,
       seed: rng() * 100,
     }));
   }
@@ -187,6 +201,32 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, RIBBON_VERTICES);
   }
 
+  /** Glowing plankton: more of it, quicker and flickering as volume grows. */
+  private fillPlankton(amount: number, surge: number): void {
+    const { specks, twinkle, swell, drift } = this;
+    specks.reset();
+    const count = 8 + Math.pow(amount, 1.7) * (PLANKTON - 8);
+    // A surge is a wave of light that crosses from left to right.
+    const front = surge < 0 ? -9999 : -350 + surge * 245;
+    this.plankton.forEach((d, i) => {
+      const k = 6 / d.z;
+      const x =
+        wrap(
+          d.x + Math.sin(swell * 0.6 + d.seed) * 34 * k + drift * (0.6 + (d.seed % 0.8)) * k,
+          1640,
+        ) - 20;
+      const y =
+        wrap(d.y - drift * 0.22 * k + Math.sin(drift * 0.05 + d.seed * 3) * 24 * k, 940) - 20;
+      const far = (x - front) / (x > front ? 130 : 330);
+      const wave = Math.exp(-far * far);
+      const here = Math.max(Math.min(1, Math.max(0, count - i)), wave);
+      if (here < 0.02) return;
+      const flash = Math.max(0, Math.sin(twinkle * (0.6 + (d.seed % 0.9)) + d.seed * 7));
+      const glow = here * (0.24 + 0.76 * flash * flash) * (0.6 + wave * 1.1);
+      specks.push(x, y, (3.2 + 4.2 * k) * (1 + wave * 0.4), 4, d.seed, 0, glow, d.z);
+    });
+  }
+
   private fillSprites(shown: Jelly[]): void {
     const { sprites, time: t, swell } = this;
     sprites.reset();
@@ -236,6 +276,8 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
     const { light, jellies, murk } = f.params;
     const swell = f.params.swell * (1 - 0.35 * f.calm);
     this.step(f.dt);
+    this.drift += f.dt * (5 + f.params.plankton * 30);
+    this.twinkle += f.dt * (0.7 + f.params.plankton * 1.9);
     this.swell += f.dt * (0.6 + swell * 0.9);
     this.jellies.step(f.dt, jellies, swell, f.event, 1 - light);
 
@@ -287,5 +329,12 @@ export class DeepReefScene implements G.Scene<G.LivingFrame<DeepReefParams>> {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, RINGS * ((SEGMENTS + 1) * 2 + 2));
     }
     gl.disable(gl.BLEND);
+
+    // Last: this many quads right after the full-screen reef make that pass
+    // 2 ms slower on integrated chips, whatever their size.
+    this.fillPlankton(f.params.plankton, f.surge);
+    this.specks.upload();
+    G.use(gl, this.sprite, null, shared);
+    this.specks.draw();
   }
 }

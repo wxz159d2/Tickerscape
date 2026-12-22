@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLivingTheme, EventClock } from "./picture-theme.ts";
 import { frameAround } from "./plate.ts";
+import { SURGE_SECONDS, surgeLevel, surgeTime } from "./surge.ts";
 import { createSceneRenderer } from "./view.ts";
 
 function fakeContext() {
@@ -23,6 +24,18 @@ describe("scene renderer", () => {
     for (let i = 0; i < 3; i += 1) draw(ctx, i / 30, () => ({}));
     expect(load).toHaveBeenCalledTimes(1);
     expect(fillRect).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("volume surge", () => {
+  it("turns the falling pulse into seconds and a smooth envelope", () => {
+    expect(surgeTime(0)).toBe(-1);
+    expect(surgeTime(1)).toBe(0);
+    expect(surgeTime(0.5)).toBeCloseTo(SURGE_SECONDS / 2);
+    expect(surgeLevel(-1)).toBe(0);
+    expect(surgeLevel(0)).toBe(0);
+    expect(surgeLevel(3)).toBe(1);
+    expect(surgeLevel(SURGE_SECONDS)).toBe(0);
   });
 });
 

@@ -5,10 +5,40 @@
   "entry": "index.html",
   "defaultFps": 30,
   "params": [
-    { "name": "growth", "description": "Stalk height and lushness", "default": 0.5 },
-    { "name": "wind", "description": "Breeze sway strength and speed", "default": 0.3 },
-    { "name": "sunlight", "description": "Sky warmth and sun glow", "default": 0.65 },
-    { "name": "rain", "description": "Raindrop intensity and cloud mist", "default": 0.15 }
+    {
+      "name": "growth",
+      "description": "Stalk height and lushness",
+      "default": 0.5
+    },
+    {
+      "name": "wind",
+      "description": "Breeze sway strength and speed",
+      "default": 0.3
+    },
+    {
+      "name": "sunlight",
+      "description": "Sky warmth and sun glow",
+      "default": 0.65
+    },
+    {
+      "name": "rain",
+      "description": "Raindrop intensity and cloud mist",
+      "default": 0.15
+    },
+    {
+      "name": "insects",
+      "description": "Insects over the field: a few, or whole swarms",
+      "default": 0.5
+    }
   ],
-  "events": [{ "name": "sickle_cut", "description": "Harvest sweep across the meadow" }]
+  "events": [
+    {
+      "name": "sickle_cut",
+      "description": "Harvest sweep across the meadow"
+    },
+    {
+      "name": "volume_surge",
+      "description": "A flock of sparrows crosses the field"
+    }
+  ]
 }

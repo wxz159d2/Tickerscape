@@ -24,12 +24,21 @@
       "name": "murk",
       "description": "How cloudy the water is",
       "default": 0.3
+    },
+    {
+      "name": "plankton",
+      "description": "Glowing plankton: sparse, or dense and flickering",
+      "default": 0.5
     }
   ],
   "events": [
     {
       "name": "jelly_glow",
       "description": "The jellyfish light up, from near to far"
+    },
+    {
+      "name": "volume_surge",
+      "description": "A wave of glowing plankton passes"
     }
   ]
 }

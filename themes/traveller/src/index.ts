@@ -12,6 +12,7 @@ export interface TravellerParams {
   wind: number;
   sparkle: number;
   clouds: number;
+  birds: number;
 }
 
 /**
@@ -29,8 +30,8 @@ export const traveller = createLivingTheme<
 >({
   name: "traveller",
   background: "#24364f",
-  defaults: { warmth: 0.5, wind: 0.35, sparkle: 0.55, clouds: 0.35 },
-  still: { warmth: 0.5, wind: 0.25, sparkle: 0.5, clouds: 0.35 },
+  defaults: { warmth: 0.5, wind: 0.35, sparkle: 0.55, clouds: 0.35, birds: 0.5 },
+  still: { warmth: 0.5, wind: 0.25, sparkle: 0.5, clouds: 0.35, birds: 0.45 },
   images: createImageSet({ bg, hill, figure, foreground, masks }),
   eventSeconds: GUST_SECONDS,
   create: (gl, images) =>

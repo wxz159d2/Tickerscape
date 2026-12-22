@@ -10,6 +10,7 @@ export interface DuskFieldParams {
   wind: number;
   birds: number;
   haze: number;
+  seeds: number;
 }
 
 /**
@@ -23,8 +24,8 @@ export const duskField = createLivingTheme<
 >({
   name: "dusk-field",
   background: "#3a3440",
-  defaults: { warmth: 0.5, wind: 0.35, birds: 0.5, haze: 0.35 },
-  still: { warmth: 0.5, wind: 0.25, birds: 0.45, haze: 0.35 },
+  defaults: { warmth: 0.5, wind: 0.35, birds: 0.5, haze: 0.35, seeds: 0.5 },
+  still: { warmth: 0.5, wind: 0.25, birds: 0.45, haze: 0.35, seeds: 0.4 },
   images: createImageSet({ field, masks, plantsLeft, plantsRight }),
   eventSeconds: 16,
   create: (gl, images) =>
