@@ -52,6 +52,7 @@ pub fn run() {
             scenery::reset_bindings,
             scenery::get_rotation,
             scenery::set_rotation,
+            scenery::get_volume_statuses,
             tray::get_locale,
             tray::set_locale,
             hotkey::get_boss_hotkey,

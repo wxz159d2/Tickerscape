@@ -168,6 +168,14 @@ impl SignalEngine {
             .map_or(VolumeStatus::NoData, |t| t.volume.status(now))
     }
 
+    /// Returns the volume-pace status for every watched asset at `now` (Unix ms).
+    pub fn volume_statuses(&self, now: i64) -> BTreeMap<AssetId, VolumeStatus> {
+        self.assets
+            .iter()
+            .map(|(id, t)| (id.clone(), t.volume.status(now)))
+            .collect()
+    }
+
     pub fn set_holdings(&mut self, holdings: impl IntoIterator<Item = (AssetId, f64)>) {
         self.holdings = holdings.into_iter().collect();
     }

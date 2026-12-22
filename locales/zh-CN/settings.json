@@ -151,5 +151,11 @@
   "settings.stealth.hotkeyConflict": "此快捷键已被其他程序占用，请更换其他组合键。",
   "settings.stealth.hotkeyInvalid": "请输入有效的组合键，至少包含一个修饰键（例如 Ctrl+Shift+B）或功能键（F1–F24）。",
   "settings.stealth.hotkeyUnavailable": "当前系统无法注册全局快捷键。",
-  "settings.stealth.hotkeyError": "无法更新全局快捷键，请改试其他组合键。"
+  "settings.stealth.hotkeyError": "无法更新全局快捷键，请改试其他组合键。",
+  "settings.watchlist.volume.label": "量能",
+  "settings.watchlist.volume.ticksLabel": "活跃度（报价次数）",
+  "settings.watchlist.volume.noData": "无成交量数据",
+  "settings.watchlist.volume.warmingUp": "{metric}：预热中",
+  "settings.watchlist.volume.thin": "{metric}：几乎没有成交",
+  "settings.watchlist.volume.ready": "{metric}：{multiple}×"
 }

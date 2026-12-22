@@ -151,5 +151,11 @@
   "settings.stealth.hotkeyConflict": "This shortcut is already used by another app. Choose a different key combination.",
   "settings.stealth.hotkeyInvalid": "Enter a valid shortcut with at least one modifier (e.g. Ctrl+Shift+B) or a function key (F1–F24).",
   "settings.stealth.hotkeyUnavailable": "Global shortcuts are unavailable on this system.",
-  "settings.stealth.hotkeyError": "Could not update global shortcut. Please try another combination."
+  "settings.stealth.hotkeyError": "Could not update global shortcut. Please try another combination.",
+  "settings.watchlist.volume.label": "Volume",
+  "settings.watchlist.volume.ticksLabel": "Activity (quote ticks)",
+  "settings.watchlist.volume.noData": "No volume data",
+  "settings.watchlist.volume.warmingUp": "{metric}: Warming up",
+  "settings.watchlist.volume.thin": "{metric}: Thinly traded",
+  "settings.watchlist.volume.ready": "{metric}: {multiple}×"
 }

@@ -17,6 +17,7 @@ import type {
   ShioajiServiceState,
   QualityLevel,
   ThemeRotation,
+  VolumeStatusInfo,
   WallpaperEnabledEvent,
   WallpaperPreviewResult,
   WallpaperState,
@@ -82,6 +83,10 @@ export async function getWatchlist(): Promise<string[]> {
 
 export async function setWatchlist(assets: string[]): Promise<WatchProblem[]> {
   return invoke<WatchProblem[]>("set_watchlist", { assets });
+}
+
+export async function getVolumeStatuses(): Promise<Record<string, VolumeStatusInfo>> {
+  return invoke<Record<string, VolumeStatusInfo>>("get_volume_statuses");
 }
 
 export async function listThemes(): Promise<string[]> {

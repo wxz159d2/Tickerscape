@@ -151,5 +151,11 @@
   "settings.stealth.hotkeyConflict": "此快捷鍵已被其他程式占用，請改用其他組合鍵。",
   "settings.stealth.hotkeyInvalid": "請輸入有效的組合鍵，至少包含一個修飾鍵（例如 Ctrl+Shift+B）或功能鍵（F1–F24）。",
   "settings.stealth.hotkeyUnavailable": "此系統目前無法註冊全域快捷鍵。",
-  "settings.stealth.hotkeyError": "無法更新全域快捷鍵，請改試其他組合鍵。"
+  "settings.stealth.hotkeyError": "無法更新全域快捷鍵，請改試其他組合鍵。",
+  "settings.watchlist.volume.label": "量能",
+  "settings.watchlist.volume.ticksLabel": "活躍度（報價次數）",
+  "settings.watchlist.volume.noData": "無成交量資料",
+  "settings.watchlist.volume.warmingUp": "{metric}：暖機中",
+  "settings.watchlist.volume.thin": "{metric}：幾乎沒有成交",
+  "settings.watchlist.volume.ready": "{metric}：{multiple}×"
 }

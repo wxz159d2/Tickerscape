@@ -9,6 +9,7 @@
     Market,
     ProviderInfo,
     ProviderTestResult,
+    VolumeStatusInfo,
     WatchProblem,
   } from "@tickerscape/contracts";
   import { isApiKeySaved, parseApiKeyErrorCode } from "../lib/api-key.ts";
@@ -29,6 +30,7 @@
     getBindings,
     getBossHotkey,
     getHealth,
+    getVolumeStatuses,
     getWatchlist,
     isTauriRuntime,
     listenFreeze,
@@ -48,6 +50,7 @@
   } from "../lib/ipc.ts";
   import { ALL_MARKETS, PROVIDER_CATALOG, recommendProvidersForMarkets } from "../lib/providers.ts";
   import { resyncWatchlistAfterServiceRemoval } from "../lib/shioaji.ts";
+  import { formatVolumeStatus } from "../lib/volume-status.ts";
   import ShioajiServiceBox from "./ShioajiServiceBox.svelte";
 
   interface Props {
@@ -265,6 +268,17 @@
   let watchSyncState = $state<"idle" | "syncing" | "synced">("idle");
   let watchProblems = $state<WatchProblem[]>([]);
   let watchSaveError = $state("");
+  let volumeStatuses = $state<Record<string, VolumeStatusInfo>>({});
+
+  async function refreshVolumeStatuses(): Promise<void> {
+    if (!isTauriRuntime()) return;
+    try {
+      const next = await getVolumeStatuses();
+      if (!destroyed) volumeStatuses = next;
+    } catch {
+      // Keep last known statuses if snapshot unavailable
+    }
+  }
 
   async function syncWatchlistToCore(assets: string[]): Promise<void> {
     if (!isTauriRuntime()) return;
@@ -273,6 +287,7 @@
     try {
       watchProblems = await setWatchlist(assets);
       watchlist = await getWatchlist();
+      await refreshVolumeStatuses();
       watchSyncState = "synced";
     } catch (err) {
       watchSaveError = err instanceof Error ? err.message : String(err);
@@ -483,6 +498,7 @@
   let unlistenQuotes: (() => void) | null = null;
   let unlistenHealth: (() => void) | null = null;
   let unlistenFreeze: (() => void) | null = null;
+  let volumePollTimer: ReturnType<typeof setInterval> | null = null;
   let destroyed = false;
 
   const hotkeyRecorder = createHotkeyRecorder(DEFAULT_BOSS_HOTKEY, {
@@ -568,7 +584,33 @@
   }
 
   onMount(() => {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime()) {
+      if (
+        import.meta.env.DEV &&
+        typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("previewVolume") === "1"
+      ) {
+        watchlist = [
+          "BINANCE:BTCUSDT",
+          "TWSE:2330",
+          "NASDAQ:NVDA",
+          "TWSE:0050",
+          "FX:EURUSD",
+          "FX:USDJPY",
+          "SPOT:XAUUSD",
+        ];
+        volumeStatuses = {
+          "BINANCE:BTCUSDT": { state: "ready", multiple: 2.8, isTicks: false },
+          "TWSE:2330": { state: "ready", multiple: 1.4, isTicks: false },
+          "NASDAQ:NVDA": { state: "warming_up", isTicks: false },
+          "TWSE:0050": { state: "thin", isTicks: false },
+          "FX:EURUSD": { state: "ready", multiple: 1.9, isTicks: true },
+          "FX:USDJPY": { state: "warming_up", isTicks: true },
+          "SPOT:XAUUSD": { state: "no_data" },
+        };
+      }
+      return;
+    }
     void refreshProviders();
     void getWatchlist()
       .then((saved) => {
@@ -577,6 +619,12 @@
       .catch(() => {
         // Leave empty if core watchlist unavailable
       });
+    void refreshVolumeStatuses();
+    volumePollTimer = setInterval(() => {
+      if (activeTab === "watchlist") {
+        void refreshVolumeStatuses();
+      }
+    }, 10_000);
     void listenQuotes((quote) => {
       if (!destroyed) {
         liveQuotes = { ...liveQuotes, [quote.asset]: quote };
@@ -640,9 +688,19 @@
       });
   });
 
+  $effect(() => {
+    if (activeTab === "watchlist") {
+      void refreshVolumeStatuses();
+    }
+  });
+
   onDestroy(() => {
     void hotkeyRecorder.stopRecording();
     destroyed = true;
+    if (volumePollTimer !== null) {
+      clearInterval(volumePollTimer);
+      volumePollTimer = null;
+    }
     unlistenQuotes?.();
     unlistenQuotes = null;
     unlistenHealth?.();
@@ -1033,10 +1091,12 @@
       {:else}
         <div class="watchlist-grid">
           {#each watchlist as asset (asset)}
+            {@const vol = formatVolumeStatus(locale, volumeStatuses[asset])}
             <div class="asset-item">
-              <div>
+              <div class="asset-meta">
                 <strong>{localizeSymbol(locale, asset)}</strong>
                 <code>{asset}</code>
+                <span class={`volume-badge volume-${vol.tone}`}>{vol.text}</span>
               </div>
               <button type="button" class="btn-ghost" onclick={() => removeAsset(asset)}>
                 {t("settings.watchlist.remove")}
@@ -1566,6 +1626,42 @@
   .decode-row code {
     font-size: 0.76rem;
     color: var(--text-muted);
+  }
+
+  .asset-meta {
+    gap: 0.15rem;
+  }
+
+  .volume-badge {
+    display: inline-flex;
+    align-self: flex-start;
+    margin-top: 0.2rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    line-height: 1.3;
+    font-weight: 500;
+  }
+
+  .volume-muted {
+    background: rgba(128, 140, 152, 0.16);
+    color: var(--text-muted);
+  }
+
+  .volume-warming {
+    background: rgba(212, 167, 44, 0.18);
+    color: #c69026;
+  }
+
+  .volume-ready {
+    background: rgba(56, 178, 136, 0.18);
+    color: #2eb886;
+  }
+
+  .volume-surge {
+    background: rgba(229, 83, 75, 0.18);
+    color: #e5534b;
+    font-weight: 600;
   }
 
   .quick-add {

@@ -151,5 +151,11 @@
   "settings.stealth.hotkeyConflict": "이 단축키는 이미 다른 프로그램에서 사용 중입니다. 다른 키 조합을 선택해 주세요.",
   "settings.stealth.hotkeyInvalid": "하나 이상의 보조 키(예: Ctrl+Shift+B) 또는 기능 키(F1–F24)가 포함된 올바른 단축키를 입력하세요.",
   "settings.stealth.hotkeyUnavailable": "이 시스템에서는 전역 단축키를 사용할 수 없습니다.",
-  "settings.stealth.hotkeyError": "전역 단축키를 업데이트할 수 없습니다. 다른 키 조합을 시도해 주세요."
+  "settings.stealth.hotkeyError": "전역 단축키를 업데이트할 수 없습니다. 다른 키 조합을 시도해 주세요.",
+  "settings.watchlist.volume.label": "거래량",
+  "settings.watchlist.volume.ticksLabel": "활성도(호가 횟수)",
+  "settings.watchlist.volume.noData": "거래량 데이터 없음",
+  "settings.watchlist.volume.warmingUp": "{metric}: 준비 중",
+  "settings.watchlist.volume.thin": "{metric}: 거래 거의 없음",
+  "settings.watchlist.volume.ready": "{metric}: {multiple}×"
 }

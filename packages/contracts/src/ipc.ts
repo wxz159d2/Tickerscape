@@ -102,6 +102,13 @@ export interface WatchProblem {
   detail: string | null;
 }
 
+/** Per-asset volume pace status shown in the watchlist UI (decision 0023). */
+export type VolumeStatusInfo =
+  | { state: "no_data" }
+  | { state: "warming_up"; isTicks: boolean }
+  | { state: "thin"; isTicks: boolean }
+  | { state: "ready"; multiple: number; isTicks: boolean };
+
 export type PauseReason =
   "fullscreen_app" | "battery_saver" | "on_battery" | "covered" | "locked" | null;
 
@@ -212,6 +219,7 @@ export interface IpcCommands {
   search_assets: { args: { query: string }; result: AssetInfo[] };
   get_watchlist: { args: Record<string, never>; result: string[] };
   set_watchlist: { args: { assets: string[] }; result: WatchProblem[] };
+  get_volume_statuses: { args: Record<string, never>; result: Record<string, VolumeStatusInfo> };
   list_themes: { args: Record<string, never>; result: string[] };
   apply_theme: { args: { themeId: string }; result: void };
   set_quality: { args: { quality: QualityLevel }; result: void };
