@@ -115,6 +115,17 @@ export interface WallpaperState {
   previewExpiresAt?: number | null;
 }
 
+/** How the wallpaper moves between themes on its own. */
+export type RotationMode = "off" | "sequential" | "random";
+
+export interface ThemeRotation {
+  mode: RotationMode;
+  /** 1..1440; only time the wallpaper is actually shown counts. */
+  intervalMinutes: number;
+  /** Gallery theme ids taking part, in order; fewer than two means no rotation. */
+  themes: string[];
+}
+
 export interface WallpaperPreviewResult {
   expiresAt: number | null;
 }
@@ -150,6 +161,10 @@ export interface DataQuoteEvent {
   dayHigh?: string;
   /** Session low so far, as a decimal string; absent when the source does not send it. */
   dayLow?: string;
+  /** Volume traded since the previous quote for this asset, in the source's units. */
+  volumeDelta?: number;
+  /** True when `volumeDelta` counts price updates rather than traded volume (FX). */
+  volumeIsTicks?: boolean;
 }
 
 export interface AppFreezeEvent {
@@ -169,6 +184,11 @@ export interface Binding {
 
 export interface WallpaperEnabledEvent {
   enabled: boolean;
+}
+
+/** `wallpaper://active-theme`: the wallpaper switched theme on its own (rotation). */
+export interface ActiveThemeEvent {
+  themeId: string;
 }
 
 export interface ActiveLayerPack {
@@ -203,6 +223,8 @@ export interface IpcCommands {
   set_boss_hotkey: { args: { accelerator: string }; result: void };
   set_boss_hotkey_suspended: { args: { suspended: boolean }; result: void };
   set_freeze: { args: { on: boolean }; result: void };
+  get_rotation: { args: Record<string, never>; result: ThemeRotation };
+  set_rotation: { args: { rotation: ThemeRotation }; result: ThemeRotation };
   get_bindings: { args: { themeId: string }; result: Binding[] };
   set_bindings: { args: { themeId: string; bindings: Binding[] }; result: void };
   reset_bindings: { args: { themeId: string }; result: Binding[] };

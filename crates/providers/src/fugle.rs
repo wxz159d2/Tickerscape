@@ -84,7 +84,10 @@ struct LastTradeBlock {
 struct Trade {
     symbol: String,
     price: f64,
+    /// Session volume so far (`volume`), when the frame carries it.
     volume: Option<f64>,
+    /// Size of the trade (`size`); summed when trades are coalesced.
+    size: Option<f64>,
     ts: i64,
 }
 
@@ -180,6 +183,21 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
+/// Keeps the newest trade per symbol, its session total, and the sum of sizes.
+fn merge_trade(pending: &mut HashMap<String, Trade>, mut t: Trade) {
+    if let Some(old) = pending.remove(&t.symbol) {
+        let size = match (old.size, t.size) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+        };
+        if old.ts > t.ts {
+            t = old;
+        }
+        t.size = size;
+    }
+    pending.insert(t.symbol.clone(), t);
+}
+
 fn build_quote(
     asset: AssetId,
     price: f64,
@@ -201,6 +219,8 @@ fn build_quote(
         delayed: false,
         day_high: None,
         day_low: None,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -292,10 +312,8 @@ fn parse_ws_frame(raw: &str) -> WsFrame {
             if !price.is_finite() || price <= 0.0 {
                 return WsFrame::Ignore;
             }
-            let volume = data
-                .get("volume")
-                .or_else(|| data.get("size"))
-                .and_then(|v| v.as_f64());
+            let volume = data.get("volume").and_then(|v| v.as_f64());
+            let size = data.get("size").and_then(|v| v.as_f64());
             let ts = data
                 .get("time")
                 .and_then(|v| v.as_i64())
@@ -305,6 +323,7 @@ fn parse_ws_frame(raw: &str) -> WsFrame {
                 symbol: symbol.to_string(),
                 price,
                 volume,
+                size,
                 ts,
             })
         }
@@ -785,6 +804,7 @@ async fn stream_once(
     }
 
     let mut pending: HashMap<String, Trade> = HashMap::new();
+    let mut totals = crate::CumulativeVolume::default();
     let mut flush = tokio::time::interval(FLUSH_EVERY);
     flush.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut ping = tokio::time::interval(PING_EVERY);
@@ -807,7 +827,7 @@ async fn stream_once(
                             }
                             WsFrame::Trade(t) => {
                                 saw_data = true;
-                                pending.insert(t.symbol.clone(), t);
+                                merge_trade(&mut pending, t);
                             }
                             WsFrame::Authenticated | WsFrame::Ignore => {}
                         }
@@ -841,8 +861,14 @@ async fn stream_once(
                         let Some(prev) = client.cached_prev_close(&t.symbol) else {
                             continue;
                         };
+                        // The session total when the frame has it; else the summed sizes.
+                        let delta = match t.volume {
+                            Some(total) => totals.delta(&t.symbol, total),
+                            None => t.size,
+                        };
                         for asset in assets {
-                            if let Some(q) = build_quote(asset.clone(), t.price, prev, t.volume, t.ts) {
+                            if let Some(mut q) = build_quote(asset.clone(), t.price, prev, t.volume, t.ts) {
+                                q.volume_delta = delta;
                                 if tx.send(q).await.is_err() {
                                     return StreamOutcome::ChannelClosed;
                                 }
@@ -980,6 +1006,25 @@ mod tests {
         h1.abort();
         h2.abort();
         h3.abort();
+    }
+
+    #[test]
+    fn coalesced_trades_keep_the_total_and_every_size() {
+        let trade = |p: f64, total: f64, size: f64, ts: i64| Trade {
+            symbol: "2330".into(),
+            price: p,
+            volume: Some(total),
+            size: Some(size),
+            ts,
+        };
+        let mut pending = HashMap::new();
+        merge_trade(&mut pending, trade(1050.0, 1000.0, 10.0, 1));
+        merge_trade(&mut pending, trade(1055.0, 1030.0, 30.0, 2));
+        let t = &pending["2330"];
+        assert_eq!(
+            (t.price, t.volume, t.size),
+            (1055.0, Some(1030.0), Some(40.0))
+        );
     }
 
     #[tokio::test]

@@ -33,6 +33,13 @@ impl Pauses {
     }
 }
 
+/// Whether every wallpaper window has stopped drawing (covered, locked, full screen).
+pub fn all_stopped(app: &AppHandle) -> bool {
+    let pauses = app.state::<Pauses>();
+    let map = pauses.lock();
+    !map.is_empty() && map.values().all(|p| p.is_some_and(PauseReason::stops))
+}
+
 pub fn setup(app: &AppHandle, enabled: bool) {
     start_power_watch(app.clone());
     if enabled || std::env::var("TICKERSCAPE_WALLPAPER").as_deref() == Ok("1") {

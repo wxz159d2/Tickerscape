@@ -345,6 +345,8 @@ fn build_quote(
         delayed: false,
         day_high: None,
         day_low: None,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -375,6 +377,21 @@ fn ws_error_kind(err: &WsError) -> &'static str {
         WsError::Protocol(_) => "protocol error",
         _ => "websocket error",
     }
+}
+
+/// Keeps the newest trade per symbol while adding up every trade's size.
+fn merge_trade(pending: &mut HashMap<String, Trade>, mut t: Trade) {
+    if let Some(old) = pending.remove(&t.symbol) {
+        let size = match (old.volume, t.volume) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+        };
+        if old.ts > t.ts {
+            t = old;
+        }
+        t.volume = size;
+    }
+    pending.insert(t.symbol.clone(), t);
 }
 
 fn parse_ws_messages(raw: &str) -> (bool, bool, Vec<Trade>) {
@@ -819,7 +836,7 @@ async fn stream_once(
                         }
                         for t in trades {
                             saw_data = true;
-                            pending.insert(t.symbol.clone(), t);
+                            merge_trade(&mut pending, t);
                         }
                     }
                     Some(Ok(Message::Ping(payload))) => {
@@ -853,7 +870,10 @@ async fn stream_once(
                             continue;
                         };
                         for asset in assets {
-                            if let Some(quote) = build_quote(asset.clone(), t.price, prev, t.volume, t.ts) {
+                            // A trade's size is not the day's volume: it goes to
+                            // `volume_delta` only (decision 0023).
+                            if let Some(mut quote) = build_quote(asset.clone(), t.price, prev, None, t.ts) {
+                                quote.volume_delta = t.volume;
                                 if tx.send(quote).await.is_err() {
                                     return StreamOutcome::ChannelClosed;
                                 }
@@ -1045,6 +1065,24 @@ mod tests {
         assert_eq!(second.price, Decimal::from_f64(210.0).unwrap());
         assert!((second.change_pct - 5.0).abs() < 1e-6);
         assert!(!second.delayed);
+        assert_eq!(second.volume, None);
+        assert!(second.volume_delta.is_some_and(|v| v > 0.0));
+    }
+
+    #[test]
+    fn coalesced_trades_keep_every_size() {
+        let trade = |p: f64, v: f64, ts: i64| Trade {
+            symbol: "AAPL".into(),
+            price: p,
+            volume: Some(v),
+            ts,
+        };
+        let mut pending = HashMap::new();
+        merge_trade(&mut pending, trade(210.0, 100.0, 2));
+        merge_trade(&mut pending, trade(209.0, 50.0, 1)); // older, out of order
+        merge_trade(&mut pending, trade(211.0, 5.0, 3));
+        let t = &pending["AAPL"];
+        assert_eq!((t.price, t.volume), (211.0, Some(155.0)));
     }
 
     #[tokio::test]

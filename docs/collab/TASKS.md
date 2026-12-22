@@ -46,13 +46,15 @@
 | W08o | 星夜湖畔換上與背景同畫風的新船；動到 `themes/starry-lake/` | claude | W08k | 完成 | claude/W08o-lake-boat（PR #88 已合併） |
 | W08p | 星夜湖畔移除與行情無關、隨機出現的魚躍漣漪；動到 `themes/starry-lake/` | claude | W08o | 完成 | claude/W08p-lake-no-fish（PR #89 已合併） |
 | W08q | 螢光池補回狐狸被切掉的左後腳掌；動到 `themes/glow-pond/` | claude | W08p | 完成 | claude/W08q-fox-paw（PR #91 已合併） |
-| W08r | 螢光池補回狐狸前腳掌與腳下影子；動到 `themes/glow-pond/` | claude | W08q | 待審 | claude/W08r-fox-front-paws |
+| W08r | 螢光池補回狐狸前腳掌與腳下影子；動到 `themes/glow-pond/` | claude | W08q | 完成 | claude/W08r-fox-front-paws（PR #92 已合併） |
+| W08s | 螢光池湖面改為靜水倒影，動態改由碎月光、螢火蟲倒影與風紋表現，移除隨機漣漪；動到 `themes/glow-pond/` | claude | W08r | 完成 | claude/W08s-pond-still-water（PR #93） |
 | W22 | 不存歷史的訊號換算：以各市場正常波動 σ 為尺標、開啟即有值的波動、持平門檻、事件回落重新觸發與各主題預設事件（決策 0022）；動到 `crates/signals/`、`crates/bindings/`、`themes/*/bindings.default.json` | claude | — | 完成 | claude/W22-signal-scale（PR #94 已合併） |
 | W22b | 報價加入當日最高、最低價（`[contract]`，決策 0022），讓開啟時的波動改用振幅；動到 `crates/provider/`、`crates/providers/`、`crates/signals/` | claude | W22 | 完成 | claude/W22b-quote-day-range（PR #95 已合併） |
 | W23 | 量能加速訊號（決策 0023）：資料源成交量統一為 `volume_delta`、`volume_pace` 訊號、爆量事件與各主題呈現 | claude | W22b | 進行中（決策已採納） | claude/W23-volume-pace |
-| W22c | 永豐的當日高低價（快照、tick_stk、quote_idx），見[工作單 B1](WORK-antigravity.md)；動到 `crates/providers/src/shioaji.rs` | antigravity | W22b | 待辦 | — |
-| T01 | 修正不穩定的 Finnhub 模擬連線測試，見[工作單 B2](WORK-antigravity.md)；動到 `crates/providers/src/finnhub.rs` | antigravity | — | 待辦 | — |
-| W23b | 量能訊號第二階段：`volume_pace`、事件 `hold`、備援切換重設量能、設定介面量能狀態（決策 0023），見[工作單 B3](WORK-antigravity.md) | antigravity | W23a | 待辦 | — |
+| W23a | 量能第一階段（`[contract]`，決策 0023）：報價新增 `volume_delta`、`volume_is_ticks`，各轉接器填入成交量或報價次數；動到 `crates/provider/`、`crates/providers/` | claude | W22b | 完成 | claude/W23a-volume-delta（PR #97 已合併） |
+| W22c | 永豐的當日高低價（快照、tick_stk、quote_idx），見[工作單 B1](WORK-antigravity.md)；動到 `crates/providers/src/shioaji.rs` | antigravity | W22b | 完成 | antigravity/W22c-shioaji-day-range（PR #99 已合併） |
+| T01 | 修正不穩定的 Finnhub 模擬連線測試，見[工作單 B2](WORK-antigravity.md)；動到 `crates/providers/src/finnhub.rs` | antigravity | — | 完成 | antigravity/T01-finnhub-flaky-test（PR #100 已合併） |
+| W23b | 量能訊號第二階段：`volume_pace`、事件 `hold`、備援切換重設量能、設定介面量能狀態（決策 0023），見[工作單 B3](WORK-antigravity.md) | antigravity | W23a | 進行中 | 訊號已合併（PR #101）；剩事件與備援、設定介面兩個 PR |
 | W23c | 量能第三階段：九個主題的量能參數與爆量畫面（含城市夜景窗上雨滴），量測 GPU（決策 0023 第 5 節） | claude | W23b | 待辦 | — |
 | W09 | 設定介面：精靈、標的管理（不設檔數上限）、映射編輯器、資料源教學（顯示授權等級、是否需開戶、是否延遲；含 Shioaji 安裝與簽署教學） | antigravity | S04、C01 | 進行中 | Key 輸入介面已合併（PR #31）；永豐 Secret 欄位與安裝畫面、D7 無障礙與版面檢查、映射待做 |
 | W10 | 隱身功能：老闆鍵與處理程序中性化（核心）＋解碼小卡（介面） | claude + antigravity | W01、W09 | 進行中 | 靜止快捷鍵已合併（#64，決策 0018） |
@@ -71,4 +73,5 @@
 | W16 | 社群主題庫（免費，v1.2）：主題索引放 GitHub、程式內瀏覽與下載 | — | W15 | 待辦 | — |
 | W19 | 單張圖片加行情效果（決策 0021） | — | W08k | 待辦 | — |
 | W20 | 影片桌布 MP4、WebM（決策 0021） | — | W19 | 待辦 | — |
+| W21 | 自動換主題：固定、依序輪播、隨機播放，可自選主題與間隔；動到 `apps/desktop/`、`packages/contracts/`、`docs/contracts/ipc.md`、`locales/` | claude | — | 完成 | claude/W21-theme-rotation（PR #90 已合併） |
 | W17 | Linux（社群） | — | MVP | 待辦 | — |

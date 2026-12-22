@@ -6,8 +6,10 @@
 //! `<ASSET>.<signal>` for one asset (`TWSE:2330.change_pct`),
 //! `watchlist.<signal>` for the watchlist, and `portfolio_pnl`.
 
+mod volume;
 mod window;
 
+pub use volume::{VolumeStatus, VolumeWindow};
 pub use window::PriceWindow;
 
 use rust_decimal::prelude::ToPrimitive;
@@ -85,6 +87,7 @@ const MOMENTUM_WEIGHT: f64 = 0.5;
 struct Tracked {
     market: Market,
     window: PriceWindow,
+    volume: VolumeWindow,
     last: Option<Quote>,
     /// Session high and low: the last range a source sent, widened by the
     /// prices seen since (live trade streams send no range).
@@ -135,12 +138,27 @@ impl SignalEngine {
             let tracked = self.assets.remove(&id).unwrap_or_else(|| Tracked {
                 market,
                 window: PriceWindow::new(max_age),
+                volume: VolumeWindow::new(),
                 last: None,
                 range: None,
             });
             next.insert(id, Tracked { market, ..tracked });
         }
         self.assets = next;
+    }
+
+    /// Resets one asset's volume warm-up (e.g. when its data source changes on failover).
+    pub fn reset_volume(&mut self, asset: &AssetId) {
+        if let Some(t) = self.assets.get_mut(asset) {
+            t.volume.reset();
+        }
+    }
+
+    /// Returns an asset's volume-pace status at `now` (Unix ms) for UI display.
+    pub fn volume_status(&self, asset: &AssetId, now: i64) -> VolumeStatus {
+        self.assets
+            .get(asset)
+            .map_or(VolumeStatus::NoData, |t| t.volume.status(now))
     }
 
     pub fn set_holdings(&mut self, holdings: impl IntoIterator<Item = (AssetId, f64)>) {
@@ -159,6 +177,9 @@ impl SignalEngine {
         let price = quote.price.to_f64();
         if let Some(p) = price {
             t.window.push(quote.ts, p);
+        }
+        if let Some(delta) = quote.volume_delta {
+            t.volume.push(quote.ts, delta, quote.volume_is_ticks);
         }
         let sent = quote
             .day_high
@@ -197,6 +218,7 @@ impl SignalEngine {
         let mut strengths = Vec::new();
         let mut momenta = Vec::new();
         let mut vols = Vec::new();
+        let mut paces = Vec::new();
         let (mut up, mut flat) = (0usize, 0usize);
 
         for (id, t) in &self.assets {
@@ -227,6 +249,11 @@ impl SignalEngine {
             let vol = volatility(t, z, now, c);
             out.push(sig(format!("{id}.volatility"), vol, 0.0, VOLATILITY_FULL));
             vols.push((vol / VOLATILITY_FULL).min(1.0));
+
+            if let Some(pace) = t.volume.pace(now) {
+                out.push(sig(format!("{id}.volume_pace"), pace, -1.0, 1.0));
+                paces.push(pace);
+            }
 
             if let (Some(alert), Some(price)) = (self.alerts.get(id), q.price.to_f64()) {
                 if alert.is_finite() && *alert > 0.0 {
@@ -261,6 +288,10 @@ impl SignalEngine {
         if !vols.is_empty() {
             let mean = vols.iter().sum::<f64>() / vols.len() as f64;
             out.push(sig("watchlist.volatility".into(), mean, 0.0, 1.0));
+        }
+        if !paces.is_empty() {
+            let mean = paces.iter().sum::<f64>() / paces.len() as f64;
+            out.push(sig("watchlist.volume_pace".into(), mean, -1.0, 1.0));
         }
         if let Some(pnl) = self.portfolio_pnl() {
             out.push(sig("portfolio_pnl".into(), pnl, -5.0, 5.0));
@@ -341,6 +372,8 @@ mod tests {
             delayed: false,
             day_high: None,
             day_low: None,
+            volume_delta: None,
+            volume_is_ticks: false,
         }
     }
 
@@ -486,6 +519,8 @@ mod tests {
                 delayed: false,
                 day_high: None,
                 day_low: None,
+                volume_delta: None,
+                volume_is_ticks: false,
             };
             e.ingest(q);
             p *= 1.001;
@@ -511,5 +546,59 @@ mod tests {
         e.set_watchlist([(id("TWSE:2330"), Market::TwStock)]);
         assert!(get(&e.compute(0), "TWSE:2330.change_pct").is_some());
         assert!(get(&e.compute(0), "BINANCE:BTCUSDT.change_pct").is_none());
+    }
+
+    #[test]
+    fn volume_pace_averages_ready_assets_and_resets_per_asset() {
+        let mut e = SignalEngine::new(Config::default());
+        e.set_watchlist([
+            (id("BINANCE:BTCUSDT"), Market::Crypto),
+            (id("FX:EURUSD"), Market::Fx),
+            (id("SPOT:XAUUSD"), Market::PreciousMetal),
+        ]);
+
+        // Feed 20 minutes: BTC steady (pace ~ 0), EURUSD ticks surge 4x (pace ~ +1), XAU no volume.
+        for m in 0..20i64 {
+            let mut btc = quote("BINANCE:BTCUSDT", 90_000, 0.0, m * MINUTE + 5_000);
+            btc.volume_delta = Some(100.0);
+            e.ingest(btc);
+
+            let mut fx = quote("FX:EURUSD", 1, 0.0, m * MINUTE + 5_000);
+            fx.volume_delta = Some(if m < 15 { 10.0 } else { 40.0 });
+            fx.volume_is_ticks = true;
+            e.ingest(fx);
+
+            e.ingest(quote("SPOT:XAUUSD", 2600, 0.0, m * MINUTE + 5_000));
+        }
+
+        // During warm-up (14m), no volume_pace is emitted.
+        let early = e.compute(14 * MINUTE);
+        assert!(get(&early, "BINANCE:BTCUSDT.volume_pace").is_none());
+        assert!(get(&early, "watchlist.volume_pace").is_none());
+
+        // At 20m, BTC (~0) and FX (~+1) are ready; XAU has NoData and is excluded from the mean.
+        let s = e.compute(20 * MINUTE);
+        let btc_p = get(&s, "BINANCE:BTCUSDT.volume_pace").unwrap().value;
+        let fx_p = get(&s, "FX:EURUSD.volume_pace").unwrap().value;
+        let wl_p = get(&s, "watchlist.volume_pace").unwrap().value;
+        assert!(btc_p.abs() < 1e-6, "btc_p={btc_p}");
+        assert!(fx_p > 0.9, "fx_p={fx_p}");
+        assert!((wl_p - (btc_p + fx_p) / 2.0).abs() < 1e-9);
+        assert!(get(&s, "SPOT:XAUUSD.volume_pace").is_none());
+        assert_eq!(
+            e.volume_status(&id("SPOT:XAUUSD"), 20 * MINUTE),
+            VolumeStatus::NoData
+        );
+
+        // Resetting FX puts only FX back into warm-up; BTC remains ready.
+        e.reset_volume(&id("FX:EURUSD"));
+        let after = e.compute(20 * MINUTE);
+        assert!(get(&after, "FX:EURUSD.volume_pace").is_none());
+        assert!(matches!(
+            e.volume_status(&id("FX:EURUSD"), 20 * MINUTE),
+            VolumeStatus::WarmingUp { is_ticks: true }
+        ));
+        assert!(get(&after, "BINANCE:BTCUSDT.volume_pace").is_some());
+        assert!((get(&after, "watchlist.volume_pace").unwrap().value - btc_p).abs() < 1e-9);
     }
 }

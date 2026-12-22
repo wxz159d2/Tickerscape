@@ -53,6 +53,49 @@ fn quality_or_auto<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Quality
     Ok(serde_json::from_value(raw).unwrap_or_default())
 }
 
+/// How the wallpaper moves between themes on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RotationMode {
+    /// Stays on the theme the user applied.
+    #[default]
+    Off,
+    /// Goes through the chosen themes in gallery order.
+    Sequential,
+    /// Picks another chosen theme at random.
+    Random,
+}
+
+pub const DEFAULT_ROTATION_MINUTES: u32 = 30;
+pub const MIN_ROTATION_MINUTES: u32 = 1;
+pub const MAX_ROTATION_MINUTES: u32 = 1440;
+
+/// Theme rotation. Only time the wallpaper is actually shown counts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Rotation {
+    pub mode: RotationMode,
+    pub interval_minutes: u32,
+    /// Themes taking part, in the order chosen; fewer than two means no rotation.
+    pub themes: Vec<String>,
+}
+
+impl Default for Rotation {
+    fn default() -> Self {
+        Self {
+            mode: RotationMode::Off,
+            interval_minutes: DEFAULT_ROTATION_MINUTES,
+            themes: Vec::new(),
+        }
+    }
+}
+
+/// A damaged rotation entry must not reset the other settings.
+fn rotation_or_default<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Rotation, D::Error> {
+    let raw = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(raw).unwrap_or_default())
+}
+
 /// Missing fields get defaults, so older files keep working.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -70,6 +113,8 @@ pub struct Settings {
     pub boss_hotkey: Option<String>,
     #[serde(default, deserialize_with = "quality_or_auto")]
     pub quality: Quality,
+    #[serde(default, deserialize_with = "rotation_or_default")]
+    pub rotation: Rotation,
 }
 
 /// Settings state managed by Tauri. Saves on every change.
@@ -144,6 +189,24 @@ mod tests {
         assert_eq!(s.theme_id.as_deref(), Some("aquarium"));
         let s: Settings = serde_json::from_str(r#"{"quality":"low"}"#).unwrap();
         assert_eq!(s.quality, Quality::Low);
+    }
+
+    #[test]
+    fn damaged_rotation_keeps_the_other_settings() {
+        let s: Settings = serde_json::from_str(
+            r#"{"rotation":{"mode":"shuffle"},"themeId":"aquarium","quality":"low"}"#,
+        )
+        .unwrap();
+        assert_eq!(s.rotation, Rotation::default());
+        assert_eq!(s.theme_id.as_deref(), Some("aquarium"));
+        assert_eq!(s.quality, Quality::Low);
+        let s: Settings = serde_json::from_str(
+            r#"{"rotation":{"mode":"random","intervalMinutes":15,"themes":["aquarium","traveller"]}}"#,
+        )
+        .unwrap();
+        assert_eq!(s.rotation.mode, RotationMode::Random);
+        assert_eq!(s.rotation.interval_minutes, 15);
+        assert_eq!(s.rotation.themes, ["aquarium", "traveller"]);
     }
 
     #[test]

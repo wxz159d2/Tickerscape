@@ -3,13 +3,15 @@
 //! Uses the market-data-only hosts `data-stream.binance.vision` (WebSocket) and
 //! `data-api.binance.vision` (REST). Quotes come from the `@miniTicker`
 //! stream; change is against the 24-hour rolling open, the usual reference for
-//! crypto, which trades around the clock.
+//! crypto, which trades around the clock. Each asset also subscribes to
+//! `@kline_1m` on the same connection: the miniTicker volume is a rolling
+//! 24-hour total, so per-quote volume comes from the minute candles instead.
 
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use rust_decimal::Decimal;
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,6 +27,8 @@ const EXCHANGE: &str = "BINANCE";
 /// Binance closes stream connections after 24 hours; reconnect a bit earlier.
 const MAX_CONNECTION: Duration = Duration::from_secs(23 * 3600);
 const MAX_STREAMS: u32 = 1024;
+/// `@miniTicker` and `@kline_1m` for each asset.
+const STREAMS_PER_ASSET: u32 = 2;
 const PAIRS_PATH: &str =
     "/api/v3/exchangeInfo?permissions=SPOT&symbolStatus=TRADING&showPermissionSets=false";
 /// New listings are rare, and the list is a few megabytes.
@@ -113,6 +117,68 @@ struct MiniTicker {
     low: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct KlineEvent {
+    #[serde(rename = "s")]
+    symbol: String,
+    k: Kline,
+}
+
+#[derive(Deserialize)]
+struct Kline {
+    /// Candle start, Unix ms.
+    t: i64,
+    /// Base asset volume so far in this candle.
+    v: String,
+}
+
+/// Parses one combined-stream `@kline_1m` message: symbol, candle start, volume so far.
+pub fn parse_kline(text: &str) -> Option<(String, i64, f64)> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        data: KlineEvent,
+    }
+    let e = serde_json::from_str::<Envelope>(text).ok()?.data;
+    let v: f64 = e.k.v.parse().ok()?;
+    (v.is_finite() && v >= 0.0).then_some((e.symbol, e.k.t, v))
+}
+
+/// Turns minute-candle volume updates into volume traded between quotes.
+#[derive(Debug, Default)]
+pub struct VolumeTracker {
+    /// Per symbol: current candle start, its volume at the last update, and
+    /// volume not yet attached to a quote.
+    by_symbol: HashMap<String, (i64, f64, f64)>,
+}
+
+impl VolumeTracker {
+    pub fn on_kline(&mut self, symbol: &str, start: i64, volume: f64) {
+        match self.by_symbol.get_mut(symbol) {
+            Some((s, last, pending)) if start == *s => {
+                *pending += (volume - *last).max(0.0);
+                *last = volume;
+            }
+            Some((s, last, pending)) if start > *s => {
+                *s = start;
+                *pending += volume;
+                *last = volume;
+            }
+            Some(_) => {} // an older candle, out of order
+            None => {
+                // Joined mid-candle: what traded before is not ours to count.
+                self.by_symbol
+                    .insert(symbol.to_string(), (start, volume, 0.0));
+            }
+        }
+    }
+
+    /// Volume since the last call for this symbol; `None` before its first candle.
+    pub fn take(&mut self, symbol: &str) -> Option<f64> {
+        let (_, _, pending) = self.by_symbol.get_mut(symbol)?;
+        Some(std::mem::take(pending))
+    }
+}
+
 /// Parses one combined-stream `@miniTicker` message.
 pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
     let m = serde_json::from_str::<Combined>(text).ok()?.data;
@@ -135,6 +201,8 @@ pub fn parse_mini_ticker(text: &str) -> Option<Quote> {
         delayed: false,
         day_high,
         day_low,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -190,7 +258,10 @@ pub fn match_pairs(pairs: &[Pair], query: &str, limit: usize) -> Vec<AssetInfo> 
 fn stream_url(assets: &[AssetId]) -> String {
     let streams: Vec<String> = assets
         .iter()
-        .map(|a| format!("{}@miniTicker", a.symbol().to_ascii_lowercase()))
+        .flat_map(|a| {
+            let s = a.symbol().to_ascii_lowercase();
+            [format!("{s}@miniTicker"), format!("{s}@kline_1m")]
+        })
         .collect();
     format!("{WS_BASE}{}", streams.join("/"))
 }
@@ -228,7 +299,7 @@ impl ProviderAdapter for Binance {
         RateLimit {
             per_minute: Some(1200),
             per_day: None,
-            max_subscriptions: Some(MAX_STREAMS),
+            max_subscriptions: Some(MAX_STREAMS / STREAMS_PER_ASSET),
         }
     }
 
@@ -266,7 +337,7 @@ impl ProviderAdapter for Binance {
         if let Some(a) = assets.iter().find(|a| a.exchange() != EXCHANGE) {
             return Err(AdapterError::UnsupportedAsset(a.clone()));
         }
-        if assets.len() > MAX_STREAMS as usize {
+        if assets.len() * STREAMS_PER_ASSET as usize > MAX_STREAMS as usize {
             return Err(AdapterError::Rejected(format!(
                 "at most {MAX_STREAMS} streams per connection"
             )));
@@ -306,13 +377,17 @@ async fn run_session(url: &str, tx: &QuoteSender, backoff: &mut Backoff) -> bool
         }
     };
     let started = Instant::now();
+    let mut volumes = VolumeTracker::default();
     while let Some(msg) = ws.next().await {
         if started.elapsed() > MAX_CONNECTION {
             return true;
         }
         match msg {
             Ok(Message::Text(text)) => {
-                if let Some(q) = parse_mini_ticker(&text) {
+                if let Some((symbol, start, v)) = parse_kline(&text) {
+                    volumes.on_kline(&symbol, start, v);
+                } else if let Some(mut q) = parse_mini_ticker(&text) {
+                    q.volume_delta = volumes.take(q.asset.symbol());
                     backoff.reset();
                     if tx.send(q).await.is_err() {
                         return false;
@@ -374,6 +449,33 @@ mod tests {
     }
 
     #[test]
+    fn minute_candles_become_volume_between_quotes() {
+        let msg = |t: i64, v: &str| {
+            format!(
+                r#"{{"stream":"btcusdt@kline_1m","data":{{"e":"kline","E":1,"s":"BTCUSDT","k":{{"t":{t},"T":0,"s":"BTCUSDT","i":"1m","o":"1","c":"1","h":"1","l":"1","v":"{v}","n":1,"x":false,"q":"1","V":"0","Q":"0"}}}}}}"#
+            )
+        };
+        assert_eq!(
+            parse_kline(&msg(60_000, "2.5")),
+            Some(("BTCUSDT".into(), 60_000, 2.5))
+        );
+        // A miniTicker is not a kline, and a kline is not a miniTicker.
+        assert!(parse_kline(FIXTURE).is_none());
+        assert!(parse_mini_ticker(&msg(60_000, "2.5")).is_none());
+
+        let mut t = VolumeTracker::default();
+        assert_eq!(t.take("BTCUSDT"), None);
+        t.on_kline("BTCUSDT", 60_000, 2.5); // joined mid-candle
+        assert_eq!(t.take("BTCUSDT"), Some(0.0));
+        t.on_kline("BTCUSDT", 60_000, 3.0);
+        t.on_kline("BTCUSDT", 60_000, 4.0);
+        t.on_kline("BTCUSDT", 120_000, 0.5); // next candle
+        t.on_kline("BTCUSDT", 60_000, 9.0); // late, ignored
+        assert!((t.take("BTCUSDT").unwrap() - 2.0).abs() < 1e-12);
+        assert_eq!(t.take("BTCUSDT"), Some(0.0));
+    }
+
+    #[test]
     fn builds_combined_stream_url() {
         let a: Vec<AssetId> = ["BINANCE:BTCUSDT", "BINANCE:ETHUSDT"]
             .iter()
@@ -381,7 +483,7 @@ mod tests {
             .collect();
         assert_eq!(
             stream_url(&a),
-            "wss://data-stream.binance.vision/stream?streams=btcusdt@miniTicker/ethusdt@miniTicker"
+            "wss://data-stream.binance.vision/stream?streams=btcusdt@miniTicker/btcusdt@kline_1m/ethusdt@miniTicker/ethusdt@kline_1m"
         );
     }
 

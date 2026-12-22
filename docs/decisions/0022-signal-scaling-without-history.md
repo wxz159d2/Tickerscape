@@ -77,5 +77,5 @@
 - `apps/desktop/src/components/ThemeGallery.svelte`：預覽的大漲、平盤、大跌改用同一公式（z = +2、0、-2）。
 - `docs/design.md`：標準訊號與綁定規則章節。
 - 契約變更（`[contract]`，須 Antigravity 確認）：報價加入選填的當日最高、最低價（`day_high`、`day_low`），讓開啟時的波動改用振幅。開盤價訊號用不到，不加入。
-  - 已填入：Binance、Coinbase（24 小時）、Finnhub、Alpaca、富果（快照）、證交所與櫃買開放資料（日收盤）。
-  - 未填入：永豐（尚未接上，留待後續）、OANDA、gold-api（回應沒有，或需另呼叫端點），沿用以當日漲跌暫代。
+  - 已填入：Binance、Coinbase（24 小時）、Finnhub、Alpaca、富果（快照）、永豐（快照與串流）、證交所與櫃買開放資料（日收盤）。
+  - 未填入：OANDA、gold-api（回應沒有，或需另呼叫端點），沿用以當日漲跌暫代。

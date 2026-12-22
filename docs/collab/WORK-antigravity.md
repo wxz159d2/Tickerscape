@@ -67,23 +67,23 @@ cargo test --workspace
 
 可改：`crates/providers/src/shioaji.rs`、其測試與錄製檔。
 
-- [ ] 依你在 PR #95 指出的欄位填入 `day_high`、`day_low`：快照 `high`/`low`、`tick_stk` 的 `high`/`low`、`quote_idx` 的 `High`/`Low`。
-- [ ] 一律經 `crate::day_range` 檢查成對與大小；試撮（`simtrade`）不得更新。
-- [ ] 測試沿用 `tests/fixtures/shioaji/` 的錄製檔，斷言三種來源的高低價。
-- [ ] 同步把 `docs/decisions/0022-signal-scaling-without-history.md` 的「未填入」清單移除永豐。
+- [x] 依你在 PR #95 指出的欄位填入 `day_high`、`day_low`：快照 `high`/`low`、`tick_stk` 的 `high`/`low`、`quote_idx` 的 `High`/`Low`。
+- [x] 一律經 `crate::day_range` 檢查成對與大小；試撮（`simtrade`）不得更新。
+- [x] 測試沿用 `tests/fixtures/shioaji/` 的錄製檔，斷言三種來源的高低價。
+- [x] 同步把 `docs/decisions/0022-signal-scaling-without-history.md` 的「未填入」清單移除永豐。
 
 ### B2 修正不穩定的 Finnhub 模擬連線測試
 
 可改：`crates/providers/src/finnhub.rs` 的測試區塊。
 
-- [ ] `streams_a_starting_price_then_trades` 與 `tells_good_keys_from_bad_ones` 在整個工作區平行測試、機器忙碌時偶爾失敗（單獨重跑會通過）。找出原因（固定逾時、假伺服器啟動競態等）並修正，不得只是把逾時拉長了事。
-- [ ] 在本機連續跑 `cargo test --workspace --locked` 至少 10 次全數通過，PR 說明附上次數。
+- [x] `streams_a_starting_price_then_trades` 與 `tells_good_keys_from_bad_ones` 在整個工作區平行測試、機器忙碌時偶爾失敗（單獨重跑會通過）。找出原因（固定逾時、假伺服器啟動競態等）並修正，不得只是把逾時拉長了事。
+- [x] 在本機連續跑 `cargo test --workspace --locked` 至少 10 次全數通過，PR 說明附上次數。
 
 ### B3 量能訊號第二階段（W23b，決策 0023 第 2、3 節）
 
 可改：`crates/signals/`、`crates/bindings/`、`crates/hub/`、`apps/desktop/src-tauri/`、`apps/desktop/src/`、`locales/*/settings.json`、`docs/design.md`。等 PR #97（`volume_delta`）合併後，從最新 `main` 開始。分三個 PR：
 
-- [ ] **訊號**：`crates/signals` 依決策 0023 第 2 節實作每分鐘成交量格子、`{id}.volume_pace`、`watchlist.volume_pace`，包含：
+- [x] **訊號**：`crates/signals` 依決策 0023 第 2 節實作每分鐘成交量格子、`{id}.volume_pace`、`watchlist.volume_pace`，包含：
   - 資料中斷 5 分鐘以上重新暖機。
   - 排除集合競價那一分鐘。
   - 開啟、中斷、新交易日後 15 分鐘不輸出。
@@ -92,13 +92,18 @@ cargo test --workspace
 - [ ] **事件與備援**：
   - `crates/bindings` 的事件規則新增選填 `hold`（例如 `"2m"`，條件要連續成立這麼久才觸發），沿用既有 `rearm` 與冷卻。
   - 依你在 PR #97 的建議，資料中樞在備援切換或切回時通知訊號引擎，重設該標的的量能（例如 `SignalEngine::reset_volume`）。
+  - PR #101 的審查意見：
+    - `is_ticks` 與視窗內既有資料不同時先重設，不混用報價次數與成交量。
+    - 換來源的重設要回到 `NoData`，收到 `volume_delta` 才進入暖機；否則切到沒有成交量的來源會一直顯示「暖機中」。
+    - 基準量為 0（幾乎沒有成交）要有自己的狀態，不回報成暖機中。
+    - `crates/bindings/src/codebook.rs` 的測試範例由 `volume_ratio` 改為 `volume_pace`。
   - 主題的預設綁定與爆量事件由 claude 在第三階段加入，你不用改 `themes/`。
 - [ ] **設定介面**：
   - 標的列表每檔顯示量能狀態：「暖機中」「無成交量資料」或目前倍數。
   - `volume_is_ticks` 的標的顯示「活躍度（報價次數）」。
   - 字串放 `locales/`，五個語系都要有。
   - 附截圖。
-- [ ] 更新 `docs/design.md` 的「標準訊號」：`volume_ratio` 換成 `volume_pace`。另外提醒 claude 同步線上設計文件。
+- [x] 更新 `docs/design.md` 的「標準訊號」：`volume_ratio` 換成 `volume_pace`。另外提醒 claude 同步線上設計文件。
 
 ### 已完成：五款會動的內建主題（W08h）
 
