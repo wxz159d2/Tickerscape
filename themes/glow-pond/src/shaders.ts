@@ -3,10 +3,28 @@ import { DEFORM_GLSL, FOG_GLSL, PICTURE_GLSL, TONEMAP_GLSL } from "@tickerscape/
 const HEAD = /* glsl */ `#version 300 es
 precision highp float;
 uniform float uTime, uPhase, uWind, uWarmth, uMist;
+uniform float uWater; // time of the waves: it runs faster in the wind, but never jumps
 ${PICTURE_GLSL}
 float blob(vec2 d, vec2 r) { d /= r; return exp(-dot(d, d)); }
 const vec3 TEAL = vec3(0.16, 1.0, 0.74);
 const vec3 AMBER = vec3(1.0, 0.60, 0.16);
+`;
+
+const WAVES_GLSL = /* glsl */ `
+${FOG_GLSL}
+// The one set of waves on the pond. The moon's reflection, the glints and the fireflies'
+// reflections all read it, so everything on the water moves together.
+float pondNear(float y) { return clamp((y - 520.0) / 380.0, 0.0, 1.0); }
+// Slope of long, level waves that travel towards the viewer, at a pixel of the picture.
+vec2 pondSlope(vec2 q, float time) {
+  float z = 1.0 / (pondNear(q.y) + 0.09);
+  vec2 p = vec2((q.x - 800.0) * z * 0.011, z * 3.2);
+  float n = tsValueNoise(p * vec2(0.55, 0.9) + vec2(time * 0.10, -time * 0.12));
+  float a = sin(p.y * 4.6 + p.x * 0.35 + n * 3.8 + time * 0.75);
+  float b = sin(p.y * 9.7 - p.x * 0.80 + n * 5.4 + time * 1.10);
+  float c = sin(p.y * 19.0 + p.x * 1.60 - n * 7.0 + time * 1.60);
+  return vec2(b * 0.5 + c * 0.3, a * 0.55 + b * 0.30 + c * 0.22) * 0.8;
+}
 `;
 
 const LIGHT_GLSL = /* glsl */ `
@@ -78,18 +96,9 @@ uniform vec4 uRings[9];   // x, y, age, strength
 uniform vec4 uLilies[8];  // x, y, radius, opening
 in vec2 uv;
 out vec4 o;
-${FOG_GLSL}
+${WAVES_GLSL}
 ${LIGHT_GLSL}
 ${GRADE_GLSL}
-// Slope of long, level waves that travel towards the viewer; p is in metres on the water.
-vec2 ripple(vec2 p, float t) {
-  float n = tsValueNoise(p * vec2(0.55, 0.9) + vec2(t * 0.10, -t * 0.12));
-  float a = sin(p.y * 4.6 + p.x * 0.35 + n * 3.8 + t * 0.75);
-  float b = sin(p.y * 9.7 - p.x * 0.80 + n * 5.4 + t * 1.10);
-  float c = sin(p.y * 19.0 + p.x * 1.60 - n * 7.0 + t * 1.60);
-  return vec2(b * 0.5 + c * 0.3, a * 0.55 + b * 0.30 + c * 0.22) * 0.8;
-}
-
 void main() {
   vec2 q = tsPicture(uv);
   vec3 m = texture(uMasks, tsTexel(q)).rgb;
@@ -115,13 +124,12 @@ void main() {
   // The pond is a still mirror: the painted water hardly moves, its life is in the light.
   // Only the rings of leaves and water striders bend the reflections, as they would on real water.
   vec2 slope = vec2(0.0);
-  float rough = 0.0, tw = 0.0;
-  float t = clamp((q.y - 520.0) / 380.0, 0.0, 1.0);
+  float rough = 0.0, moonlit = 0.0;
+  vec2 wave = vec2(0.0);
+  float t = pondNear(q.y);
   if (water > 0.01) {
-    float z = 1.0 / (t + 0.09);
-    vec2 wp = vec2((q.x - 800.0) * z * 0.011, z * 3.2);
-    tw = uTime * (0.8 + uWind * 1.5);
-    slope = ripple(wp, tw) * (0.3 + uWind * 0.5);
+    wave = pondSlope(q, uWater);
+    slope = wave * (0.3 + uWind * 0.5);
     // Cat's paws: patches roughened by gusts drift across with the breeze (from the fields pass).
     rough = smoothstep(0.52, 0.80, field.a) * clamp(0.15 + uWind * 1.05, 0.0, 1.0);
     vec2 rings = vec2(0.0);
@@ -135,9 +143,12 @@ void main() {
     }
     slope += rings;
     // Under a pixel of sideways shiver, a little more inside a gust patch.
-    float shiver = tsValueNoise(vec2(q.x * 0.03, q.y * 0.8) + vec2(tw * 0.9, 0.0)) - 0.5;
+    float shiver = tsValueNoise(vec2(q.x * 0.03, q.y * 0.8) + vec2(uWater * 0.9, 0.0)) - 0.5;
     vec2 moved = src + rings * vec2(1.6, 4.2) * (0.25 + t)
                + vec2(slope.x * 0.35 * (1.0 - t) + shiver * (0.4 + 1.2 * rough), 0.0);
+    // The painted moon in the water sways with the waves, stroke by stroke.
+    moonlit = blob(q - vec2(962.0, 758.0), vec2(74.0, 52.0));
+    moved.x += (wave.x * 5.5 + rings.x * 3.0) * (0.55 + uWind) * smoothstep(0.05, 0.6, moonlit);
     // Pads and flowers are not in the water mask: they lie still and the ripples pass around them.
     src = mix(src, moved, water * texture(uMasks, tsTexel(moved)).r);
   }
@@ -170,13 +181,10 @@ void main() {
     // A gust patch blurs the mirror and dulls it a little; the rest stays sharp.
     if (rough > 0.01) c = mix(c, textureLod(uPlate, st, 2.5).rgb * 0.9, rough * 0.55 * water);
     c *= 1.0 + slope.y * 0.035 * water;
-    // The moon's path breaks into short level dashes that come and go.
-    float path = exp(-pow((q.x - 958.0) / mix(30.0, 78.0, t), 2.0));
-    if (path > 0.01) {
-      float dash = tsValueNoise(vec2(q.x * 0.05, q.y * 0.55) + vec2(tw * 0.35, -tw * 0.9));
-      float glint = smoothstep(0.58, 0.92, dash + slope.y * 0.12) * path * (0.75 + rough * 0.8);
-      vec3 glintCol = mix(vec3(0.46, 0.68, 0.86), vec3(0.96, 0.82, 0.54), uWarmth);
-      c += glintCol * glint * mix(0.20, 0.50, uWarmth) * moon * water;
+    // Only the painted strokes of moonlight brighten and dim as the waves pass through them.
+    if (moonlit > 0.02) {
+      float stroke = max(0.0, dot(c - textureLod(uPlate, st, 5.0).rgb, vec3(0.33)));
+      c += c * moonlit * stroke * 2.2 * (0.4 + wave.y) * (0.6 + 0.6 * uWarmth) * moon * water;
     }
   }
 
@@ -190,9 +198,9 @@ void main() {
       // A firefly's reflection is a tall streak cut into level bands that shiver.
       vec2 far = (q - vec2(l.x, l.w)) / (size * vec2(0.46, 2.1));
       if (abs(far.y) > 3.0 || abs(far.x) > 3.0 + 7.0 / size) continue;
-      float tremble = (tsValueNoise(vec2(q.y * 0.3, tw * 1.3 + float(i) * 7.1)) - 0.5) * (2.0 + 5.0 * (uWind + rough));
+      float tremble = wave.x * (1.5 + 4.0 * (uWind + rough));
       vec2 r = far - vec2(tremble / (size * 0.46), 0.0);
-      float bands = 0.55 + 0.9 * (tsValueNoise(vec2(q.x * 0.025 + float(i) * 3.1, q.y * 0.6 - tw * 1.4)) - 0.5);
+      float bands = 0.55 + 0.45 * wave.y;
       light += lightTint(l.z) * abs(l.z) * water * 0.9 * exp(-dot(r, r)) * bands;
     }
   }
@@ -301,7 +309,7 @@ void main() {
 `;
 
 export const SPRITE_VS = /* glsl */ `${HEAD}
-layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 firefly, 1 its reflection, 2 leaf, 3 water strider)
+layout(location = 0) in vec4 aPlace; // x, y, size, kind (0 firefly, 1 its reflection, 2 leaf)
 layout(location = 1) in vec4 aLook;  // spin or seed, tilt, strength, tint
 layout(location = 2) in vec4 aMore;  // nearness, velocity x
 out vec2 vP, vQ;
@@ -310,9 +318,7 @@ flat out float vNear;
 void main() {
   vP = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec2 d = vP * aPlace.z;
-  if (aPlace.w > 2.5) {
-    d.y *= 0.5;
-  } else if (aPlace.w > 1.5) {
+  if (aPlace.w > 1.5) {
     d = vec2(vP.x, vP.y * aLook.y) * aPlace.z;
     d = vec2(d.x * cos(aLook.x) - d.y * sin(aLook.x), d.x * sin(aLook.x) + d.y * cos(aLook.x));
   } else if (aPlace.w > 0.5) {
@@ -332,22 +338,10 @@ in vec2 vP, vQ;
 flat in vec4 vLook, vPlace;
 flat in float vNear;
 out vec4 o;
+${WAVES_GLSL}
 ${TONEMAP_GLSL}
 void main() {
   vec3 m = texture(uMasks, tsTexel(vQ)).rgb;
-  if (vPlace.w > 2.5) {
-    // A water strider: a thin body on four long legs, each foot in a small bright dimple.
-    vec2 p = vec2(vP.x * (vLook.x < 0.0 ? -1.0 : 1.0), vP.y * 1.2);
-    float px = 1.3 / vPlace.z;
-    float body = smoothstep(0.11 + px, 0.11, length(vec2(max(0.0, abs(p.x) - 0.30), p.y)));
-    vec2 l = vec2(abs(p.x), abs(p.y));
-    float leg = smoothstep(0.03 + px, 0.03, abs(l.y - (l.x - 0.06) * 0.95)) * step(l.x, 0.74) * step(0.08, l.x);
-    float foot = exp(-dot(l - vec2(0.74, 0.64), l - vec2(0.74, 0.64)) * 60.0);
-    float a = max(body, leg * 0.75) * vLook.z * m.r;
-    vec3 dimple = mix(vec3(0.42, 0.62, 0.74), vec3(0.80, 0.72, 0.50), uWarmth) * foot * 0.42 * vLook.z * m.r;
-    o = vec4(vec3(0.020, 0.030, 0.035) * a + dimple, a);
-    return;
-  }
   if (vPlace.w > 1.5) {
     float shape = smoothstep(0.05, -0.05, abs(vP.y) - 0.24 * (1.0 - vP.x * vP.x));
     float vein = smoothstep(0.07, 0.02, abs(vP.y)) * 0.25;
@@ -362,8 +356,14 @@ void main() {
   float strength = vLook.z * open;
   if (vPlace.w > 0.5) {
     strength *= m.r;
-    p.x += sin(vQ.y * 0.34 + uTime * 3.1 + vLook.x) * 0.16 * (1.0 + uWind);
-    strength *= 0.65 + 0.5 * sin(vQ.y * 0.55 - uTime * 2.3);
+    // A soft smear, broken into level dashes by the waves.
+    vec2 wave = pondSlope(vQ, uWater);
+    float dash = 0.35 + 0.65 * smoothstep(0.25, 0.75, tsValueNoise(vec2(vLook.x * 7.0, vQ.y * 0.42 - uWater * 0.9)));
+    p.x += wave.x * 0.05;
+    float smear = exp(-p.x * p.x * 22.0 - p.y * p.y * 7.0) * smoothstep(1.0, 0.7, length(p));
+    vec3 hue = mix(TEAL, AMBER, mix(vLook.w * 0.45, 0.72 + 0.28 * vLook.w, uWarmth));
+    o = vec4(mix(hue, vec3(1.0), 0.35) * smear * dash * (0.8 + 0.3 * wave.y) * strength * 1.5, 0.0);
+    return;
   }
   float r = length(p);
   float core = smoothstep(0.17, 0.05, r);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_LEAVES, RINGS, STRIDERS, Surface } from "./surface.ts";
+import { DIPPERS, dipAt, MAX_LEAVES, RINGS, Surface } from "./surface.ts";
 
 function run(surface: Surface, seconds: number, ripples: number) {
   let rings = 0;
@@ -18,8 +18,16 @@ describe("pond surface", () => {
     const busy = run(new Surface(), 60, 1);
     expect(quiet).toBeLessThan(25);
     expect(busy).toBeGreaterThan(quiet * 3);
+  });
+
+  it("rings only where and when a firefly touches the water", () => {
     const surface = new Surface();
-    run(surface, 20, 1);
-    expect(surface.striders.filter((s) => s.presence > 0.9)).toHaveLength(STRIDERS);
+    expect(surface.dippers).toHaveLength(DIPPERS);
+    const touch = { x: 900, y: 650, drift: 40, seed: 1, age: 2.2, touched: false };
+    expect(dipAt(touch).up).toBeCloseTo(0);
+    expect(dipAt(touch).x).toBeCloseTo(900);
+    expect(dipAt(touch).light).toBe(1);
+    expect(dipAt({ ...touch, age: -1 }).light).toBe(0);
+    expect(dipAt({ ...touch, age: 4.4 }).light).toBeCloseTo(0);
   });
 });

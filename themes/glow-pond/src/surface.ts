@@ -1,11 +1,11 @@
-// What touches the still pond: falling leaves, water striders and the rings they
-// leave. Positions are pixels of the 1600x900 view.
+// What touches the still pond: falling leaves, fireflies that dip down to it and
+// the rings they leave. Positions are pixels of the 1600x900 view.
 import { createRng, mix } from "@tickerscape/theme-sdk/webgl";
 
 export const RINGS = 9;
 export const MAX_LEAVES = 12;
-export const STRIDERS = 7;
-/** Open water where striders skate, clear of the log and the lily pads. */
+export const DIPPERS = 7;
+/** Open water where fireflies dip, clear of the log and the lily pads. */
 const OPEN = { x0: 812, x1: 1052, y0: 618, y1: 712 } as const;
 const AFLOAT_SECONDS = 11;
 
@@ -27,39 +27,58 @@ export interface Leaf {
   seed: number;
 }
 
-export interface Strider {
+/** A firefly that comes down, touches the water once and rises again. */
+export interface Dipper {
   x: number;
+  /** The water row it touches. */
   y: number;
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-  /** Progress of the skate, 1 when it rests. */
-  skate: number;
-  wait: number;
-  presence: number;
+  drift: number;
+  seed: number;
+  /** Seconds since it appeared; negative while it waits. */
+  age: number;
+  touched: boolean;
 }
 
+const DIP_SECONDS = 4.4;
 /** Seconds between two leaves. */
 export const leafInterval = (ripples: number): number => 46 * Math.pow(0.05, ripples);
-/** Seconds a strider rests between two skates. */
-const restSeconds = (ripples: number): number => mix(5.5, 0.9, ripples);
+/** Seconds a dipper stays away between two visits. */
+const awaySeconds = (ripples: number): number => mix(7, 1.2, ripples);
+
+/** Where a dipper is: sideways and up from the point it touches, and its light. */
+export function dipAt(d: Dipper): { x: number; up: number; light: number } {
+  const k = Math.max(0, Math.min(1, d.age / DIP_SECONDS));
+  const away = k * 2 - 1; // 0 when it touches the water
+  const light = Math.min(1, k / 0.18, (1 - k) / 0.3);
+  return {
+    x: d.x + d.drift * away + Math.sin(d.age * 2.1 + d.seed) * 5 * Math.abs(away),
+    up: 78 * Math.abs(away) ** 1.6,
+    light: d.age > 0 ? light : 0,
+  };
+}
 
 export class Surface {
   readonly rings: Ring[] = [];
   readonly leaves: Leaf[] = [];
-  readonly striders: Strider[];
+  readonly dippers: Dipper[];
   private readonly rng = createRng(77);
   private nextLeaf = 0.5;
 
   constructor() {
     const { rng } = this;
-    this.striders = Array.from({ length: STRIDERS }, (_, i) => {
-      const x = mix(OPEN.x0, OPEN.x1, rng());
-      const y = mix(OPEN.y0, OPEN.y1, rng());
-      const presence = i < 1 + 0.5 * (STRIDERS - 1) ? 1 : 0;
-      return { x, y, fromX: x, fromY: y, toX: x, toY: y, skate: 1, wait: rng() * 4, presence };
-    });
+    this.dippers = Array.from({ length: DIPPERS }, () => this.dipper(rng() * 6));
+  }
+
+  private dipper(wait: number): Dipper {
+    const { rng } = this;
+    return {
+      x: mix(OPEN.x0, OPEN.x1, rng()),
+      y: mix(OPEN.y0, OPEN.y1, rng()),
+      drift: mix(24, 60, rng()) * (rng() < 0.5 ? -1 : 1),
+      seed: rng() * 9,
+      age: -wait,
+      touched: false,
+    };
   }
 
   private ring(x: number, y: number, strength: number): void {
@@ -119,27 +138,17 @@ export class Surface {
       }
     }
 
-    this.striders.forEach((s, i) => {
-      const wanted = i < 1 + ripples * (STRIDERS - 1) ? 1 : 0;
-      s.presence += (wanted - s.presence) * Math.min(1, dt * 0.6);
-      if (s.skate < 1) {
-        s.skate = Math.min(1, s.skate + dt * 2.2);
-        const k = 1 - (1 - s.skate) ** 3;
-        s.x = mix(s.fromX, s.toX, k);
-        s.y = mix(s.fromY, s.toY, k);
-        return;
+    this.dippers.forEach((d, i) => {
+      // Those that are not wanted finish their visit and then stay away.
+      if (d.age <= 0 && i >= 1 + ripples * (DIPPERS - 1)) return;
+      d.age += dt;
+      if (!d.touched && d.age >= DIP_SECONDS / 2) {
+        d.touched = true;
+        this.ring(d.x, d.y, 0.55);
       }
-      s.wait -= dt;
-      if (s.wait > 0) return;
-      s.wait = restSeconds(ripples) * (0.5 + rng());
-      if (s.presence > 0.5) this.ring(s.x, s.y + 2, 0.42);
-      const angle = rng() * Math.PI * 2;
-      const reach = mix(22, 62, rng());
-      s.fromX = s.x;
-      s.fromY = s.y;
-      s.toX = Math.max(OPEN.x0, Math.min(OPEN.x1, s.x + Math.cos(angle) * reach));
-      s.toY = Math.max(OPEN.y0, Math.min(OPEN.y1, s.y + Math.sin(angle) * reach * 0.34));
-      s.skate = 0;
+      if (d.age >= DIP_SECONDS) {
+        this.dippers[i] = this.dipper(awaySeconds(ripples) * (0.5 + rng()));
+      }
     });
   }
 
