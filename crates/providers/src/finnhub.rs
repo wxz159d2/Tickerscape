@@ -65,6 +65,8 @@ pub struct Snapshot {
     previous_close: f64,
     /// Unix ms of the last trade.
     ts: i64,
+    high: Option<f64>,
+    low: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +74,8 @@ pub struct Trade {
     symbol: String,
     price: f64,
     ts: i64,
+    /// Total size of this symbol's trades in the message.
+    volume: f64,
 }
 
 type Listings = Arc<Vec<Listing>>;
@@ -104,11 +108,14 @@ impl Finnhub {
     }
 
     fn at(rest_base: &str, ws_base: &str) -> Self {
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .unwrap_or_default();
+            .connect_timeout(Duration::from_secs(5))
+            .user_agent(concat!("Tickerscape/", env!("CARGO_PKG_VERSION")));
+        if rest_base.starts_with("http://127.0.0.1") || rest_base.starts_with("http://localhost") {
+            builder = builder.no_proxy().pool_max_idle_per_host(0);
+        }
+        let http = builder.build().unwrap_or_default();
         Self {
             client: Arc::new(Client {
                 http,
@@ -231,6 +238,8 @@ pub fn parse_quote(text: &str) -> Option<Snapshot> {
         c: Option<f64>,
         pc: Option<f64>,
         t: Option<i64>,
+        h: Option<f64>,
+        l: Option<f64>,
     }
     let raw: Raw = serde_json::from_str(text).ok()?;
     let (price, previous_close) = (raw.c?, raw.pc?);
@@ -238,6 +247,8 @@ pub fn parse_quote(text: &str) -> Option<Snapshot> {
         price,
         previous_close,
         ts: raw.t.unwrap_or(0) * 1000,
+        high: raw.h.filter(|v| *v > 0.0),
+        low: raw.l.filter(|v| *v > 0.0),
     })
 }
 
@@ -248,6 +259,8 @@ pub fn parse_trades(text: &str) -> Vec<Trade> {
         s: String,
         p: f64,
         t: i64,
+        #[serde(default)]
+        v: f64,
     }
     #[derive(Deserialize)]
     struct Envelope {
@@ -264,14 +277,24 @@ pub fn parse_trades(text: &str) -> Vec<Trade> {
     }
     let mut last: Vec<Trade> = Vec::new();
     for raw in envelope.data.into_iter().filter(|r| r.p > 0.0) {
+        let size = if raw.v.is_finite() && raw.v > 0.0 {
+            raw.v
+        } else {
+            0.0
+        };
         let trade = Trade {
             symbol: raw.s,
             price: raw.p,
             ts: raw.t,
+            volume: size,
         };
         match last.iter_mut().find(|t| t.symbol == trade.symbol) {
-            Some(t) if t.ts <= trade.ts => *t = trade,
-            Some(_) => {}
+            Some(t) if t.ts <= trade.ts => {
+                let total = t.volume + size;
+                *t = trade;
+                t.volume = total;
+            }
+            Some(t) => t.volume += size,
             None => last.push(trade),
         }
     }
@@ -318,7 +341,14 @@ pub fn match_listings(listings: &[Listing], query: &str, limit: usize) -> Vec<As
         .collect()
 }
 
-fn quote(asset: &AssetId, price: f64, previous_close: f64, ts: i64) -> Option<Quote> {
+fn quote(
+    asset: &AssetId,
+    price: f64,
+    previous_close: f64,
+    ts: i64,
+    range: (Option<f64>, Option<f64>),
+) -> Option<Quote> {
+    let (day_high, day_low) = crate::day_range(range.0, range.1);
     Some(Quote {
         asset: asset.clone(),
         price: Decimal::from_f64(price)?.round_dp(6).normalize(),
@@ -326,6 +356,10 @@ fn quote(asset: &AssetId, price: f64, previous_close: f64, ts: i64) -> Option<Qu
         volume: None,
         ts,
         delayed: false,
+        day_high,
+        day_low,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -482,9 +516,18 @@ impl Feed {
     }
 
     /// Returns false when nobody is listening any more.
-    async fn send(&self, symbol: &str, price: f64, previous_close: f64, ts: i64) -> bool {
+    async fn send(
+        &self,
+        symbol: &str,
+        price: f64,
+        previous_close: f64,
+        ts: i64,
+        range: (Option<f64>, Option<f64>),
+        volume_delta: Option<f64>,
+    ) -> bool {
         for asset in self.assets.get(symbol).into_iter().flatten() {
-            if let Some(q) = quote(asset, price, previous_close, ts) {
+            if let Some(mut q) = quote(asset, price, previous_close, ts, range) {
+                q.volume_delta = volume_delta;
                 if self.tx.send(q).await.is_err() {
                     return false;
                 }
@@ -509,7 +552,18 @@ impl Feed {
                 };
                 match self.client.snapshot(symbol, max_age, &self.key).await {
                     Ok(Some(s)) => {
-                        if follow && !self.send(symbol, s.price, s.previous_close, s.ts).await {
+                        if follow
+                            && !self
+                                .send(
+                                    symbol,
+                                    s.price,
+                                    s.previous_close,
+                                    s.ts,
+                                    (s.high, s.low),
+                                    None,
+                                )
+                                .await
+                        {
                             return;
                         }
                         shown.insert(symbol);
@@ -576,7 +630,17 @@ impl Feed {
                             if !trades.is_empty() {
                                 backoff.reset();
                             }
-                            for trade in trades {
+                            for mut trade in trades {
+                                // Keep the newest price but every trade's size.
+                                if let Some(old) = pending.remove(&trade.symbol) {
+                                    if old.ts > trade.ts {
+                                        let size = trade.volume;
+                                        trade = old;
+                                        trade.volume += size;
+                                    } else {
+                                        trade.volume += old.volume;
+                                    }
+                                }
                                 pending.insert(trade.symbol.clone(), trade);
                             }
                         }
@@ -608,7 +672,16 @@ impl Feed {
                         .collect();
                     for (t, previous_close) in ready {
                         pending.remove(&t.symbol);
-                        if !self.send(&t.symbol, t.price, previous_close, t.ts).await {
+                        if !self
+                            .send(
+                                &t.symbol,
+                                t.price,
+                                previous_close,
+                                t.ts,
+                                (None, None),
+                                Some(t.volume),
+                            )
+                            .await {
                             return false;
                         }
                     }
@@ -680,9 +753,11 @@ mod tests {
             body.len()
         );
         let _ = socket.write_all(reply.as_bytes()).await;
-        // Closing with a clean end keeps Windows from resetting the connection.
-        let _ = socket.shutdown().await;
+        let _ = socket.flush().await;
+        // Let the client read the full response and close first; calling shutdown
+        // before flushing/draining can trigger WSAECONNRESET on Windows loopback.
         while socket.read(&mut buffer).await.is_ok_and(|n| n > 0) {}
+        let _ = socket.shutdown().await;
     }
 
     #[test]
@@ -690,11 +765,24 @@ mod tests {
         let s = parse_quote(QUOTE).unwrap();
         assert_eq!((s.price, s.previous_close), (150.5, 150.0));
         assert_eq!(s.ts, 1_797_282_000_000);
+        assert_eq!((s.high, s.low), (Some(151.2), Some(149.1)));
+        let q = quote(
+            &"NASDAQ:AAPL".parse().unwrap(),
+            150.5,
+            150.0,
+            0,
+            (s.high, s.low),
+        )
+        .unwrap();
+        assert_eq!(q.day_high.unwrap().to_string(), "151.2");
+        assert_eq!(q.day_low.unwrap().to_string(), "149.1");
         assert!(parse_quote(r#"{"c":0,"d":null,"dp":null,"pc":0,"t":0}"#).is_none());
 
         let trades = parse_trades(TRADE);
         assert_eq!(trades.len(), 2, "one per symbol");
         assert_eq!((trades[0].price, trades[0].ts), (153.0, 1_797_345_000_456));
+        // Both AAPL trades' sizes count, not just the last one's.
+        assert_eq!((trades[0].volume, trades[1].volume), (105.0, 1.0));
         assert!(parse_trades(r#"{"type":"ping"}"#).is_empty());
         assert!(parse_trades(r#"{"type":"error","msg":"x"}"#).is_empty());
     }
@@ -717,7 +805,10 @@ mod tests {
     async fn tells_good_keys_from_bad_ones() {
         let f = Finnhub::at(&fake_rest().await, "ws://127.0.0.1:1");
         let good = f.test(Some(&Secret::new("goodkey"))).await.unwrap();
-        assert!(matches!(good, ProviderTestResult::Ok { .. }));
+        assert!(
+            matches!(good, ProviderTestResult::Ok { .. }),
+            "expected Ok for goodkey, got {good:?}"
+        );
         for bad in ["badkey", "has space", "a&b=c"] {
             let r = f.test(Some(&Secret::new(bad))).await.unwrap();
             assert_eq!(r, ProviderTestResult::InvalidKey);
@@ -743,22 +834,31 @@ mod tests {
         let ws_base = format!("ws://{}", server.local_addr().unwrap());
         let (asked_tx, mut asked) = mpsc::channel(10);
         let (go, start_trading) = tokio::sync::oneshot::channel::<()>();
-        tokio::spawn(async move {
-            let mut start_trading = Some(start_trading);
+        let start_trading = Arc::new(tokio::sync::Mutex::new(Some(start_trading)));
+        let ws_task = tokio::spawn(async move {
             while let Ok((socket, _)) = server.accept().await {
-                // Fails unless the request line is well formed.
-                let Ok(mut ws) = tokio_tungstenite::accept_async(socket).await else {
-                    continue;
-                };
-                let Some(Ok(request)) = ws.next().await else {
-                    continue;
-                };
-                asked_tx.send(request.to_string()).await.unwrap();
-                if let Some(start) = start_trading.take() {
-                    start.await.unwrap();
-                }
-                let _ = ws.send(Message::text(TRADE)).await;
-                while ws.next().await.is_some_and(|m| m.is_ok()) {}
+                let asked_tx = asked_tx.clone();
+                let start_trading = start_trading.clone();
+                tokio::spawn(async move {
+                    // Fails unless the request line is well formed.
+                    let Ok(mut ws) = tokio_tungstenite::accept_async(socket).await else {
+                        return;
+                    };
+                    let Some(Ok(request)) = ws.next().await else {
+                        return;
+                    };
+                    if asked_tx.send(request.to_string()).await.is_err() {
+                        return;
+                    }
+                    let rx = start_trading.lock().await.take();
+                    if let Some(start) = rx {
+                        if start.await.is_err() {
+                            return;
+                        }
+                    }
+                    let _ = ws.send(Message::text(TRADE)).await;
+                    while ws.next().await.is_some_and(|m| m.is_ok()) {}
+                });
             }
         });
         let f = Finnhub::at(&fake_rest().await, &ws_base);
@@ -778,6 +878,7 @@ mod tests {
         assert_eq!(second.asset, id("NASDAQ:AAPL"));
         assert_eq!(second.price.to_string(), "153");
         assert!((second.change_pct - 2.0).abs() < 1e-9);
+        ws_task.abort();
     }
 
     /// Run by hand with your own key as `FINNHUB_KEY=...` in `.env.local`:

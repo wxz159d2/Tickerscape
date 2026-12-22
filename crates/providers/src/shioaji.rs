@@ -313,6 +313,10 @@ struct Snapshot {
     close: f64,
     change_price: f64,
     total_volume: f64,
+    #[serde(default)]
+    high: Option<f64>,
+    #[serde(default)]
+    low: Option<f64>,
 }
 
 /// Parses `/api/v1/data/snapshots`. Times are Taipei local.
@@ -326,6 +330,7 @@ pub fn parse_snapshots(text: &str) -> Vec<Quote> {
             let (date, time) = s.datetime.split_once('T')?;
             let price = Decimal::from_f64(s.close)?.normalize();
             (price > Decimal::ZERO).then_some(())?;
+            let (day_high, day_low) = crate::day_range(s.high, s.low);
             Some(Quote {
                 asset: asset_id(&s.exchange, &s.code)?,
                 price,
@@ -333,6 +338,10 @@ pub fn parse_snapshots(text: &str) -> Vec<Quote> {
                 volume: Some(s.total_volume),
                 ts: local_to_ms(date, time, TAIPEI_UTC_OFFSET)?,
                 delayed: false,
+                day_high,
+                day_low,
+                volume_delta: None,
+                volume_is_ticks: false,
             })
         })
         .collect()
@@ -346,6 +355,10 @@ struct TickStk {
     close: String,
     price_chg: String,
     total_volume: f64,
+    #[serde(default)]
+    high: Option<String>,
+    #[serde(default)]
+    low: Option<String>,
     #[serde(default)]
     simtrade: bool,
 }
@@ -362,12 +375,24 @@ struct QuoteIdx {
     reference: String,
     close: String,
     vol_sum: f64,
+    #[serde(default)]
+    high: Option<String>,
+    #[serde(default)]
+    low: Option<String>,
+}
+
+/// Fills `volume_delta` from the session total in `volume`.
+fn add_volume_delta(totals: &mut crate::CumulativeVolume, q: &mut Quote) {
+    q.volume_delta = q
+        .volume
+        .and_then(|total| totals.delta(&q.asset.to_string(), total));
 }
 
 /// Parses one SSE event. `exchanges` maps a stock code to its asset id,
 /// because stock ticks carry no exchange field. Trial matching before the
 /// open (`simtrade`) is skipped.
 pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>) -> Option<Quote> {
+    let parse_f64 = |opt: &Option<String>| opt.as_deref().and_then(|s| s.parse::<f64>().ok());
     match event {
         "tick_stk" => {
             let t: TickStk = serde_json::from_str(data).ok()?;
@@ -377,6 +402,7 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
             let price = Decimal::from_str(&t.close).ok()?.normalize();
             let close: f64 = t.close.parse().ok()?;
             let chg: f64 = t.price_chg.parse().ok()?;
+            let (day_high, day_low) = crate::day_range(parse_f64(&t.high), parse_f64(&t.low));
             Some(Quote {
                 asset: exchanges.get(&t.code)?.clone(),
                 price,
@@ -384,11 +410,16 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
                 volume: Some(t.total_volume),
                 ts: local_to_ms(&t.date, &t.time, TAIPEI_UTC_OFFSET)?,
                 delayed: false,
+                day_high,
+                day_low,
+                volume_delta: None,
+                volume_is_ticks: false,
             })
         }
         "quote_idx" => {
             let q: QuoteIdx = serde_json::from_str(data).ok()?;
             let price = Decimal::from_str(&q.close).ok()?.normalize();
+            let (day_high, day_low) = crate::day_range(parse_f64(&q.high), parse_f64(&q.low));
             Some(Quote {
                 asset: asset_id(&q.exchange, &q.code)?,
                 price,
@@ -396,6 +427,10 @@ pub fn parse_event(event: &str, data: &str, exchanges: &HashMap<String, AssetId>
                 volume: Some(q.vol_sum),
                 ts: local_to_ms(&q.date, &q.time, TAIPEI_UTC_OFFSET)?,
                 delayed: false,
+                day_high,
+                day_low,
+                volume_delta: None,
+                volume_is_ticks: false,
             })
         }
         _ => None,
@@ -590,9 +625,12 @@ impl Endpoint {
         tx: &QuoteSender,
         backoff: &mut Backoff,
     ) -> bool {
+        // Shioaji sends session totals; quotes carry what traded in between.
+        let mut totals = crate::CumulativeVolume::default();
         match self.snapshots(assets).await {
             Ok(quotes) => {
-                for q in quotes {
+                for mut q in quotes {
+                    add_volume_delta(&mut totals, &mut q);
                     if tx.send(q).await.is_err() {
                         return false;
                     }
@@ -645,7 +683,8 @@ impl Endpoint {
                     backoff.reset();
                     continue;
                 }
-                if let Some(q) = parse_event(&ev.event, &ev.data, &codes) {
+                if let Some(mut q) = parse_event(&ev.event, &ev.data, &codes) {
+                    add_volume_delta(&mut totals, &mut q);
                     backoff.reset();
                     if tx.send(q).await.is_err() {
                         return false;
@@ -759,10 +798,14 @@ mod tests {
         assert_eq!(q[0].asset, id("TWSE:2330"));
         assert_eq!(q[0].price.to_string(), "2000");
         assert!((q[0].change_pct - (2000.0 / 2050.0 - 1.0) * 100.0).abs() < 1e-9);
+        assert_eq!(q[0].day_high.unwrap().to_string(), "2015");
+        assert_eq!(q[0].day_low.unwrap().to_string(), "1995");
         // 14:30 Taipei = 06:30 UTC.
         assert_eq!(q[0].ts, local_to_ms("2026-12-15", "06:30:00", 0).unwrap());
         assert_eq!(q[1].asset, id("TWSE:IX0001"));
         assert!((q[1].change_pct + 2.5).abs() < 0.01);
+        assert_eq!(q[1].day_high.unwrap().to_string(), "36694.53");
+        assert_eq!(q[1].day_low.unwrap().to_string(), "35980.87");
     }
 
     #[test]
@@ -774,16 +817,35 @@ mod tests {
             .iter()
             .filter_map(|e| parse_event(&e.event, &e.data, &codes))
             .collect();
-        // Heartbeat ignored, trial-matching tick skipped.
+        // Heartbeat ignored, trial-matching tick (simtrade: true) skipped.
         assert_eq!(quotes.len(), 2);
         assert_eq!(quotes[0].price.to_string(), "2010");
         assert!((quotes[0].change_pct - (2010.0 / 2050.0 - 1.0) * 100.0).abs() < 1e-9);
+        assert_eq!(quotes[0].day_high.unwrap().to_string(), "2015");
+        assert_eq!(quotes[0].day_low.unwrap().to_string(), "1995");
         assert_eq!(
             quotes[0].ts,
             local_to_ms("2026-12-15", "01:30:01.25", 0).unwrap()
         );
         assert_eq!(quotes[1].asset, id("TWSE:IX0001"));
         assert!((quotes[1].change_pct - (36102.06 / 37028.17 - 1.0) * 100.0).abs() < 1e-9);
+        assert_eq!(quotes[1].day_high.unwrap().to_string(), "36694.53");
+        assert_eq!(quotes[1].day_low.unwrap().to_string(), "35980.87");
+
+        // Inverted or zero day range is dropped cleanly.
+        let bad_range = r#"{"code":"2330","date":"2026-12-15","time":"09:30:01.250000","close":"2010","high":"1990","low":"2020","price_chg":"-40","total_volume":15000,"simtrade":false}"#;
+        let q_bad = parse_event("tick_stk", bad_range, &codes).unwrap();
+        assert_eq!((q_bad.day_high, q_bad.day_low), (None, None));
+
+        // Session totals become the volume traded in between.
+        let mut totals = crate::CumulativeVolume::default();
+        let mut first = quotes[0].clone();
+        add_volume_delta(&mut totals, &mut first);
+        assert_eq!(first.volume_delta, None);
+        let mut next = quotes[0].clone();
+        next.volume = next.volume.map(|v| v + 7.0);
+        add_volume_delta(&mut totals, &mut next);
+        assert_eq!(next.volume_delta, Some(7.0));
     }
 
     /// Run by hand with your own key, after putting `SJ_API_KEY=...` and

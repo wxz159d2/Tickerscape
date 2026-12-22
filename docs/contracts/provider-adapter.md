@@ -38,14 +38,20 @@ pub struct Quote {
     pub asset: AssetId,        // "TWSE:2330"、"NASDAQ:AAPL"、"BINANCE:BTCUSDT"、"FX:USDTWD"
     pub price: Decimal,
     pub change_pct: f64,       // 相對前一交易日收盤
-    pub volume: Option<f64>,
+    pub volume: Option<f64>,       // 資料源原樣，只供顯示；不同資料源意思不同，訊號不得使用
     pub ts: i64,               // 毫秒
     pub delayed: bool,
+    pub day_high: Option<Decimal>, // 本交易時段至今最高價；加密貨幣為 24 小時（決策 0022）
+    pub day_low: Option<Decimal>,  // 同上，最低價
+    pub volume_delta: Option<f64>, // 從上一筆報價到這一筆之間新增的成交量，單位同資料源（決策 0023）
+    pub volume_is_ticks: bool,     // true：volume_delta 是報價更新次數，不是成交量（外匯）
 }
 ```
 
 規則：
 - 轉接器不得把 Key 寫進日誌或錯誤訊息。
+- `volume_delta` 由轉接器依資料源形式換算：當日累計量取相鄰兩筆的差（第一筆與累計變小時填 `None`）；逐筆成交把這次報價涵蓋的成交量全部加總（合併多筆成交時不得只留最後一筆的量）；分鐘 K 線取同一根 K 線內的增量。沒有成交量但會推播報價的資料源（OANDA）每次價格更新填 1 並設 `volume_is_ticks = true`；輪詢型資料源不得這樣填。不得為了成交量額外呼叫 REST 端點；同一條連線多訂一個頻道可以。
+- `day_high`、`day_low` 只在資料源的回應本身帶有時填入，而且兩者要一起給；只有逐筆成交的推播填 `None`，由訊號引擎沿用上一次的區間並以之後的成交價擴大。不得為了取得高低價額外呼叫端點。
 - `license()` 的內容必須與 `docs/data-sources.md` 一致；條款變動時兩邊一起改。
 - 「不支援」等級的資料源不得實作轉接器。
 - **本機服務型轉接器**（例如 Shioaji）：資料源本身是使用者電腦上的官方服務（`shioaji server start`，localhost 的 REST + SSE）。轉接器負責偵測服務是否安裝、啟動與健康檢查，`test()` 要回報「未安裝」「未登入」「未完成永豐簽署或模擬測試」等可讀狀態；連接埠被其他程式占用時視為服務未啟動。由 Tickerscape 代管的服務（決策 0013，`crates/service`）必須隨程式結束，並一律要求驗證身分；服務的輸出可能含有 Key，不得寫進日誌。

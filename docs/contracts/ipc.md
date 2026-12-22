@@ -22,6 +22,8 @@
 | `set_wallpaper_enabled` | `enabled: boolean` | `void` | 在所有螢幕開啟或關閉動態桌布並存檔，下次啟動會還原。目前只支援 Windows，其他平台回傳錯誤 `unsupported_platform` |
 | `get_wallpaper_state` | — | `{ enabled, themeId, params, pause, frozen, previewExpiresAt }` | `enabled` 為桌布視窗是否開啟、`frozen` 為目前是否處於靜止狀態、`previewExpiresAt` 為暫時預覽狀態到期時間（Unix 毫秒，未啟用時為 `null`）。桌布視窗載入時與設定介面都用它取得目前狀態 |
 | `set_wallpaper_preview` | `params: Record<string, number> \| null, durationSecs?: number, event?: string \| null` | `{ expiresAt: number \| null }` | 將預覽頁所選狀態暫時套用到實際桌布以便比對（數值夾緊於 0..1，僅保留當前主題宣告的參數，可選觸發一次 `event`）。預設維持 180 秒（範圍 10..600 秒），到期自動恢復實際行情；傳入 `params: null` 或切換主題時立即恢復 |
+| `get_rotation` | — | `ThemeRotation` | 讀取自動換主題設定 `{ mode: "off" \| "sequential" \| "random", intervalMinutes, themes: string[] }`。`themes` 為參與輪播的主題代號（依序），少於兩個時不換 |
+| `set_rotation` | `rotation: ThemeRotation` | `ThemeRotation` | 存檔並從現在重新計時。不認得的代號與 `layered-scene` 會被去掉、重複的只留一個，`intervalMinutes` 夾緊於 1..1440；回傳實際存下的值。核心每到間隔就換主題（`sequential` 依清單下一個，`random` 隨機挑另一個），只計算桌布實際顯示的時間：桌布關閉、靜止、所有螢幕都停止繪製（`fullscreen_app`、`covered`、`locked`）或預覽中時不計時。手動 `apply_theme` 也會重新計時 |
 | `get_bindings` / `set_bindings` | `themeId`、`Binding[]` | | 讀寫密碼本；單一主題的映射損壞時忽略該主題並回退至預設值，不影響其他設定 |
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `get_boss_hotkey` | — | `{ accelerator: string \| null, frozen: boolean, conflict: boolean }` | 讀取目前設定的全域靜止快捷鍵、靜止狀態，以及啟動註冊時是否與其他程式衝突 |
@@ -100,11 +102,12 @@
 | 事件 | 內容 | 說明 |
 | --- | --- | --- |
 | `data://health` | `{ provider, state: "ok" \| "delayed" \| "down", quotaLeft? }` | 連線與額度狀態 |
-| `data://quote` | `{ asset, price, changePct, volume, ts, delayed }`（`price` 為字串以保留精度） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
+| `data://quote` | `{ asset, price, changePct, volume, ts, delayed, dayHigh?, dayLow?, volumeDelta?, volumeIsTicks? }`（`price`、`dayHigh`、`dayLow` 為字串以保留精度；資料源沒給當日高低價時省略） | 只送給設定介面與解碼小卡，**絕不**送進主題 |
 | `service://shioaji-download` | `{ receivedBytes, totalBytes }` | 安裝永豐程式的下載進度，約每 1% 一次 |
 | `app://freeze` | `{ on }` | 靜止畫面切換狀態（由全域快捷鍵或設定按鈕觸發，100 毫秒內送達桌布與設定視窗） |
 | `wallpaper://frame` | `{ t, params: Record<string, number>, events: string[] }` | 每秒一次，只送給桌布視窗；`params` 為 0..1，不含標的或價格 |
 | `wallpaper://theme` | `{ themeId }` | 換主題時送給桌布視窗 |
+| `wallpaper://active-theme` | `{ themeId }` | 自動換主題後送給所有視窗，讓設定介面更新「桌布使用中」標示 |
 | `wallpaper://quality` | `"auto" \| "low" \| "medium" \| "high"` | 畫質設定改變時送出 |
 | `wallpaper://enabled` | `{ enabled: boolean }` | 動態桌布開關狀態變更時送出（由介面或系統匣觸發），讓設定介面與系統匣勾選保持同步 |
 | `wallpaper://pause` | `"fullscreen_app" \| "battery_saver" \| "on_battery" \| "covered" \| "locked" \| null` | 暫停原因改變時，**只送給該螢幕的桌布視窗**；`null` 代表恢復。`covered` 表示該螢幕的桌面完全被視窗蓋住（最大化，或多個視窗合起來蓋滿），`locked` 表示電腦已鎖定。主題執行環境（W07）收到後降頻或停止。桌布視窗要用 `getCurrentWebviewWindow().listen` 監聽，才不會收到其他螢幕的事件 |

@@ -246,6 +246,10 @@ impl ProviderAdapter for GoldApi {
                         volume: None,
                         ts,
                         delayed: false,
+                        day_high: None,
+                        day_low: None,
+                        volume_delta: None,
+                        volume_is_ticks: false,
                     };
                     if tx.send(q).await.is_err() {
                         return;

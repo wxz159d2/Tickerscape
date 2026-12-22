@@ -85,6 +85,10 @@ struct Bar {
     c: f64,
     #[serde(default)]
     v: Option<f64>,
+    #[serde(default)]
+    h: Option<f64>,
+    #[serde(default)]
+    l: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -93,6 +97,8 @@ struct Snapshot {
     previous_close: f64,
     volume: Option<f64>,
     ts: i64,
+    high: Option<f64>,
+    low: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -303,11 +309,14 @@ fn snapshot_from_payload(payload: &SnapshotPayload, fallback_ts: i64) -> Option<
         .as_ref()
         .map(|b| b.c)
         .filter(|c| c.is_finite() && *c > 0.0)?;
+    let day = payload.daily_bar.as_ref();
     Some(Snapshot {
         price,
         previous_close,
         volume,
         ts,
+        high: day.and_then(|b| b.h),
+        low: day.and_then(|b| b.l),
     })
 }
 
@@ -334,6 +343,10 @@ fn build_quote(
         volume,
         ts,
         delayed: false,
+        day_high: None,
+        day_low: None,
+        volume_delta: None,
+        volume_is_ticks: false,
     })
 }
 
@@ -364,6 +377,21 @@ fn ws_error_kind(err: &WsError) -> &'static str {
         WsError::Protocol(_) => "protocol error",
         _ => "websocket error",
     }
+}
+
+/// Keeps the newest trade per symbol while adding up every trade's size.
+fn merge_trade(pending: &mut HashMap<String, Trade>, mut t: Trade) {
+    if let Some(old) = pending.remove(&t.symbol) {
+        let size = match (old.volume, t.volume) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+        };
+        if old.ts > t.ts {
+            t = old;
+        }
+        t.volume = size;
+    }
+    pending.insert(t.symbol.clone(), t);
 }
 
 fn parse_ws_messages(raw: &str) -> (bool, bool, Vec<Trade>) {
@@ -602,13 +630,14 @@ async fn emit_snapshots(
     for (sym, snap) in snaps {
         if let Some(assets) = by_symbol.get(&sym) {
             for asset in assets {
-                if let Some(quote) = build_quote(
+                if let Some(mut quote) = build_quote(
                     asset.clone(),
                     snap.price,
                     snap.previous_close,
                     snap.volume,
                     snap.ts,
                 ) {
+                    (quote.day_high, quote.day_low) = crate::day_range(snap.high, snap.low);
                     if tx.send(quote).await.is_err() {
                         return false;
                     }
@@ -807,7 +836,7 @@ async fn stream_once(
                         }
                         for t in trades {
                             saw_data = true;
-                            pending.insert(t.symbol.clone(), t);
+                            merge_trade(&mut pending, t);
                         }
                     }
                     Some(Ok(Message::Ping(payload))) => {
@@ -841,7 +870,10 @@ async fn stream_once(
                             continue;
                         };
                         for asset in assets {
-                            if let Some(quote) = build_quote(asset.clone(), t.price, prev, t.volume, t.ts) {
+                            // A trade's size is not the day's volume: it goes to
+                            // `volume_delta` only (decision 0023).
+                            if let Some(mut quote) = build_quote(asset.clone(), t.price, prev, None, t.ts) {
+                                quote.volume_delta = t.volume;
                                 if tx.send(quote).await.is_err() {
                                     return StreamOutcome::ChannelClosed;
                                 }
@@ -1002,7 +1034,7 @@ mod tests {
     async fn streams_initial_snapshot_and_live_trade() {
         let rest = spawn_http_mock(
             "200 OK",
-            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"prevDailyBar":{"c":200.0,"v":1000}}}"#.into(),
+            r#"{"AAPL":{"latestTrade":{"p":204.0,"s":50,"t":"2026-12-17T14:00:00Z"},"dailyBar":{"c":204.0,"h":205.5,"l":199.5},"prevDailyBar":{"c":200.0,"v":1000}}}"#.into(),
         )
         .await;
         let ws = spawn_ws_mock("PK_DEMO", "SEC_DEMO").await;
@@ -1022,6 +1054,8 @@ mod tests {
             .unwrap();
         assert_eq!(first.asset, aapl);
         assert!((first.change_pct - 2.0).abs() < 1e-6);
+        assert_eq!(first.day_high.unwrap().to_string(), "205.5");
+        assert_eq!(first.day_low.unwrap().to_string(), "199.5");
 
         let second = timeout(Duration::from_secs(3), rx.recv())
             .await
@@ -1031,6 +1065,24 @@ mod tests {
         assert_eq!(second.price, Decimal::from_f64(210.0).unwrap());
         assert!((second.change_pct - 5.0).abs() < 1e-6);
         assert!(!second.delayed);
+        assert_eq!(second.volume, None);
+        assert!(second.volume_delta.is_some_and(|v| v > 0.0));
+    }
+
+    #[test]
+    fn coalesced_trades_keep_every_size() {
+        let trade = |p: f64, v: f64, ts: i64| Trade {
+            symbol: "AAPL".into(),
+            price: p,
+            volume: Some(v),
+            ts,
+        };
+        let mut pending = HashMap::new();
+        merge_trade(&mut pending, trade(210.0, 100.0, 2));
+        merge_trade(&mut pending, trade(209.0, 50.0, 1)); // older, out of order
+        merge_trade(&mut pending, trade(211.0, 5.0, 3));
+        let t = &pending["AAPL"];
+        assert_eq!((t.price, t.volume), (211.0, Some(155.0)));
     }
 
     #[tokio::test]

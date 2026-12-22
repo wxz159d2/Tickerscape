@@ -1,6 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import type { Locale, QualityLevel, SessionState } from "@tickerscape/contracts";
+  import type {
+    Locale,
+    QualityLevel,
+    RotationMode,
+    SessionState,
+    ThemeRotation,
+  } from "@tickerscape/contracts";
   import { REPLAY_SCENARIOS, sampleReplay } from "@tickerscape/theme-sdk";
   import { renderLeekField } from "@tickerscape/theme-leek-field";
   import { renderCityNight } from "@tickerscape/theme-city-night";
@@ -14,9 +20,12 @@
   import { formatMessage } from "../lib/i18n.ts";
   import {
     applyTheme,
+    getRotation,
     getWallpaperState,
     isTauriRuntime,
+    listenActiveTheme,
     listenWallpaperEnabled,
+    setRotation,
     setQuality,
     setWallpaperEnabled,
     setWallpaperPreview,
@@ -72,10 +81,37 @@
     session: SessionState;
   }
 
+  /**
+   * Strength in daily sigmas → the 0..1 param a default `watchlist.change`
+   * binding produces (decision 0022), so the preview matches the desktop.
+   */
+  const changeParam = (z: number): number => 0.5 + 0.5 * Math.tanh(z / 1.5);
+
   const STATIC_PRESETS: Record<Exclude<PreviewMode, "replay">, StaticMoodPreset> = {
-    rally: { mood: 0.92, energy: 0.72, wind: 0.55, light: 0.92, weather: 0.08, session: "open" },
-    flat: { mood: 0.5, energy: 0.35, wind: 0.32, light: 0.58, weather: 0.28, session: "open" },
-    crash: { mood: 0.08, energy: 0.85, wind: 0.82, light: 0.22, weather: 0.88, session: "open" },
+    rally: {
+      mood: changeParam(2),
+      energy: 0.72,
+      wind: 0.55,
+      light: 0.92,
+      weather: 0.08,
+      session: "open",
+    },
+    flat: {
+      mood: changeParam(0),
+      energy: 0.35,
+      wind: 0.32,
+      light: 0.58,
+      weather: 0.28,
+      session: "open",
+    },
+    crash: {
+      mood: changeParam(-2),
+      energy: 0.85,
+      wind: 0.82,
+      light: 0.22,
+      weather: 0.88,
+      session: "open",
+    },
     closed: { mood: 0.5, energy: 0.16, wind: 0.18, light: 0.5, weather: 0.25, session: "closed" },
   };
 
@@ -86,6 +122,13 @@
   const QUALITY_LEVELS: readonly QualityLevel[] = ["auto", "low", "medium", "high"];
   let quality = $state<QualityLevel>("auto");
   let applyError = $state("");
+  const ROTATION_MODES: readonly RotationMode[] = ["off", "sequential", "random"];
+  /** Offered intervals in minutes. */
+  const ROTATION_INTERVALS: readonly number[] = [5, 15, 30, 60, 180, 360, 1440];
+  let rotation = $state<ThemeRotation>({ mode: "off", intervalMinutes: 30, themes: [] });
+  let rotationError = $state("");
+  const rotating = $derived(rotation.mode !== "off");
+  const rotationTooFew = $derived(rotating && rotation.themes.length < 2);
   let applying = $state(false);
   let previewingOnWallpaper = $state(false);
   let wallpaperPreviewUntil = $state<number | null>(null);
@@ -119,6 +162,44 @@
     } finally {
       applying = false;
     }
+  }
+
+  function intervalLabel(minutes: number): string {
+    return minutes % 60 === 0
+      ? t("theme.rotation.every.hours", { count: minutes / 60 })
+      : t("theme.rotation.every.minutes", { count: minutes });
+  }
+
+  async function saveRotation(next: ThemeRotation): Promise<void> {
+    const before = rotation;
+    rotation = next;
+    rotationError = "";
+    if (!isTauriRuntime()) return;
+    try {
+      rotation = await setRotation(next);
+    } catch (err) {
+      rotation = before;
+      rotationError = t("theme.rotation.error", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  function changeRotationMode(mode: RotationMode): void {
+    // Starting with nothing chosen would never rotate, so begin with every theme.
+    const themes =
+      mode !== "off" && rotation.themes.length === 0
+        ? THEMES.map((item) => item.id)
+        : rotation.themes;
+    void saveRotation({ ...rotation, mode, themes });
+  }
+
+  function toggleInRotation(id: ThemeId, on: boolean): void {
+    // Keep gallery order, so "in order" follows the list the user sees.
+    const themes = THEMES.map((item) => item.id).filter((tid) =>
+      tid === id ? on : rotation.themes.includes(tid),
+    );
+    void saveRotation({ ...rotation, themes });
   }
 
   async function changeQuality(next: QualityLevel): Promise<void> {
@@ -311,6 +392,7 @@
   }
 
   let unlistenWallpaper: (() => void) | null = null;
+  let unlistenActiveTheme: (() => void) | null = null;
   let galleryDestroyed = false;
 
   onMount(() => {
@@ -328,6 +410,19 @@
         .catch(() => {
           // Wallpaper state unavailable
         });
+      void getRotation()
+        .then((saved) => {
+          if (!galleryDestroyed) rotation = saved;
+        })
+        .catch(() => {
+          // Rotation settings unavailable; the control stays on "fixed".
+        });
+      void listenActiveTheme(({ themeId }) => {
+        if (!galleryDestroyed) activeWallpaperTheme = themeId;
+      }).then((unlisten) => {
+        if (galleryDestroyed) unlisten();
+        else unlistenActiveTheme = unlisten;
+      });
       void listenWallpaperEnabled(({ enabled }) => {
         if (!galleryDestroyed) wallpaperEnabled = enabled;
       }).then((unlisten) => {
@@ -341,6 +436,8 @@
     galleryDestroyed = true;
     unlistenWallpaper?.();
     unlistenWallpaper = null;
+    unlistenActiveTheme?.();
+    unlistenActiveTheme = null;
     if (rafId) window.cancelAnimationFrame(rafId);
   });
 
@@ -353,31 +450,93 @@
       <span>{t("theme.gallery.listHeading", { count: THEMES.length })}</span>
     </div>
 
+    <div class="rotation-box">
+      <span class="controls-label" id="rotation-heading">{t("theme.rotation.heading")}</span>
+      <div class="segmented rotation-modes" role="group" aria-labelledby="rotation-heading">
+        {#each ROTATION_MODES as mode (mode)}
+          <button
+            type="button"
+            class="seg-btn"
+            class:active={rotation.mode === mode}
+            aria-pressed={rotation.mode === mode}
+            disabled={!isTauriRuntime()}
+            onclick={() => changeRotationMode(mode)}
+          >
+            {t(`theme.rotation.mode.${mode}`)}
+          </button>
+        {/each}
+      </div>
+      {#if rotating}
+        <label class="rotation-interval">
+          <span>{t("theme.rotation.interval")}</span>
+          <select
+            class="scenario-select"
+            value={rotation.intervalMinutes}
+            onchange={(e) =>
+              void saveRotation({ ...rotation, intervalMinutes: Number(e.currentTarget.value) })}
+          >
+            {#if !ROTATION_INTERVALS.includes(rotation.intervalMinutes)}
+              <option value={rotation.intervalMinutes}
+                >{intervalLabel(rotation.intervalMinutes)}</option
+              >
+            {/if}
+            {#each ROTATION_INTERVALS as minutes (minutes)}
+              <option value={minutes}>{intervalLabel(minutes)}</option>
+            {/each}
+          </select>
+        </label>
+        <p class="rotation-note" class:warn={rotationTooFew}>
+          {rotationTooFew
+            ? t("theme.rotation.needTwo")
+            : t("theme.rotation.count", { count: rotation.themes.length })}
+        </p>
+        <p class="rotation-note">{t("theme.rotation.note")}</p>
+      {/if}
+      {#if rotationError}
+        <p class="rotation-note warn" role="alert">{rotationError}</p>
+      {/if}
+    </div>
+
     <div class="theme-list" role="radiogroup" aria-label={t("nav.themes")}>
       {#each THEMES as item (item.id)}
-        <button
-          type="button"
-          class="theme-item"
-          class:selected={selected === item.id}
-          role="radio"
-          aria-checked={selected === item.id}
-          onclick={() => {
-            selected = item.id;
-            eventPulse = 0;
-          }}
-        >
-          <div class="item-top">
-            <strong class="item-name">{t(`${item.keyPrefix}.name`)}</strong>
-            {#if activeWallpaperTheme === item.id}
-              <span class="pill-applied">
-                {wallpaperEnabled ? t("theme.gallery.applied") : t("theme.gallery.selectedSaved")}
-              </span>
-            {:else if selected === item.id}
-              <span class="pill-preview">{t("theme.gallery.activeBadge")}</span>
-            {/if}
-          </div>
-          <p class="item-desc">{t(`${item.keyPrefix}.desc`)}</p>
-        </button>
+        <div class="theme-row">
+          <button
+            type="button"
+            class="theme-item"
+            class:selected={selected === item.id}
+            role="radio"
+            aria-checked={selected === item.id}
+            onclick={() => {
+              selected = item.id;
+              eventPulse = 0;
+            }}
+          >
+            <div class="item-top">
+              <strong class="item-name">{t(`${item.keyPrefix}.name`)}</strong>
+              {#if activeWallpaperTheme === item.id}
+                <span class="pill-applied">
+                  {wallpaperEnabled ? t("theme.gallery.applied") : t("theme.gallery.selectedSaved")}
+                </span>
+              {:else if selected === item.id}
+                <span class="pill-preview">{t("theme.gallery.activeBadge")}</span>
+              {/if}
+            </div>
+            <p class="item-desc">{t(`${item.keyPrefix}.desc`)}</p>
+          </button>
+          {#if rotating}
+            <label
+              class="rotation-check"
+              title={t("theme.rotation.includeLabel", { name: t(`${item.keyPrefix}.name`) })}
+            >
+              <input
+                type="checkbox"
+                checked={rotation.themes.includes(item.id)}
+                aria-label={t("theme.rotation.includeLabel", { name: t(`${item.keyPrefix}.name`) })}
+                onchange={(e) => toggleInRotation(item.id, e.currentTarget.checked)}
+              />
+            </label>
+          {/if}
+        </div>
       {/each}
     </div>
   </aside>
@@ -590,6 +749,70 @@
     gap: 0.45rem;
     overflow-y: auto;
     padding-right: 0.15rem;
+  }
+
+  .rotation-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.55rem 0.6rem;
+    border-radius: 9px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .rotation-modes {
+    display: flex;
+  }
+
+  .rotation-modes .seg-btn {
+    flex: 1 1 0;
+    padding: 0.32rem 0.3rem;
+  }
+
+  .rotation-interval {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+  }
+
+  .rotation-note {
+    margin: 0;
+    font-size: 0.74rem;
+    line-height: 1.35;
+    color: var(--text-muted);
+  }
+
+  .rotation-note.warn {
+    color: var(--status-warn);
+  }
+
+  .theme-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+
+  .theme-row .theme-item {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .rotation-check {
+    display: flex;
+    align-items: center;
+    padding: 0 0.3rem;
+    cursor: pointer;
+  }
+
+  .rotation-check input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--accent);
+    cursor: pointer;
   }
 
   .theme-item {

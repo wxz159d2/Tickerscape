@@ -1,10 +1,31 @@
 {
   "themeId": "layered-scene",
   "bindings": [
-    { "signal": "watchlist.change", "param": "mood" },
-    { "signal": "watchlist.volatility", "param": "energy" },
-    { "signal": "watchlist.breadth", "param": "light" },
-    { "signal": "portfolio_pnl", "param": "weather", "invert": true },
-    { "signal": "market_session", "param": "calm" }
+    {
+      "signal": "watchlist.change",
+      "param": "mood",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.volatility",
+      "param": "energy",
+      "smooth": "20s"
+    },
+    {
+      "signal": "watchlist.breadth",
+      "param": "light",
+      "smooth": "20s"
+    },
+    {
+      "signal": "portfolio_pnl",
+      "param": "weather",
+      "invert": true,
+      "smooth": "20s"
+    },
+    {
+      "signal": "market_session",
+      "param": "calm",
+      "smooth": "20s"
+    }
   ]
 }

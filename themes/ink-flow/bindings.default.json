@@ -3,19 +3,30 @@
   "bindings": [
     {
       "signal": "watchlist.volatility",
-      "param": "flow"
+      "param": "flow",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.change",
-      "param": "warmth"
+      "param": "warmth",
+      "smooth": "20s"
     },
     {
       "signal": "watchlist.breadth",
-      "param": "streams"
+      "param": "streams",
+      "smooth": "20s"
     },
     {
       "signal": "portfolio_pnl",
-      "param": "glow"
+      "param": "glow",
+      "smooth": "20s"
+    }
+  ],
+  "events": [
+    {
+      "when": "watchlist.strength >= 2",
+      "play": "bloom",
+      "rearm": 1.5
     }
   ]
 }

@@ -185,6 +185,10 @@ fn build_quote(asset: AssetId, value: u32, ts: i64) -> Quote {
         volume: None,
         ts,
         delayed: false,
+        day_high: None,
+        day_low: None,
+        volume_delta: None,
+        volume_is_ticks: false,
     }
 }
 

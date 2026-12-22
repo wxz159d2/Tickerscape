@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  ActiveThemeEvent,
   AppFreezeEvent,
   AppInfo,
   AssetInfo,
@@ -15,6 +16,7 @@ import type {
   ShioajiDownloadProgress,
   ShioajiServiceState,
   QualityLevel,
+  ThemeRotation,
   WallpaperEnabledEvent,
   WallpaperPreviewResult,
   WallpaperState,
@@ -104,6 +106,22 @@ export async function setLocale(locale: string): Promise<void> {
 
 export async function setQuality(quality: QualityLevel): Promise<void> {
   return invoke<void>("set_quality", { quality });
+}
+
+export async function getRotation(): Promise<ThemeRotation> {
+  return invoke<ThemeRotation>("get_rotation");
+}
+
+export async function setRotation(rotation: ThemeRotation): Promise<ThemeRotation> {
+  return invoke<ThemeRotation>("set_rotation", { rotation });
+}
+
+export async function listenActiveTheme(
+  handler: (event: ActiveThemeEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<ActiveThemeEvent>("wallpaper://active-theme", (event) => {
+    handler(event.payload);
+  });
 }
 
 export async function getWallpaperState(): Promise<WallpaperState> {

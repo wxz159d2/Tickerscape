@@ -68,6 +68,10 @@ impl Fake {
             volume: None,
             ts: 0,
             delayed: false,
+            day_high: None,
+            day_low: None,
+            volume_delta: None,
+            volume_is_ticks: false,
         }
     }
 
