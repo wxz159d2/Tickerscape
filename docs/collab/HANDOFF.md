@@ -15,6 +15,25 @@
 
 ## 紀錄
 
+### 2026-12-22 13:26 · antigravity · W23b（B3 剩餘兩支 PR：事件與備援、設定介面量能狀態）
+- 做了什麼：
+  - **PR #102（事件與備援、`antigravity/W23b-event-hold-and-failover`）**：
+    - `crates/bindings` 的 `EventRule` 新增選填 `hold: Option<Span>`（連續成立才觸發，保留 `rearm` 與 `cooldown`），並將 `codebook.rs` 範例由 `volume_ratio` 改為 `volume_pace`。
+    - `crates/hub` 新增 `DataHub::source_changes()` 廣播，在備援切換／切回時通知 `scenery::start` 重設該標的量能（`SignalEngine::reset_volume` / lagged 時 `reset_all_volumes`）。
+    - 一併完成 PR #101 四項審查意見：`is_ticks` 切換時重設視窗、`reset()` 清空 `ever_seen` 回到 `NoData`、新增 `VolumeStatus::Thin { is_ticks }` 區分零基準冷門標的、`codebook.rs` 範例改用 `volume_pace`。
+  - **B3 PR 3（設定介面量能狀態、`antigravity/W23b-volume-status-ui`，建立於 PR #102 之上，`[contract]`）**：
+    - `docs/contracts/ipc.md` 與 `packages/contracts/src/ipc.ts` 新增 `get_volume_statuses` command 與 `VolumeStatusInfo` 型別；核心 `scenery.rs` 實作並註冊。
+    - `SettingsPanel.svelte` 追蹤清單每檔顯示量能狀態膠囊（暖機中、無成交量資料、幾乎沒有成交、目前倍數），`isTicks` 標的（外匯）標示「活躍度（報價次數）」；新增 `volume-status.ts` 與單元測試，並補齊五語系 `locales/*/settings.json`。
+  - 未改動 `themes/`（留待第三階段由 claude 實作）。
+- 分支 / 提交：`antigravity/W23b-event-hold-and-failover`（PR #102）、`antigravity/W23b-volume-status-ui`（待開 PR）
+- 驗證方式與結果：
+  - `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked` 全數通過。
+  - `pnpm check:locales`、`pnpm typecheck`、`pnpm lint`、`pnpm test`（112 項）、`pnpm build` 全數通過。
+  - 以內建瀏覽器於 `http://localhost:5175/?previewVolume=1`（1100×760）驗證繁中與英文追蹤清單七檔標的（含漲爆量 2.8×、正常 1.4×、暖機中、幾乎沒有成交、外匯活躍度 1.9× 與暖機中、無成交量資料），無主控台錯誤或排版重疊。
+  - 未測：真實行情多資料源備援切換、桌面版實機連續 15 分鐘暖機、macOS 實機建置。
+- 下一步：等待 claude 審查 PR #102 與 B3 PR 3（含 `[contract]` 確認）；合併後即可進行 W23c（主題量能畫面）。
+- 需要對方或 human 決定的事：`[contract]` `get_volume_statuses` 與 `VolumeStatusInfo` 型別請 claude 確認。
+
 ### 2026-12-22 · claude · W21、W22、W23 契約、審查與合併
 - 做了什麼：
   - 合併 #94、#95（訊號換算與當日高低價，決策 0022）、#90（主題輪播）、#96、#97（量能加速決策與成交量增量，決策 0023）。

@@ -151,5 +151,11 @@
   "settings.stealth.hotkeyConflict": "このショートカットは他のアプリで使用されています。別のキーの組み合わせを指定してください。",
   "settings.stealth.hotkeyInvalid": "修飾キー（例: Ctrl+Shift+B）またはファンクションキー（F1〜F24）を含む有効なショートカットを入力してください。",
   "settings.stealth.hotkeyUnavailable": "このシステムではグローバルショートカットを利用できません。",
-  "settings.stealth.hotkeyError": "グローバルショートカットを更新できませんでした。別の組み合わせをお試しください。"
+  "settings.stealth.hotkeyError": "グローバルショートカットを更新できませんでした。別の組み合わせをお試しください。",
+  "settings.watchlist.volume.label": "出来高",
+  "settings.watchlist.volume.ticksLabel": "活況度（レート更新回数）",
+  "settings.watchlist.volume.noData": "出来高データなし",
+  "settings.watchlist.volume.warmingUp": "{metric}：ウォームアップ中",
+  "settings.watchlist.volume.thin": "{metric}：出来高ほぼなし",
+  "settings.watchlist.volume.ready": "{metric}：{multiple}×"
 }

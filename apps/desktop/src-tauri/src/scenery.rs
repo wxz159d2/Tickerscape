@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
 use tickerscape_bindings::{Binding, BindingEngine, Codebook, Frame};
 use tickerscape_provider::{AssetId, Market, Quote};
-use tickerscape_signals::{Config, SignalEngine};
+use tickerscape_signals::{Config, SignalEngine, VolumeStatus};
 use tokio::sync::broadcast::{error::RecvError, Receiver};
 
 pub const FRAME_EVENT: &str = "wallpaper://frame";
@@ -206,6 +206,15 @@ impl Scenery {
 
     fn reset_all_volumes(&self) {
         self.lock().signals.reset_all_volumes();
+    }
+
+    fn volume_statuses(&self, now: i64) -> BTreeMap<String, VolumeStatusInfo> {
+        self.lock()
+            .signals
+            .volume_statuses(now)
+            .into_iter()
+            .map(|(id, status)| (id.to_string(), VolumeStatusInfo::from(status)))
+            .collect()
     }
 
     fn tick(&self, now: i64) -> Frame {
@@ -520,6 +529,45 @@ fn rotate_if_due(app: &AppHandle) {
         }
         Err(e) => tracing::warn!("cannot rotate to {next}: {e}"),
     }
+}
+
+/// Per-asset volume pace status returned by `get_volume_statuses` (IPC contract).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum VolumeStatusInfo {
+    NoData,
+    WarmingUp {
+        #[serde(rename = "isTicks")]
+        is_ticks: bool,
+    },
+    Thin {
+        #[serde(rename = "isTicks")]
+        is_ticks: bool,
+    },
+    Ready {
+        multiple: f64,
+        #[serde(rename = "isTicks")]
+        is_ticks: bool,
+    },
+}
+
+impl From<VolumeStatus> for VolumeStatusInfo {
+    fn from(status: VolumeStatus) -> Self {
+        match status {
+            VolumeStatus::NoData => Self::NoData,
+            VolumeStatus::WarmingUp { is_ticks } => Self::WarmingUp { is_ticks },
+            VolumeStatus::Thin { is_ticks } => Self::Thin { is_ticks },
+            VolumeStatus::Ready {
+                multiple, is_ticks, ..
+            } => Self::Ready { multiple, is_ticks },
+        }
+    }
+}
+
+/// Returns the current volume-pace status for every watched asset (settings UI only).
+#[tauri::command]
+pub fn get_volume_statuses(scenery: State<'_, Scenery>) -> BTreeMap<String, VolumeStatusInfo> {
+    scenery.volume_statuses(now_ms())
 }
 
 /// Returns the saved theme rotation.
@@ -972,5 +1020,44 @@ mod tests {
         // No quotes yet, so nothing replaces the previewed look: the wallpaper must reload once.
         assert_eq!(s.take_preview_ended(), Some("traveller"));
         assert_eq!(s.take_preview_ended(), None);
+    }
+
+    #[test]
+    fn volume_statuses_serialize_matching_ipc_contract() {
+        let s = Scenery::new("traveller").unwrap();
+        let btc: AssetId = "BINANCE:BTCUSDT".parse().unwrap();
+        let eur: AssetId = "FX:EURUSD".parse().unwrap();
+        s.set_watchlist(vec![
+            (btc.clone(), Market::Crypto),
+            (eur.clone(), Market::Fx),
+        ]);
+
+        let initial = s.volume_statuses(60_000);
+        assert_eq!(
+            initial.get("BINANCE:BTCUSDT"),
+            Some(&VolumeStatusInfo::NoData)
+        );
+        assert_eq!(initial.get("FX:EURUSD"), Some(&VolumeStatusInfo::NoData));
+
+        s.ingest(Quote {
+            asset: eur.clone(),
+            price: "1.08".parse().unwrap(),
+            change_pct: 0.1,
+            volume: None,
+            ts: 60_000,
+            delayed: false,
+            day_high: None,
+            day_low: None,
+            volume_delta: Some(1.0),
+            volume_is_ticks: true,
+        });
+        let warming = s.volume_statuses(120_000);
+        assert_eq!(
+            warming.get("FX:EURUSD"),
+            Some(&VolumeStatusInfo::WarmingUp { is_ticks: true })
+        );
+        let json = serde_json::to_value(warming.get("FX:EURUSD").unwrap()).unwrap();
+        assert_eq!(json["state"], "warming_up");
+        assert_eq!(json["isTicks"], true);
     }
 }
