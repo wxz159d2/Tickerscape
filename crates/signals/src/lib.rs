@@ -6,16 +6,18 @@
 //! `<ASSET>.<signal>` for one asset (`TWSE:2330.change_pct`),
 //! `watchlist.<signal>` for the watchlist, and `portfolio_pnl`.
 
+mod ambient;
 mod volume;
 mod window;
 
+pub use ambient::{ambient, Mood};
 pub use volume::{VolumeStatus, VolumeWindow};
 pub use window::PriceWindow;
 
 use rust_decimal::prelude::ToPrimitive;
 use serde::Serialize;
 use std::collections::BTreeMap;
-use tickerscape_provider::{AssetId, Market, Quote};
+use tickerscape_provider::{is_market_closed, AssetId, Market, Quote};
 
 const MINUTE: i64 = 60_000;
 
@@ -79,6 +81,15 @@ const NORMAL_RANGE: f64 = 1.6;
 const VOLATILITY_FULL: f64 = 2.0;
 /// Scale of the S-curve from strength to `watchlist.change`.
 const CHANGE_SOFTNESS: f64 = 1.5;
+/// `watchlist.downside` on a flat day: a little haze, as in the theme previews.
+const DOWNSIDE_REST: f64 = 0.28;
+
+/// How gloomy the day is, 0..1, from its strength in sigmas (decision 0024). It
+/// rises quickly on falling days and clears slowly on rising ones.
+pub(crate) fn downside(strength: f64) -> f64 {
+    let slope = if strength < 0.0 { 0.3 } else { 0.1 };
+    (DOWNSIDE_REST - slope * strength).clamp(0.0, 1.0)
+}
 /// Momentum is clamped to this many sigmas before it adds to strength.
 const MOMENTUM_CLAMP: f64 = 1.5;
 const MOMENTUM_WEIGHT: f64 = 0.5;
@@ -234,7 +245,7 @@ impl SignalEngine {
         let mut momenta = Vec::new();
         let mut vols = Vec::new();
         let mut paces = Vec::new();
-        let (mut up, mut flat) = (0usize, 0usize);
+        let (mut up, mut flat, mut closed) = (0usize, 0usize, 0usize);
 
         for (id, t) in &self.assets {
             let Some(q) = &t.last else { continue };
@@ -250,6 +261,7 @@ impl SignalEngine {
                 3.0 * sigma,
             ));
             strengths.push(z);
+            closed += usize::from(is_market_closed(t.market, now));
             if z > FLAT_BAND {
                 up += 1;
             } else if z >= -FLAT_BAND {
@@ -286,6 +298,7 @@ impl SignalEngine {
                 0.0,
                 1.0,
             ));
+            out.push(sig("watchlist.closed".into(), closed as f64 / n, 0.0, 1.0));
             let mut strength = strengths.iter().sum::<f64>() / n;
             if !momenta.is_empty() {
                 let m = momenta.iter().sum::<f64>() / momenta.len() as f64;
@@ -293,6 +306,12 @@ impl SignalEngine {
                 strength += MOMENTUM_WEIGHT * m.clamp(-MOMENTUM_CLAMP, MOMENTUM_CLAMP);
             }
             out.push(sig("watchlist.strength".into(), strength, -3.0, 3.0));
+            out.push(sig(
+                "watchlist.downside".into(),
+                downside(strength),
+                0.0,
+                1.0,
+            ));
             out.push(sig(
                 "watchlist.change".into(),
                 (strength / CHANGE_SOFTNESS).tanh(),
@@ -441,6 +460,20 @@ mod tests {
         assert!((intraday.value - (1010.0 / 999.0 - 1.0) * 100.0).abs() < 1e-9);
         assert!(get(&s, "TWSE:2330.volatility").unwrap().value > 0.0);
         assert!(get(&s, "watchlist.volatility").is_some());
+    }
+
+    #[test]
+    fn falling_days_are_gloomy() {
+        assert!((downside(0.0) - 0.28).abs() < 1e-9);
+        assert!((downside(-2.0) - 0.88).abs() < 1e-9);
+        assert!((downside(2.0) - 0.08).abs() < 1e-9);
+        assert_eq!(downside(-9.0), 1.0);
+        assert_eq!(downside(9.0), 0.0);
+        let mut e = SignalEngine::new(Config::default());
+        assert!(e.compute(0).is_empty());
+        e.set_watchlist([(id("TWSE:2330"), Market::TwStock)]);
+        e.set_holdings([]);
+        assert!(!e.compute(0).iter().any(|s| s.key == "watchlist.downside"));
     }
 
     #[test]

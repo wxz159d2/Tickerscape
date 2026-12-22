@@ -12,7 +12,7 @@ mod wallpaper;
 use commands::Core;
 use keys::Keys;
 use scenery::Scenery;
-use settings::Store;
+use settings::{SceneSource, Settings, Store};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
@@ -43,6 +43,8 @@ pub fn run() {
             commands::search_assets,
             commands::get_watchlist,
             commands::set_watchlist,
+            commands::get_scene_source,
+            commands::set_scene_source,
             scenery::list_themes,
             scenery::apply_theme,
             scenery::get_wallpaper_state,
@@ -83,13 +85,16 @@ pub fn run() {
             }
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
             commands::start_health_forwarding(app.handle().clone(), hub.health());
-            app.manage(starting_scenery(initial_theme, &saved.bindings)?);
+            let scene = starting_scenery(initial_theme, &saved.bindings)?;
+            let (source, watchlist) = starting_source(&saved);
+            scene.set_source(source, saved.mood);
+            app.manage(scene);
             scenery::start(app.handle().clone(), hub.quotes(), hub.source_changes());
             app.manage(Core {
                 hub: tokio::sync::Mutex::new(hub),
                 watching: tokio::sync::Mutex::default(),
             });
-            start_watchlist(app.handle().clone(), saved.watchlist);
+            start_watchlist(app.handle().clone(), watchlist);
             commands::start_health_watchdog(app.handle().clone());
             wallpaper::setup(app.handle(), saved.wallpaper_enabled);
             hotkey::setup(app.handle(), saved.boss_hotkey.as_deref());
@@ -182,18 +187,21 @@ fn starting_scenery(
     })
 }
 
-/// Loads saved keys and streams the saved watchlist. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
-/// replaces it for one run, for development.
-fn start_watchlist(app: AppHandle, saved: Vec<String>) {
-    let assets: Vec<String> = match std::env::var("TICKERSCAPE_WATCHLIST") {
-        Ok(list) => list
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(String::from)
-            .collect(),
-        Err(_) => saved,
-    };
+/// What moves the picture and which assets that needs. `TICKERSCAPE_WATCHLIST=BINANCE:BTCUSDT,TWSE:2330`
+/// follows those for one run, for development.
+fn starting_source(saved: &Settings) -> (SceneSource, Vec<String>) {
+    if let Ok(list) = std::env::var("TICKERSCAPE_WATCHLIST") {
+        let list = list.split(',').map(str::trim).filter(|s| !s.is_empty());
+        return (SceneSource::Market, list.map(String::from).collect());
+    }
+    match saved.scene_source() {
+        SceneSource::Market => (SceneSource::Market, saved.watchlist.clone()),
+        SceneSource::Ambient => (SceneSource::Ambient, Vec::new()),
+    }
+}
+
+/// Hands saved keys to their adapters and streams the assets.
+fn start_watchlist(app: AppHandle, assets: Vec<String>) {
     tauri::async_runtime::spawn(async move {
         let (core, scenery, keys) = (
             app.state::<Core>(),

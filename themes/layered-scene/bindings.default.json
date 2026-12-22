@@ -17,13 +17,12 @@
       "smooth": "20s"
     },
     {
-      "signal": "portfolio_pnl",
+      "signal": "watchlist.downside",
       "param": "weather",
-      "invert": true,
       "smooth": "20s"
     },
     {
-      "signal": "market_session",
+      "signal": "watchlist.closed",
       "param": "calm",
       "smooth": "20s"
     }

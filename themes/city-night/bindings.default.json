@@ -17,9 +17,8 @@
       "smooth": "20s"
     },
     {
-      "signal": "portfolio_pnl",
+      "signal": "watchlist.downside",
       "param": "fog",
-      "invert": true,
       "smooth": "20s"
     },
     {

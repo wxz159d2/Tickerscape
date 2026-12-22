@@ -17,6 +17,8 @@
 | `search_assets` | `query: string` | `AssetInfo[]` | 跨資料源搜尋標的，含在地名稱。各資料源的結果輪流排列，最相符的在前 |
 | `get_watchlist` | — | `string[]` | 已存檔的追蹤清單；第一次啟動時為空 |
 | `set_watchlist` | `assets: string[]` | `WatchProblem[]` | 取代並存檔整份清單，重複的代號會去掉。標的以 `交易所:代號` 表示，例如 `TWSE:2330`。回傳無法串流的項目，見下方「追蹤清單的問題代碼」。存檔失敗時回傳錯誤，但新清單在本次執行仍然生效 |
+| `get_scene_source` | — | `Scene` | 目前推動畫面的來源 `{ source: "ambient" \| "market", mood: "wander" \| "serene" \| "sunny" \| "lively" \| "misty" }`（決策 0024）。沒選過時，有追蹤清單為 `market`，否則為 `ambient` |
+| `set_scene_source` | `scene: Scene` | `WatchProblem[]` | 存檔並立即套用。`ambient` 會關閉所有行情連線，追蹤清單仍保留；`market` 開始串流已存檔的清單，回傳無法串流的項目 |
 | `get_volume_statuses` | — | `Record<string, VolumeStatusInfo>` | 回傳目前追蹤清單各標的的量能狀態（決策 0023）：`{ state: "no_data" }`、`{ state: "warming_up", isTicks }`、`{ state: "thin", isTicks }` 或 `{ state: "ready", multiple, isTicks }`。只供設定介面顯示，**絕不**送進主題 |
 | `list_themes` | — | `string[]` | 目前可套用的主題代號 |
 | `apply_theme` | `themeId: string` | `void` | 所有螢幕換成該主題並存檔；不認得的代號回傳錯誤。桌布未開啟時只會記住選擇。`monitorId`（各螢幕不同主題）待 W09 |

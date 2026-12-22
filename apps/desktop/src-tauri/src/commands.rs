@@ -2,8 +2,8 @@
 
 use crate::keys::Keys;
 use crate::scenery::{market_of, Scenery};
-use crate::settings::Store;
-use serde::Serialize;
+use crate::settings::{SceneSource, Store};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
@@ -14,6 +14,7 @@ use tickerscape_provider::{
 };
 use tickerscape_providers::shioaji_service::{Service, ServiceState};
 use tickerscape_service::InstallError;
+use tickerscape_signals::Mood;
 use tokio::sync::Mutex;
 
 /// Shared core state managed by Tauri.
@@ -314,10 +315,69 @@ pub async fn set_watchlist(
     problems.extend(unknown);
     let saved = store.update(|s| s.watchlist = known.iter().map(ToString::to_string).collect());
     // Stream even if saving failed, so quotes always match `get_watchlist`.
-    problems.extend(stream(&core, &scenery, &known).await);
-    *watching = known;
+    problems.extend(follow(&core, &scenery, &store, &mut watching, known).await);
     saved?;
     Ok(problems)
+}
+
+/// What moves the picture (decision 0024).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Scene {
+    source: SceneSource,
+    mood: Mood,
+}
+
+#[tauri::command]
+pub fn get_scene_source(store: State<'_, Store>) -> Scene {
+    let saved = store.get();
+    Scene {
+        source: saved.scene_source(),
+        mood: saved.mood,
+    }
+}
+
+/// Chooses and saves what moves the picture. The ambient source closes every
+/// connection to a market; the watchlist stays saved. Returns what cannot be streamed.
+#[tauri::command]
+pub async fn set_scene_source(
+    core: State<'_, Core>,
+    scenery: State<'_, Scenery>,
+    store: State<'_, Store>,
+    scene: Scene,
+) -> Result<Vec<WatchProblem>, String> {
+    let mut watching = core.watching.lock().await;
+    let saved = store.update(|s| {
+        s.source = Some(scene.source);
+        s.mood = scene.mood;
+    });
+    let (assets, _) = parse_assets(store.get().watchlist);
+    let unchanged = scene.source == SceneSource::Market && *watching == assets;
+    let problems = if unchanged {
+        scenery.set_source(scene.source, scene.mood);
+        Vec::new()
+    } else {
+        follow(&core, &scenery, &store, &mut watching, assets).await
+    };
+    saved?;
+    Ok(problems)
+}
+
+/// Streams `assets` when the market moves the picture, and nothing otherwise.
+async fn follow(
+    core: &Core,
+    scenery: &Scenery,
+    store: &Store,
+    watching: &mut Vec<AssetId>,
+    assets: Vec<AssetId>,
+) -> Vec<WatchProblem> {
+    let saved = store.get();
+    let source = saved.scene_source();
+    scenery.set_source(source, saved.mood);
+    *watching = match source {
+        SceneSource::Market => assets,
+        SceneSource::Ambient => Vec::new(),
+    };
+    stream(core, scenery, watching).await
 }
 
 /// At startup: hands saved keys to their adapters, then streams a list

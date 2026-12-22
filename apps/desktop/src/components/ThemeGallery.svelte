@@ -323,7 +323,7 @@
     return {
       activity: s.energy,
       buoyancy: s.mood,
-      bubbles: s.wind,
+      bubbles: 1 - s.weather,
       clarity: s.light,
       school: s.volume,
     };

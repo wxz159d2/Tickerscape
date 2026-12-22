@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import type {
     AssetInfo,
     Binding,
@@ -9,6 +9,7 @@
     Market,
     ProviderInfo,
     ProviderTestResult,
+    Scene,
     VolumeStatusInfo,
     WatchProblem,
   } from "@tickerscape/contracts";
@@ -27,6 +28,7 @@
     getBindings,
     getBossHotkey,
     getHealth,
+    getSceneSource,
     getVolumeStatuses,
     getWatchlist,
     isTauriRuntime,
@@ -42,6 +44,7 @@
     setBossHotkey,
     setBossHotkeySuspended,
     setFreeze,
+    setSceneSource,
     setWatchlist,
     testProvider,
   } from "../lib/ipc.ts";
@@ -52,15 +55,16 @@
 
   interface Props {
     locale: Locale;
+    initialTab?: SettingsTab;
   }
 
-  let { locale }: Props = $props();
+  type SettingsTab = "wizard" | "watchlist" | "bindings" | "stealth";
+  let { locale, initialTab = "wizard" }: Props = $props();
   const t = (key: string, values?: Record<string, string | number>) =>
     formatMessage(locale, key, values);
 
-  type SettingsTab = "wizard" | "watchlist" | "bindings" | "stealth";
   const SETTINGS_TABS: readonly SettingsTab[] = ["wizard", "watchlist", "bindings", "stealth"];
-  let activeTab = $state<SettingsTab>("wizard");
+  let activeTab = $state<SettingsTab>(untrack(() => initialTab));
 
   function onTabKeydown(e: KeyboardEvent, idx: number): void {
     let nextIdx: number | null = null;
@@ -284,6 +288,7 @@
     try {
       watchProblems = await setWatchlist(assets);
       watchlist = await getWatchlist();
+      scene = await getSceneSource();
       await refreshVolumeStatuses();
       watchSyncState = "synced";
     } catch (err) {
@@ -294,6 +299,20 @@
         // Keep current UI list if reload fails
       }
       watchSyncState = "idle";
+    }
+  }
+
+  /** Until the user follows the market, the list is kept but nothing is fetched. */
+  let scene = $state<Scene | null>(null);
+
+  async function followMarket(): Promise<void> {
+    if (!scene) return;
+    watchSaveError = "";
+    try {
+      watchProblems = await setSceneSource({ ...scene, source: "market" });
+      scene = await getSceneSource();
+    } catch (err) {
+      watchSaveError = err instanceof Error ? err.message : String(err);
     }
   }
 
@@ -345,8 +364,8 @@
     "watchlist.volatility",
     "watchlist.breadth",
     "watchlist.volume_pace",
-    "portfolio_pnl",
-    "market_session",
+    "watchlist.downside",
+    "watchlist.closed",
     "TWSE:2330.change_pct",
     "SPOT:XAUUSD.change_pct",
     "BINANCE:BTCUSDT.change_pct",
@@ -359,63 +378,63 @@
       { param: "growth", signal: "watchlist.change", invert: false },
       { param: "wind", signal: "watchlist.volatility", invert: false },
       { param: "sunlight", signal: "watchlist.breadth", invert: false },
-      { param: "rain", signal: "portfolio_pnl", invert: true },
+      { param: "rain", signal: "watchlist.downside", invert: false },
       { param: "insects", signal: "watchlist.volume_pace", invert: false },
     ],
     "city-night": [
       { param: "lights", signal: "watchlist.breadth", invert: false },
       { param: "traffic", signal: "watchlist.volatility", invert: false },
       { param: "skyGlow", signal: "watchlist.change", invert: false },
-      { param: "fog", signal: "portfolio_pnl", invert: true },
+      { param: "fog", signal: "watchlist.downside", invert: false },
       { param: "rain", signal: "watchlist.volume_pace", invert: false },
     ],
     aquarium: [
       { param: "activity", signal: "watchlist.volatility", invert: false },
       { param: "buoyancy", signal: "watchlist.change", invert: false },
       { param: "clarity", signal: "watchlist.breadth", invert: false },
-      { param: "bubbles", signal: "portfolio_pnl", invert: false },
+      { param: "bubbles", signal: "watchlist.downside", invert: true },
       { param: "school", signal: "watchlist.volume_pace", invert: false },
     ],
     "ink-flow": [
       { param: "flow", signal: "watchlist.volatility", invert: false },
       { param: "warmth", signal: "watchlist.change", invert: false },
       { param: "streams", signal: "watchlist.breadth", invert: false },
-      { param: "glow", signal: "portfolio_pnl", invert: false },
+      { param: "glow", signal: "watchlist.downside", invert: true },
       { param: "drops", signal: "watchlist.volume_pace", invert: false },
     ],
     "starry-lake": [
       { param: "clarity", signal: "watchlist.change", invert: false },
       { param: "waves", signal: "watchlist.volatility", invert: false },
       { param: "starlight", signal: "watchlist.breadth", invert: false },
-      { param: "mist", signal: "portfolio_pnl", invert: true },
+      { param: "mist", signal: "watchlist.downside", invert: false },
       { param: "meteors", signal: "watchlist.volume_pace", invert: false },
     ],
     "glow-pond": [
       { param: "warmth", signal: "watchlist.change", invert: false },
       { param: "breeze", signal: "watchlist.volatility", invert: false },
       { param: "fireflies", signal: "watchlist.breadth", invert: false },
-      { param: "mist", signal: "portfolio_pnl", invert: true },
+      { param: "mist", signal: "watchlist.downside", invert: false },
       { param: "ripples", signal: "watchlist.volume_pace", invert: false },
     ],
     traveller: [
       { param: "warmth", signal: "watchlist.change", invert: false },
       { param: "wind", signal: "watchlist.volatility", invert: false },
       { param: "sparkle", signal: "watchlist.breadth", invert: false },
-      { param: "clouds", signal: "portfolio_pnl", invert: true },
+      { param: "clouds", signal: "watchlist.downside", invert: false },
       { param: "birds", signal: "watchlist.volume_pace", invert: false },
     ],
     "dusk-field": [
       { param: "warmth", signal: "watchlist.change", invert: false },
       { param: "wind", signal: "watchlist.volatility", invert: false },
       { param: "birds", signal: "watchlist.breadth", invert: false },
-      { param: "haze", signal: "portfolio_pnl", invert: true },
+      { param: "haze", signal: "watchlist.downside", invert: false },
       { param: "seeds", signal: "watchlist.volume_pace", invert: false },
     ],
     "deep-reef": [
       { param: "light", signal: "watchlist.change", invert: false },
       { param: "swell", signal: "watchlist.volatility", invert: false },
       { param: "jellies", signal: "watchlist.breadth", invert: false },
-      { param: "murk", signal: "portfolio_pnl", invert: true },
+      { param: "murk", signal: "watchlist.downside", invert: false },
       { param: "plankton", signal: "watchlist.volume_pace", invert: false },
     ],
   };
@@ -625,6 +644,13 @@
       })
       .catch(() => {
         // Leave empty if core watchlist unavailable
+      });
+    void getSceneSource()
+      .then((saved) => {
+        if (!destroyed) scene = saved;
+      })
+      .catch(() => {
+        // The hint about the ambient source stays hidden
       });
     void refreshVolumeStatuses();
     volumePollTimer = setInterval(() => {
@@ -992,6 +1018,14 @@
     >
       <h4>{t("settings.watchlist.heading")}</h4>
       <p class="muted">{t("settings.watchlist.hint")}</p>
+      {#if scene?.source === "ambient" && watchlist.length > 0}
+        <p class="muted" role="status">
+          {t("settings.watchlist.ambient")}
+          <button type="button" class="btn-ghost" onclick={() => void followMarket()}>
+            {t("settings.watchlist.followMarket")}
+          </button>
+        </p>
+      {/if}
 
       <div class="add-row">
         <input

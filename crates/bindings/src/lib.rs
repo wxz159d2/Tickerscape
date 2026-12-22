@@ -67,6 +67,13 @@ impl BindingEngine {
         }
     }
 
+    /// Forgets the smoothed values, so the next tick shows its signals at once.
+    /// Events keep their cooldown.
+    pub fn restart(&mut self) {
+        self.state.fill(None);
+        self.last_tick = None;
+    }
+
     pub fn codebook(&self) -> &Codebook {
         &self.codebook
     }

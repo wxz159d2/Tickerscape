@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "search_assets",
     "get_watchlist",
     "set_watchlist",
+    "get_scene_source",
+    "set_scene_source",
     "list_themes",
     "apply_theme",
     "get_wallpaper_state",

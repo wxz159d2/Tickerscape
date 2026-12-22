@@ -62,6 +62,8 @@
   "market.tw_stock": "台湾株",
   "settings.watchlist.heading": "ウォッチリスト（銘柄数上限なし）",
   "settings.watchlist.hint": "無料・オープンソースの個人利用向けで人工的な銘柄上限はありません。各データソースの制限内のみ適用されます。形式：取引所:コード（例：TWSE:2330）。",
+  "settings.watchlist.ambient": "いまは「自然にまかせる」のため、相場には接続していません。",
+  "settings.watchlist.followMarket": "相場に合わせる",
   "settings.watchlist.inputPlaceholder": "取引所:コードを入力（例：NASDAQ:AAPL）",
   "settings.watchlist.add": "追加",
   "settings.watchlist.remove": "削除",

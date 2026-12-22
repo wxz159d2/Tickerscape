@@ -21,6 +21,8 @@
     "allow-search-assets",
     "allow-get-watchlist",
     "allow-set-watchlist",
+    "allow-get-scene-source",
+    "allow-set-scene-source",
     "allow-list-themes",
     "allow-apply-theme",
     "allow-get-wallpaper-state",

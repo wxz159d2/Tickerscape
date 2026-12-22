@@ -62,6 +62,8 @@
   "market.tw_stock": "台股",
   "settings.watchlist.heading": "追蹤標的（不設檔數上限）",
   "settings.watchlist.hint": "免費開源、個人用途，不設人為檔數上限；僅受各資料源自身額度限制。格式：交易所:代號（例如 TWSE:2330）。",
+  "settings.watchlist.ambient": "目前畫面是「自然變化」，沒有連線行情。",
+  "settings.watchlist.followMarket": "改為跟著市場",
   "settings.watchlist.inputPlaceholder": "輸入 交易所:代號，例如 NASDAQ:AAPL",
   "settings.watchlist.add": "加入清單",
   "settings.watchlist.remove": "移除",
