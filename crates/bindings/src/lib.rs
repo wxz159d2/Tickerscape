@@ -25,6 +25,14 @@ pub struct Frame {
     pub events: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct EventState {
+    armed: bool,
+    last_played: Option<i64>,
+    /// When the condition started holding continuously (Unix ms), for `hold`.
+    held_since: Option<i64>,
+}
+
 #[derive(Debug, Clone)]
 pub struct BindingEngine {
     codebook: Codebook,
@@ -33,8 +41,8 @@ pub struct BindingEngine {
     /// Smoothed value per binding index.
     state: Vec<Option<f64>>,
     last_tick: Option<i64>,
-    /// Per event rule: is it armed, and when it last played.
-    events: Vec<(bool, Option<i64>)>,
+    /// Per event rule state.
+    events: Vec<EventState>,
 }
 
 impl BindingEngine {
@@ -46,7 +54,14 @@ impl BindingEngine {
             declared: declared.into_iter().collect(),
             state: vec![None; n],
             last_tick: None,
-            events: vec![(true, None); e],
+            events: vec![
+                EventState {
+                    armed: true,
+                    last_played: None,
+                    held_since: None,
+                };
+                e
+            ],
         }
     }
 
@@ -102,24 +117,33 @@ impl BindingEngine {
         let mut events = Vec::new();
         for (i, rule) in self.codebook.events.iter().enumerate() {
             let Some(s) = by_key.get(rule.when.signal.as_str()) else {
+                self.events[i].held_since = None;
                 continue;
             };
             let holds = rule.when.op.holds(s.value, rule.when.value);
-            let (armed, last_played) = self.events[i];
+            let st = &mut self.events[i];
+            let held_long_enough = if holds {
+                let since = *st.held_since.get_or_insert(now);
+                rule.hold.is_none_or(|h| now - since >= h.ms() as i64)
+            } else {
+                st.held_since = None;
+                false
+            };
             let cooldown = rule.cooldown.map_or(DEFAULT_COOLDOWN_MS, Span::ms) as i64;
-            let cooled = last_played.is_none_or(|t| now - t >= cooldown);
-            // A rule that already holds on the first tick plays at once, so the
-            // scene reflects the market as soon as the app opens.
-            let fired = holds && armed && cooled;
+            let cooled = st.last_played.is_none_or(|t| now - t >= cooldown);
+            // A rule without `hold` that already holds on the first tick plays at once,
+            // so the scene reflects the market as soon as the app opens.
+            let fired = holds && held_long_enough && st.armed && cooled;
             if fired {
                 events.push(rule.play.clone());
-                self.events[i].1 = Some(now);
+                st.last_played = Some(now);
+                st.held_since = None;
             }
             let rearm_at = rule.rearm.unwrap_or(rule.when.value);
-            self.events[i].0 = if fired {
+            st.armed = if fired {
                 false
             } else {
-                armed || !rule.when.op.holds(s.value, rearm_at)
+                st.armed || !rule.when.op.holds(s.value, rearm_at)
             };
         }
 
@@ -256,6 +280,7 @@ mod tests {
             play: "egret_flyby".into(),
             cooldown: Some(Span(60_000)),
             rearm: None,
+            hold: None,
         };
         let mut e = engine(vec![], vec![rule], &[]);
         let g = |v| [sig("gold.change_pct", v, -3.0, 3.0)];
@@ -275,6 +300,7 @@ mod tests {
             play: "sickle_cut".into(),
             cooldown: Some(Span(1_000)),
             rearm: Some(-1.5),
+            hold: None,
         };
         let mut e = engine(vec![], vec![rule], &[]);
         let z = |v| [sig("watchlist.strength", v, -3.0, 3.0)];
@@ -286,5 +312,39 @@ mod tests {
         // Back above -1.5 re-arms it.
         assert!(e.tick(&z(-1.2), 30_000).events.is_empty());
         assert_eq!(e.tick(&z(-2.2), 40_000).events, vec!["sickle_cut"]);
+    }
+
+    #[test]
+    fn hold_requires_continuous_condition_and_respects_rearm_and_cooldown() {
+        let rule = EventRule {
+            when: "watchlist.volume_pace >= 0.75".parse().unwrap(),
+            play: "volume_surge".into(),
+            cooldown: Some(Span(600_000)),
+            rearm: Some(0.4),
+            hold: Some(Span(120_000)),
+        };
+        let mut e = engine(vec![], vec![rule], &[]);
+        let p = |v| [sig("watchlist.volume_pace", v, -1.0, 1.0)];
+
+        // Starts above 0.75 at t=0, drops at t=60s before reaching 2m hold -> never fires.
+        assert!(e.tick(&p(0.80), 0).events.is_empty());
+        assert!(e.tick(&p(0.85), 60_000).events.is_empty());
+        assert!(e.tick(&p(0.70), 90_000).events.is_empty());
+
+        // Holds continuously from t=100s to t=220s (2m) -> fires at t=220s.
+        assert!(e.tick(&p(0.80), 100_000).events.is_empty());
+        assert!(e.tick(&p(0.82), 219_000).events.is_empty());
+        assert_eq!(e.tick(&p(0.82), 220_000).events, vec!["volume_surge"]);
+
+        // Staying above rearm (0.4) does not re-arm even after cooldown.
+        assert!(e.tick(&p(0.50), 900_000).events.is_empty());
+        assert!(e.tick(&p(0.85), 910_000).events.is_empty());
+        assert!(e.tick(&p(0.85), 1_050_000).events.is_empty());
+
+        // Dropping below 0.4 re-arms, then holding 2m again fires.
+        assert!(e.tick(&p(0.35), 1_100_000).events.is_empty());
+        assert!(e.tick(&p(0.80), 1_110_000).events.is_empty());
+        assert!(e.tick(&p(0.80), 1_229_000).events.is_empty());
+        assert_eq!(e.tick(&p(0.80), 1_230_000).events, vec!["volume_surge"]);
     }
 }

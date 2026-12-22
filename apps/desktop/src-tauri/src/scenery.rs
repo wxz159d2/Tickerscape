@@ -200,6 +200,14 @@ impl Scenery {
         self.lock().signals.ingest(quote);
     }
 
+    fn reset_volume(&self, asset: &AssetId) {
+        self.lock().signals.reset_volume(asset);
+    }
+
+    fn reset_all_volumes(&self) {
+        self.lock().signals.reset_all_volumes();
+    }
+
     fn tick(&self, now: i64) -> Frame {
         let mut inner = self.lock();
         if let Some(preview) = &inner.preview {
@@ -391,8 +399,8 @@ fn emit_to_wallpapers<P: Serialize + Clone>(app: &AppHandle, event: &str, payloa
     }
 }
 
-/// Feeds quotes to the signal engine and pushes one frame per second.
-pub fn start(app: AppHandle, mut rx: Receiver<Quote>) {
+/// Feeds quotes and provider failover notices to the signal engine and pushes one frame per second.
+pub fn start(app: AppHandle, mut rx: Receiver<Quote>, mut source_changes: Receiver<AssetId>) {
     tauri::async_runtime::spawn(async move {
         let mut ticker = tokio::time::interval(TICK);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -401,6 +409,11 @@ pub fn start(app: AppHandle, mut rx: Receiver<Quote>) {
                 quote = rx.recv() => match quote {
                     Ok(q) => app.state::<Scenery>().ingest(q),
                     Err(RecvError::Lagged(n)) => tracing::warn!("scenery skipped {n} quotes"),
+                    Err(RecvError::Closed) => return,
+                },
+                changed = source_changes.recv() => match changed {
+                    Ok(asset) => app.state::<Scenery>().reset_volume(&asset),
+                    Err(RecvError::Lagged(_)) => app.state::<Scenery>().reset_all_volumes(),
                     Err(RecvError::Closed) => return,
                 },
                 _ = ticker.tick() => {

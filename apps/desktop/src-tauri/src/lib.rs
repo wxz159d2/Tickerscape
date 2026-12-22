@@ -83,7 +83,7 @@ pub fn run() {
             commands::start_quote_forwarding(app.handle().clone(), hub.quotes());
             commands::start_health_forwarding(app.handle().clone(), hub.health());
             app.manage(starting_scenery(initial_theme, &saved.bindings)?);
-            scenery::start(app.handle().clone(), hub.quotes());
+            scenery::start(app.handle().clone(), hub.quotes(), hub.source_changes());
             app.manage(Core {
                 hub: tokio::sync::Mutex::new(hub),
                 watching: tokio::sync::Mutex::default(),

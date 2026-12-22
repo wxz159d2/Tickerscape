@@ -431,3 +431,34 @@ async fn results_from_before_a_watchlist_change_are_ignored() {
     hub.finish_health_check(report, t).await;
     assert_eq!(state(&hub, "main"), None);
 }
+
+#[tokio::test]
+async fn source_changes_fires_on_failover_and_failback() {
+    let main = Fake::new("main", &["BINANCE"], 100, Mode::Works);
+    let backup = Fake::new("backup", &["BINANCE"], 200, Mode::Works);
+    let mut hub = hub(&[&main, &backup]);
+    let mut changes = hub.source_changes();
+    let mut quotes = hub.quotes();
+
+    hub.set_watchlist(&[id(BTC)]).await;
+    settle().await;
+    let first = quotes.try_recv().unwrap();
+    assert_eq!(first.price, Decimal::from(100));
+    assert!(changes.try_recv().is_err());
+
+    // Primary goes offline and silent -> failover to backup emits BTC.
+    main.set(Mode::Offline);
+    let t = now_ms() + 2 * MINUTE;
+    hub.check_health_and_reconcile(t).await;
+    assert_eq!(changes.try_recv().unwrap(), id(BTC));
+
+    // Primary recovers for the full recovery hold -> failback emits BTC again.
+    let t2 = t + 2 * MINUTE;
+    main.set(Mode::Works);
+    main.speak().await;
+    quoted_at(&hub, "main", t2);
+    hub.check_health_and_reconcile(t2 + 1_000).await;
+    assert!(changes.try_recv().is_err());
+    hub.check_health_and_reconcile(t2 + 31_000).await;
+    assert_eq!(changes.try_recv().unwrap(), id(BTC));
+}
