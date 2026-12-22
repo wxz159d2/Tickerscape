@@ -27,7 +27,7 @@
     },
     {
       "name": "ripples",
-      "description": "Water striders, rings and falling leaves",
+      "description": "Falling leaves, dipping fireflies and their rings",
       "default": 0.5
     }
   ],
@@ -38,7 +38,7 @@
     },
     {
       "name": "volume_surge",
-      "description": "A gust drops many leaves on the pond"
+      "description": "A stream of fireflies rises from the reeds towards the moon"
     }
   ]
 }
