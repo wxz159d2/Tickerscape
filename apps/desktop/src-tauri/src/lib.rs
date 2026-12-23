@@ -23,6 +23,8 @@ use tickerscape_providers::shioaji_service::Service;
 
 /// Builds and runs the Tauri application.
 pub fn run() {
+    #[cfg(windows)]
+    limit_webview_memory();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !args.iter().any(|a| a == autostart::BACKGROUND_ARG) {
@@ -158,6 +160,30 @@ pub(crate) fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     settings_dir(app).map_err(|e| e.to_string())
 }
 
+/// WebView2 reads this once, when the first window is made, and all windows share the result.
+#[cfg(windows)]
+const WEBVIEW_ARGS_VAR: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+
+/// Keeps the area where scripts make short-lived objects at 1 MB. By default it grows to tens of
+/// megabytes per window before anything is collected, more after each theme change
+/// (docs/conventions/performance.md). An engine that does not know the flag ignores it.
+#[cfg(windows)]
+fn limit_webview_memory() {
+    let args = webview_args(std::env::var(WEBVIEW_ARGS_VAR).ok().as_deref());
+    std::env::set_var(WEBVIEW_ARGS_VAR, args);
+}
+
+/// Adds our flag to what the user or a developer has set already.
+#[cfg(windows)]
+fn webview_args(existing: Option<&str>) -> String {
+    const FLAG: &str = "--js-flags=--max-semi-space-size=1";
+    match existing.map(str::trim) {
+        None | Some("") => FLAG.to_owned(),
+        Some(args) if args.contains("--js-flags") => args.to_owned(),
+        Some(args) => format!("{args} {FLAG}"),
+    }
+}
+
 /// `TICKERSCAPE_CONFIG_DIR` keeps development and test runs away from real settings.
 fn settings_dir(app: &AppHandle) -> tauri::Result<PathBuf> {
     match std::env::var_os("TICKERSCAPE_CONFIG_DIR") {
@@ -270,5 +296,18 @@ mod tests {
         let wallpaper = allowed(include_str!("../capabilities/wallpaper.json"));
         let own = ["get_active_layer_pack", "get_wallpaper_state"].map(String::from);
         assert_eq!(wallpaper, BTreeSet::from(own));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn webview_arguments_keep_what_was_already_set() {
+        let flag = "--js-flags=--max-semi-space-size=1";
+        assert_eq!(super::webview_args(None), flag);
+        assert_eq!(super::webview_args(Some(" ")), flag);
+        assert_eq!(super::webview_args(Some("--a=1")), format!("--a=1 {flag}"));
+        assert_eq!(
+            super::webview_args(Some("--js-flags=--expose-gc")),
+            "--js-flags=--expose-gc"
+        );
     }
 }
