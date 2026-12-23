@@ -3,7 +3,12 @@
 // startup never loads unused theme scripts or image assets.
 import type { SessionState } from "@tickerscape/contracts";
 import { connectTheme } from "@tickerscape/theme-sdk";
-import { SURGE_EVENT, SURGE_SECONDS, takeGpuFrameMs } from "@tickerscape/theme-sdk/webgl";
+import {
+  releaseView,
+  SURGE_EVENT,
+  SURGE_SECONDS,
+  takeGpuFrameMs,
+} from "@tickerscape/theme-sdk/webgl";
 import { canvasSize, QualityGovernor } from "./quality.ts";
 
 export interface Picture {
@@ -44,7 +49,7 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
     if (canvas.height !== h) canvas.height = h;
   };
 
-  connectTheme({
+  const disconnect = connectTheme({
     // Frames arrive once a second; glide over a little longer than that.
     tauSeconds: 1.5,
     onEvent: (name) => {
@@ -70,4 +75,18 @@ export async function startThemeFrame(theme: BuiltinTheme): Promise<void> {
       }
     },
   });
+
+  // The host removes this frame when the theme changes. The browser may keep a removed page for
+  // minutes, so give the large things back at once.
+  addEventListener(
+    "pagehide",
+    () => {
+      disconnect();
+      releaseView(canvas);
+      canvas.width = 0;
+      canvas.height = 0;
+      document.body.replaceChildren();
+    },
+    { once: true },
+  );
 }

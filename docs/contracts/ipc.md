@@ -31,7 +31,13 @@
 | `reset_bindings` | `themeId: string` | `Binding[]` | 清除該主題的自訂映射並還原為內建預設值（`bindings.default.json`），若為當前主題則立即更新桌布，回傳還原後的預設映射 |
 | `get_boss_hotkey` | — | `{ accelerator: string \| null, frozen: boolean, conflict: boolean }` | 讀取目前設定的全域靜止快捷鍵、靜止狀態，以及啟動註冊時是否與其他程式衝突 |
 | `set_boss_hotkey` | `accelerator: string` | `void` | 註冊並存檔全域靜止快捷鍵（空字串表示停用）；失敗時回傳固定代碼 `invalid_hotkey`、`hotkey_conflict` 或 `hotkey_unavailable`，既有快捷鍵維持不變 |
-| `set_boss_hotkey_suspended` | `suspended: boolean` | `void` | 錄製新快捷鍵期間暫時停用／恢復已註冊的全域快捷鍵（不修改設定檔），避免按下既有快捷鍵時被系統攔截 |
+| `set_boss_hotkey_suspended` | `suspended: boolean` | `void` | 錄製新快捷鍵期間暫時停用／恢復兩個已註冊的全域快捷鍵（不修改設定檔），避免按下既有快捷鍵時被系統攔截 |
+| `get_peek_hotkey` | — | `{ accelerator: string \| null, conflict: boolean }` | 讀取解碼小卡的全域快捷鍵，預設 `Ctrl+Alt+Shift+F10` |
+| `set_peek_hotkey` | `accelerator: string` | `void` | 同 `set_boss_hotkey`，改的是解碼小卡的快捷鍵；和靜止快捷鍵相同時回傳 `hotkey_conflict` |
+| `get_peek` | — | `PeekCard` | **只有解碼小卡視窗能呼叫。** 回傳 `{ source, locale, rows: { asset, price: string \| null, changePct: number \| null, delayed, closed }[], more }`；最多 10 列，`more` 是放不下的檔數。「自然變化」模式時 `rows` 為空 |
+| `show_peek` | — | `void` | 顯示解碼小卡約 8 秒，供設定畫面試用；靜止狀態時不顯示 |
+| `get_autostart` | — | `boolean` | 登入時是否自動啟動，以作業系統目前的狀態為準（含使用者在工作管理員關掉的情形） |
+| `set_autostart` | `enabled: boolean` | `void` | 寫入或移除目前使用者的啟動項目，不需要系統管理員權限。自動啟動時帶 `--background`，不開設定視窗 |
 | `set_freeze` | `on: boolean` | `void` | 切換桌布與解碼小卡的靜止狀態，並立即對所有視窗送出 `app://freeze` 事件 |
 | `get_locale` | — | `string \| null` | 讀取已儲存的介面語系；尚未設定時為 `null`，由介面自行偵測系統語系 |
 | `set_locale` | `locale: string` | `void` | 儲存介面語系並同步更新系統匣選單與提示文字（字串來自 `locales/*/common.json`） |

@@ -7,6 +7,8 @@ import type {
   AssetInfo,
   Binding,
   BossHotkeyState,
+  PeekCard,
+  PeekHotkeyState,
   DataHealthEvent,
   DataQuoteEvent,
   ImportReport,
@@ -160,6 +162,30 @@ export async function getBossHotkey(): Promise<BossHotkeyState> {
 
 export async function setBossHotkey(accelerator: string): Promise<void> {
   return invoke<void>("set_boss_hotkey", { accelerator });
+}
+
+export async function getPeekHotkey(): Promise<PeekHotkeyState> {
+  return invoke<PeekHotkeyState>("get_peek_hotkey");
+}
+
+export async function setPeekHotkey(accelerator: string): Promise<void> {
+  return invoke<void>("set_peek_hotkey", { accelerator });
+}
+
+export async function getPeek(): Promise<PeekCard> {
+  return invoke<PeekCard>("get_peek");
+}
+
+export async function showPeek(): Promise<void> {
+  return invoke<void>("show_peek");
+}
+
+export async function getAutostart(): Promise<boolean> {
+  return invoke<boolean>("get_autostart");
+}
+
+export async function setAutostart(enabled: boolean): Promise<void> {
+  return invoke<void>("set_autostart", { enabled });
 }
 
 export async function setBossHotkeySuspended(suspended: boolean): Promise<void> {

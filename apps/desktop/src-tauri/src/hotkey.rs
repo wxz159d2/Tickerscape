@@ -1,18 +1,45 @@
-//! Global freeze shortcut (W10) powered by `tauri-plugin-global-shortcut` (ADR 0018).
+//! Global shortcuts (W10) powered by `tauri-plugin-global-shortcut` (ADR 0018).
 //!
 //! Pressing the registered shortcut atomically toggles freeze state and emits
 //! `app://freeze` to all windows (wallpapers + settings) immediately (<100ms).
+//! A second shortcut shows the decoder card, see [`crate::peek`].
 
-use crate::settings::Store;
+use crate::settings::{Settings, Store};
 use serde::Serialize;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
 
 pub const FREEZE_EVENT: &str = "app://freeze";
 pub const DEFAULT_ACCELERATOR: &str = "Ctrl+Alt+Shift+F9";
+pub const DEFAULT_PEEK_ACCELERATOR: &str = "Ctrl+Alt+Shift+F10";
+
+/// What a global shortcut does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Freeze,
+    Peek,
+}
+
+impl Action {
+    const ALL: [Self; 2] = [Self::Freeze, Self::Peek];
+
+    fn default_accelerator(self) -> &'static str {
+        match self {
+            Self::Freeze => DEFAULT_ACCELERATOR,
+            Self::Peek => DEFAULT_PEEK_ACCELERATOR,
+        }
+    }
+
+    fn saved(self, settings: &mut Settings) -> &mut Option<String> {
+        match self {
+            Self::Freeze => &mut settings.boss_hotkey,
+            Self::Peek => &mut settings.peek_hotkey,
+        }
+    }
+}
 
 pub const ERR_INVALID_HOTKEY: &str = "invalid_hotkey";
 pub const ERR_HOTKEY_CONFLICT: &str = "hotkey_conflict";
@@ -31,6 +58,12 @@ pub struct BossHotkeyState {
     pub conflict: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PeekHotkeyState {
+    pub accelerator: Option<String>,
+    pub conflict: bool,
+}
+
 #[derive(Default)]
 struct ActiveHotkey {
     accelerator: Option<String>,
@@ -40,21 +73,22 @@ struct ActiveHotkey {
 }
 
 /// Shared freeze + global shortcut state managed by Tauri.
+#[derive(Default)]
 pub struct HotkeyState {
     frozen: AtomicBool,
-    active: Mutex<ActiveHotkey>,
-}
-
-impl Default for HotkeyState {
-    fn default() -> Self {
-        Self {
-            frozen: AtomicBool::new(false),
-            active: Mutex::new(ActiveHotkey::default()),
-        }
-    }
+    freeze: Mutex<ActiveHotkey>,
+    peek: Mutex<ActiveHotkey>,
 }
 
 impl HotkeyState {
+    fn active(&self, action: Action) -> MutexGuard<'_, ActiveHotkey> {
+        let active = match action {
+            Action::Freeze => &self.freeze,
+            Action::Peek => &self.peek,
+        };
+        active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn is_frozen(&self) -> bool {
         self.frozen.load(Ordering::SeqCst)
     }
@@ -70,7 +104,7 @@ impl HotkeyState {
     }
 
     pub fn snapshot(&self) -> BossHotkeyState {
-        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = self.active(Action::Freeze);
         BossHotkeyState {
             accelerator: active.accelerator.clone(),
             frozen: self.is_frozen(),
@@ -79,11 +113,11 @@ impl HotkeyState {
     }
 }
 
-/// Resolves the effective accelerator from `settings.boss_hotkey`.
+/// Resolves the effective accelerator from a saved setting.
 /// `None` uses the default shortcut; `Some("")` disables the global shortcut.
-pub fn effective_accelerator(saved: Option<&str>) -> Option<&str> {
+pub fn effective_accelerator<'a>(saved: Option<&'a str>, default: &'a str) -> Option<&'a str> {
     match saved {
-        None => Some(DEFAULT_ACCELERATOR),
+        None => Some(default),
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
@@ -154,6 +188,9 @@ fn classify_register_error(err: &tauri_plugin_global_shortcut::Error) -> &'stati
 }
 
 fn emit_freeze(app: &AppHandle, on: bool) {
+    if on {
+        crate::peek::close(app);
+    }
     if let Err(err) = app.emit(FREEZE_EVENT, FreezePayload { on }) {
         tracing::warn!("cannot emit {FREEZE_EVENT}: {err}");
     }
@@ -166,40 +203,57 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             if event.state != ShortcutState::Pressed {
                 return;
             }
-            if let Some(state) = app.try_state::<HotkeyState>() {
-                let matches = {
-                    let active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
-                    active.registered == Some(*shortcut)
-                };
-                if matches {
+            let Some(state) = app.try_state::<HotkeyState>() else {
+                return;
+            };
+            let pressed = |a: &Action| state.active(*a).registered == Some(*shortcut);
+            match Action::ALL.into_iter().find(pressed) {
+                Some(Action::Freeze) => {
                     let next = state.toggle_frozen();
                     emit_freeze(app, next);
                 }
+                Some(Action::Peek) => crate::peek::toggle(app),
+                None => {}
             }
         })
         .build()
 }
 
-/// Registers the saved (or default) global shortcut during app startup.
+/// Registers the saved (or default) global shortcuts during app startup.
 /// A conflict with another app is recorded in state instead of failing startup.
-pub fn setup(app: &AppHandle, saved: Option<&str>) {
+pub fn setup(app: &AppHandle, mut saved: Settings) {
     let state = app.state::<HotkeyState>();
-    let Some(acc) = effective_accelerator(saved) else {
+    for action in Action::ALL {
+        let saved = action.saved(&mut saved).as_deref();
+        let Some(acc) = effective_accelerator(saved, action.default_accelerator()) else {
+            continue;
+        };
+        if parse_accelerator(acc).is_err() {
+            tracing::warn!("ignoring invalid saved shortcut '{acc}'");
+            continue;
+        }
+        let mut active = state.active(action);
+        active.accelerator = Some(acc.to_string());
+        register_active(app, &mut active);
+    }
+}
+
+/// Registers `active.accelerator` and records whether that worked.
+fn register_active(app: &AppHandle, active: &mut ActiveHotkey) {
+    let Some(shortcut) = active
+        .accelerator
+        .as_deref()
+        .and_then(|a| parse_accelerator(a).ok())
+    else {
         return;
     };
-    let Ok(shortcut) = parse_accelerator(acc) else {
-        tracing::warn!("ignoring invalid saved shortcut '{acc}'");
-        return;
-    };
-    let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
-    active.accelerator = Some(acc.to_string());
     match app.global_shortcut().register(shortcut) {
         Ok(()) => {
             active.registered = Some(shortcut);
             active.conflict = false;
         }
         Err(err) => {
-            tracing::warn!("global shortcut '{acc}' registration failed: {err}");
+            tracing::warn!("global shortcut registration failed: {err}");
             active.registered = None;
             active.conflict = true;
         }
@@ -225,9 +279,38 @@ pub fn set_boss_hotkey(
     store: State<'_, Store>,
     accelerator: String,
 ) -> Result<(), String> {
+    set_hotkey(&app, &state, &store, Action::Freeze, &accelerator)
+}
+
+#[tauri::command]
+pub fn get_peek_hotkey(state: State<'_, HotkeyState>) -> PeekHotkeyState {
+    let active = state.active(Action::Peek);
+    PeekHotkeyState {
+        accelerator: active.accelerator.clone(),
+        conflict: active.conflict,
+    }
+}
+
+#[tauri::command]
+pub fn set_peek_hotkey(
+    app: AppHandle,
+    state: State<'_, HotkeyState>,
+    store: State<'_, Store>,
+    accelerator: String,
+) -> Result<(), String> {
+    set_hotkey(&app, &state, &store, Action::Peek, &accelerator)
+}
+
+fn set_hotkey(
+    app: &AppHandle,
+    state: &HotkeyState,
+    store: &Store,
+    action: Action,
+    accelerator: &str,
+) -> Result<(), String> {
     let trimmed = accelerator.trim();
     if trimmed.is_empty() {
-        let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut active = state.active(action);
         if let Some(prev) = active.registered.take() {
             let _ = app.global_shortcut().unregister(prev);
         }
@@ -235,16 +318,16 @@ pub fn set_boss_hotkey(
         active.conflict = false;
         active.suspended = false;
         drop(active);
-        return store.update(|s| s.boss_hotkey = Some(String::new()));
+        return store.update(|s| *action.saved(s) = Some(String::new()));
     }
 
     let next_shortcut = parse_accelerator(trimmed).map_err(str::to_string)?;
-    let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut active = state.active(action);
     if active.registered == Some(next_shortcut) && !active.suspended {
         active.accelerator = Some(trimmed.to_string());
         active.conflict = false;
         drop(active);
-        return store.update(|s| s.boss_hotkey = Some(trimmed.to_string()));
+        return store.update(|s| *action.saved(s) = Some(trimmed.to_string()));
     }
 
     if let Err(err) = app.global_shortcut().register(next_shortcut) {
@@ -262,43 +345,27 @@ pub fn set_boss_hotkey(
     active.suspended = false;
     drop(active);
 
-    store.update(|s| s.boss_hotkey = Some(trimmed.to_string()))
+    store.update(|s| *action.saved(s) = Some(trimmed.to_string()))
 }
 
-/// Temporarily unregisters/re-registers the active global shortcut while the UI
-/// is recording a new key combination so pressing the current shortcut is not intercepted.
+/// Temporarily unregisters/re-registers both global shortcuts while the UI is
+/// recording a new key combination, so pressing a current one is not intercepted.
 #[tauri::command]
 pub fn set_boss_hotkey_suspended(
     app: AppHandle,
     state: State<'_, HotkeyState>,
     suspended: bool,
 ) -> Result<(), String> {
-    let mut active = state.active.lock().unwrap_or_else(PoisonError::into_inner);
-    if active.suspended == suspended {
-        return Ok(());
-    }
-    if suspended {
-        if let Some(prev) = active.registered.take() {
-            let _ = app.global_shortcut().unregister(prev);
+    for action in Action::ALL {
+        let mut active = state.active(action);
+        if active.suspended == suspended {
+            continue;
         }
-        active.suspended = true;
-        return Ok(());
-    }
-
-    active.suspended = false;
-    if let Some(acc) = active.accelerator.clone() {
-        if let Ok(shortcut) = parse_accelerator(&acc) {
-            match app.global_shortcut().register(shortcut) {
-                Ok(()) => {
-                    active.registered = Some(shortcut);
-                    active.conflict = false;
-                }
-                Err(err) => {
-                    tracing::warn!("failed to re-register shortcut '{acc}': {err}");
-                    active.registered = None;
-                    active.conflict = true;
-                }
-            }
+        active.suspended = suspended;
+        if !suspended {
+            register_active(&app, &mut active);
+        } else if let Some(prev) = active.registered.take() {
+            let _ = app.global_shortcut().unregister(prev);
         }
     }
     Ok(())
@@ -316,11 +383,17 @@ mod tests {
 
     #[test]
     fn resolves_default_custom_and_disabled_accelerators() {
-        assert_eq!(effective_accelerator(None), Some(DEFAULT_ACCELERATOR));
-        assert_eq!(effective_accelerator(Some("")), None);
-        assert_eq!(effective_accelerator(Some("   ")), None);
         assert_eq!(
-            effective_accelerator(Some("  Alt+Shift+P  ")),
+            effective_accelerator(None, DEFAULT_ACCELERATOR),
+            Some(DEFAULT_ACCELERATOR)
+        );
+        assert_eq!(effective_accelerator(Some(""), DEFAULT_ACCELERATOR), None);
+        assert_eq!(
+            effective_accelerator(Some("   "), DEFAULT_ACCELERATOR),
+            None
+        );
+        assert_eq!(
+            effective_accelerator(Some("  Alt+Shift+P  "), DEFAULT_ACCELERATOR),
             Some("Alt+Shift+P")
         );
     }
@@ -328,6 +401,7 @@ mod tests {
     #[test]
     fn parses_valid_shortcuts_and_rejects_bare_keys() {
         assert!(parse_accelerator(DEFAULT_ACCELERATOR).is_ok());
+        assert!(parse_accelerator(DEFAULT_PEEK_ACCELERATOR).is_ok());
         assert!(parse_accelerator("Alt+Shift+X").is_ok());
         assert!(parse_accelerator("CommandOrControl+Shift+L").is_ok());
         assert!(parse_accelerator("F9").is_ok());
@@ -367,7 +441,10 @@ mod tests {
             .update(|s| s.boss_hotkey = Some(String::new()))
             .unwrap();
         assert_eq!(
-            effective_accelerator(Store::open(dir.path()).get().boss_hotkey.as_deref()),
+            effective_accelerator(
+                Store::open(dir.path()).get().boss_hotkey.as_deref(),
+                DEFAULT_ACCELERATOR
+            ),
             None
         );
     }

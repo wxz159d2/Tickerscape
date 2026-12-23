@@ -39,6 +39,11 @@
     "allow-set-boss-hotkey",
     "allow-set-boss-hotkey-suspended",
     "allow-set-freeze",
+    "allow-get-peek-hotkey",
+    "allow-set-peek-hotkey",
+    "allow-show-peek",
+    "allow-get-autostart",
+    "allow-set-autostart",
     "allow-set-wallpaper-enabled",
     "allow-set-quality"
   ]

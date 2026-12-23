@@ -14,7 +14,9 @@
     WatchProblem,
   } from "@tickerscape/contracts";
   import { isApiKeySaved, parseApiKeyErrorCode } from "../lib/api-key.ts";
-  import { createHotkeyRecorder, DEFAULT_BOSS_HOTKEY } from "../lib/hotkey.ts";
+  import { DEFAULT_BOSS_HOTKEY, DEFAULT_PEEK_HOTKEY } from "../lib/hotkey.ts";
+  import { loadColorChoice, resolveColors, saveColorChoice } from "../lib/market-colors.ts";
+  import HotkeyField from "./HotkeyField.svelte";
   import {
     changeColorTone,
     defaultColorConvention,
@@ -22,11 +24,11 @@
     formatPercent,
     localizeSymbol,
     trimDecimalZeros,
-    type MarketColorConvention,
   } from "../lib/i18n.ts";
   import {
     getBindings,
     getBossHotkey,
+    getPeekHotkey,
     getHealth,
     getSceneSource,
     getVolumeStatuses,
@@ -42,7 +44,8 @@
     searchAssets,
     setBindings,
     setBossHotkey,
-    setBossHotkeySuspended,
+    setPeekHotkey,
+    showPeek,
     setFreeze,
     setSceneSource,
     setWatchlist,
@@ -511,14 +514,8 @@
   });
 
   // --- Tab 4: Stealth, Quick Freeze Shortcut & Live Decode Card (`data://quote`) ---
-  let bossHotkey = $state(DEFAULT_BOSS_HOTKEY);
-  let activeHotkey = $state(DEFAULT_BOSS_HOTKEY);
   let bossFrozen = $state(false);
-  let recordingHotkey = $state(false);
-  let savingHotkey = $state(false);
-  let hotkeyInputEl = $state<HTMLInputElement | null>(null);
-  let hotkeyFeedback = $state<{ ok: boolean; text: string } | null>(null);
-  let colorOverride = $state<MarketColorConvention | "auto">("auto");
+  let colorOverride = $state(loadColorChoice());
   let liveQuotes = $state<Record<string, DataQuoteEvent>>({});
   let providerHealth = $state<Record<string, DataHealthEvent>>({});
   let unlistenQuotes: (() => void) | null = null;
@@ -526,67 +523,6 @@
   let unlistenFreeze: (() => void) | null = null;
   let volumePollTimer: ReturnType<typeof setInterval> | null = null;
   let destroyed = false;
-
-  const hotkeyRecorder = createHotkeyRecorder(DEFAULT_BOSS_HOTKEY, {
-    focusInput: async () => {
-      await tick();
-      hotkeyInputEl?.focus();
-    },
-    setSuspended: async (suspended) => {
-      if (!isTauriRuntime()) return;
-      try {
-        await setBossHotkeySuspended(suspended);
-      } catch {
-        // Best-effort suspend while recording
-      }
-    },
-    save: async (trimmed) => {
-      if (!isTauriRuntime()) return;
-      await setBossHotkey(trimmed);
-    },
-    onStateChange: (next) => {
-      if (destroyed) return;
-      recordingHotkey = next.recording;
-      bossHotkey = next.draft;
-      activeHotkey = next.active;
-      if (next.errorKey) {
-        hotkeyFeedback = { ok: false, text: t(next.errorKey) };
-      }
-    },
-  });
-
-  async function saveHotkey(nextAccelerator: string): Promise<void> {
-    savingHotkey = true;
-    hotkeyFeedback = null;
-    try {
-      const ok = await hotkeyRecorder.commit(nextAccelerator);
-      if (ok && !destroyed) {
-        const trimmed = activeHotkey.trim();
-        hotkeyFeedback = {
-          ok: true,
-          text: trimmed
-            ? t("settings.stealth.hotkeySaved", { shortcut: trimmed })
-            : t("settings.stealth.hotkeyDisabled"),
-        };
-      }
-    } finally {
-      if (!destroyed) savingHotkey = false;
-    }
-  }
-
-  function handleHotkeyKeydown(e: KeyboardEvent): void {
-    void hotkeyRecorder.handleKeydown(e).then((handled) => {
-      if (handled && !recordingHotkey && !destroyed && hotkeyFeedback === null) {
-        const trimmed = activeHotkey.trim();
-        hotkeyFeedback = {
-          ok: true,
-          text: trimmed
-            ? t("settings.stealth.hotkeySaved", { shortcut: trimmed })
-            : t("settings.stealth.hotkeyDisabled"),
-        };
-      }
-    });
-  }
 
   async function toggleFreezeNow(): Promise<void> {
     const next = !bossFrozen;
@@ -601,9 +537,7 @@
     }
   }
 
-  const effectiveColors = $derived<MarketColorConvention>(
-    colorOverride === "auto" ? defaultColorConvention(locale) : colorOverride,
-  );
+  const effectiveColors = $derived(resolveColors(colorOverride, locale));
 
   function changeTone(pct: number): "up" | "down" | "flat" {
     return changeColorTone(pct, effectiveColors);
@@ -683,11 +617,7 @@
     void getBossHotkey()
       .then((state) => {
         if (!destroyed) {
-          hotkeyRecorder.syncActive(state.accelerator ?? "");
           bossFrozen = state.frozen;
-          if (state.conflict) {
-            hotkeyFeedback = { ok: false, text: t("settings.stealth.hotkeyConflict") };
-          }
         }
       })
       .catch(() => {
@@ -728,7 +658,6 @@
   });
 
   onDestroy(() => {
-    void hotkeyRecorder.stopRecording();
     destroyed = true;
     if (volumePollTimer !== null) {
       clearInterval(volumePollTimer);
@@ -1242,61 +1171,41 @@
       aria-labelledby="settings-tab-stealth"
     >
       <h4>{t("settings.stealth.bossKeyHeading")}</h4>
+      <p class="muted">{t("settings.stealth.hotkeyTooltip")}</p>
+      <HotkeyField
+        {locale}
+        title={t("settings.stealth.hotkeyTooltip")}
+        initial={DEFAULT_BOSS_HOTKEY}
+        load={getBossHotkey}
+        save={setBossHotkey}
+      />
+      <div>
+        <button type="button" class="btn-primary" onclick={() => void toggleFreezeNow()}>
+          {bossFrozen ? t("settings.stealth.unfreeze") : t("settings.stealth.freezeNow")}
+        </button>
+      </div>
+
+      <h4>{t("settings.peek.heading")}</h4>
+      <p class="muted">{t("settings.peek.hint")}</p>
+      <HotkeyField
+        {locale}
+        title={t("settings.peek.hint")}
+        initial={DEFAULT_PEEK_HOTKEY}
+        load={getPeekHotkey}
+        save={setPeekHotkey}
+      />
       <div class="stealth-controls">
-        <label class="inline-field">
-          <span>{t("settings.stealth.bossKeyLabel")}</span>
-          <input
-            bind:this={hotkeyInputEl}
-            type="text"
-            bind:value={bossHotkey}
-            placeholder={t("settings.stealth.hotkeyPlaceholder")}
-            title={t("settings.stealth.hotkeyTooltip")}
-            readonly={recordingHotkey}
-            oninput={() => hotkeyRecorder.setDraft(bossHotkey)}
-            onkeydown={handleHotkeyKeydown}
-            onblur={() => void hotkeyRecorder.stopRecording()}
-          />
-        </label>
-
         <button
           type="button"
-          class="btn-secondary"
-          disabled={savingHotkey}
-          onclick={() => {
-            hotkeyFeedback = null;
-            if (recordingHotkey) {
-              void hotkeyRecorder.stopRecording();
-            } else {
-              void hotkeyRecorder.startRecording();
-            }
-          }}
+          class="btn-primary"
+          disabled={!isTauriRuntime() || bossFrozen}
+          onclick={() => void showPeek()}
         >
-          {recordingHotkey
-            ? t("settings.stealth.hotkeyRecording")
-            : t("settings.stealth.hotkeyRecord")}
+          {t("settings.peek.try")}
         </button>
-
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={savingHotkey || recordingHotkey}
-          onclick={() => void saveHotkey(bossHotkey)}
-        >
-          {t("settings.stealth.hotkeyApply")}
-        </button>
-
-        <button
-          type="button"
-          class="btn-ghost"
-          disabled={savingHotkey || !bossHotkey}
-          onclick={() => void saveHotkey("")}
-        >
-          {t("settings.stealth.hotkeyClear")}
-        </button>
-
         <label class="inline-field">
           <span>{t("settings.stealth.colorOverride")}</span>
-          <select bind:value={colorOverride}>
+          <select bind:value={colorOverride} onchange={() => saveColorChoice(colorOverride)}>
             <option value="auto">
               {defaultColorConvention(locale) === "red-up"
                 ? t("settings.colorRedUp")
@@ -1306,27 +1215,7 @@
             <option value="green-up">{t("settings.colorGreenUp")}</option>
           </select>
         </label>
-
-        <button
-          type="button"
-          class="btn-primary"
-          title={t("settings.stealth.hotkeyTooltip")}
-          onclick={() => void toggleFreezeNow()}
-        >
-          {bossFrozen ? t("settings.stealth.unfreeze") : t("settings.stealth.freezeNow")}
-        </button>
       </div>
-
-      {#if hotkeyFeedback}
-        <p
-          class:status-ok={hotkeyFeedback.ok}
-          class:status-err={!hotkeyFeedback.ok}
-          role={hotkeyFeedback.ok ? "status" : "alert"}
-          aria-live="polite"
-        >
-          {hotkeyFeedback.text}
-        </p>
-      {/if}
 
       <div class="decode-card">
         <h4>{t("settings.stealth.decodeTitle")}</h4>
@@ -1522,7 +1411,6 @@
 
   .key-row input,
   .add-row input,
-  .inline-field input,
   .inline-field select,
   .binding-row select {
     flex: 1;

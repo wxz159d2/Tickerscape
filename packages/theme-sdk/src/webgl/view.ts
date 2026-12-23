@@ -42,6 +42,16 @@ export function takeGpuFrameMs(target: HTMLCanvasElement): number | null {
   return timers.get(target)?.take() ?? null;
 }
 
+const releases = new WeakMap<HTMLCanvasElement, () => void>();
+
+/**
+ * Gives back the GPU memory and the canvas behind `target` now. Without it they stay until the
+ * browser collects garbage, which can take minutes. Drawing to `target` again starts a new scene.
+ */
+export function releaseView(target: HTMLCanvasElement): void {
+  releases.get(target)?.();
+}
+
 /** Longest step a scene has to handle, in seconds. */
 const MAX_STEP = 0.1;
 
@@ -52,6 +62,17 @@ const MAX_STEP = 0.1;
 export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictures) {
   let loading: Promise<unknown> | undefined;
   const views = new WeakMap<HTMLCanvasElement, View<Frame> | "unsupported">();
+
+  function release(target: HTMLCanvasElement): void {
+    const view = views.get(target);
+    views.delete(target);
+    timers.delete(target);
+    releases.delete(target);
+    if (!view || view === "unsupported") return;
+    view.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    view.canvas.width = 0;
+    view.canvas.height = 0;
+  }
 
   function viewFor(target: HTMLCanvasElement, timeSec: number): View<Frame> | null {
     const { width, height } = target;
@@ -68,9 +89,7 @@ export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictur
           return existing;
         }
       }
-      views.delete(target);
-      timers.delete(target);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      release(target);
     }
 
     if (options.ready && !options.ready()) {
@@ -94,6 +113,7 @@ export function createSceneRenderer<Frame>(options: SceneOptions<Frame> & Pictur
       };
       views.set(target, view);
       timers.set(target, view.timer);
+      releases.set(target, () => release(target));
       return view;
     } catch (error) {
       if (gl?.isContextLost()) return null; // try again on the next frame

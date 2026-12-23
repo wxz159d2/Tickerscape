@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "settings",
+        "create": false,
         "title": "Tickerscape",
         "width": 960,
         "height": 640

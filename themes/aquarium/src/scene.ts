@@ -151,7 +151,7 @@ export class AquariumScene implements G.Scene<AquariumFrame> {
     this.emptyVao = gl.createVertexArray();
     gl.bindVertexArray(null);
 
-    this.post = new PostPipeline(gl, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    this.post = new PostPipeline(gl, gl.drawingBufferWidth, gl.drawingBufferHeight, 2);
   }
 
   resize(width: number, height: number): void {

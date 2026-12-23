@@ -79,6 +79,7 @@ export function formatAcceleratorFromEvent(
 }
 
 export const DEFAULT_BOSS_HOTKEY = "Ctrl+Alt+Shift+F9";
+export const DEFAULT_PEEK_HOTKEY = "Ctrl+Alt+Shift+F10";
 
 /** Maps a `set_boss_hotkey` IPC error code to its `settings.json` locale message key. */
 export function hotkeyErrorKey(err: unknown): string {

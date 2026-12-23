@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createLivingTheme, EventClock } from "./picture-theme.ts";
 import { frameAround } from "./plate.ts";
 import { SURGE_SECONDS, surgeLevel, surgeTime } from "./surge.ts";
-import { createSceneRenderer } from "./view.ts";
+import { createSceneRenderer, releaseView } from "./view.ts";
 
 function fakeContext() {
   const fillRect = vi.fn();
@@ -24,6 +24,30 @@ describe("scene renderer", () => {
     for (let i = 0; i < 3; i += 1) draw(ctx, i / 30, () => ({}));
     expect(load).toHaveBeenCalledTimes(1);
     expect(fillRect).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives the GPU context back on release and can start again", () => {
+    const loseContext = vi.fn();
+    const gl = {
+      isContextLost: () => false,
+      getExtension: (name: string) => (name === "WEBGL_lose_context" ? { loseContext } : null),
+    };
+    const inner = { width: 0, height: 0, getContext: () => gl };
+    vi.stubGlobal("document", { createElement: () => inner });
+    const create = vi.fn(() => ({ render: () => undefined }));
+    const draw = createSceneRenderer({ name: "test", background: "#000", create });
+    const ctx = {
+      canvas: { width: 160, height: 90 },
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D;
+    draw(ctx, 0, () => ({}));
+    releaseView(ctx.canvas);
+    releaseView(ctx.canvas);
+    expect(loseContext).toHaveBeenCalledTimes(1);
+    expect([inner.width, inner.height]).toEqual([0, 0]);
+    draw(ctx, 1, () => ({}));
+    expect(create).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
   });
 });
 

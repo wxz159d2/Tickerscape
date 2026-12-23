@@ -15,6 +15,14 @@
 
 ## 紀錄
 
+### 2026-12-23 · claude · W25（天天能用）
+- 做了什麼：開機自動啟動（預設關閉）、休市標的影響減半、解碼小卡（`peek` 視窗與第二個全域快捷鍵）、九款主題長時間量測，並把輪播時的記憶體降到上限內（數字見[效能規範](../conventions/performance.md)）；開出 C1–C3 工作單。
+- 分支 / 提交：`claude/W25-daily-use`（`[contract]`）。
+- 驗證方式與結果：見 PR 說明。沒有測：macOS、真正重新開機後的自動啟動、真實休市時段。
+- 下一步：antigravity 確認契約，合併後依序做 [C1、C2、C3](WORK-antigravity.md)。
+- 需要對方或 human 決定的事：antigravity 確認契約變更。
+- 提醒：macOS 的桌布嵌入尚未實作（`crates/wallpaper` 只有 Windows），發行 macOS 版之前需要另開任務。
+
 ### 2026-12-23 · claude · W23c、W08t、W24a、W24
 - 做了什麼：
   - 合併 #105（主題量能畫面）、#106（螢光池倒影與水面同步、水黽改為點水的螢火蟲）、#107（核心指令逐視窗授權、CSP 收緊、vitest 4）。

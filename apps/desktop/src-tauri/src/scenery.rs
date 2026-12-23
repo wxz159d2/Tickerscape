@@ -3,6 +3,7 @@
 //! Wallpaper windows only ever receive a theme id, 0..1 visual params and
 //! event names. Asset ids and prices stay in this module (AGENTS.md section 5).
 
+use crate::peek::PeekRow;
 use crate::settings::{
     Rotation, RotationMode, SceneSource, Store, MAX_ROTATION_MINUTES, MIN_ROTATION_MINUTES,
 };
@@ -237,6 +238,24 @@ impl Scenery {
 
     fn reset_all_volumes(&self) {
         self.lock().signals.reset_all_volumes();
+    }
+
+    /// The last quotes of `assets`, for the decoder card.
+    pub fn peek_rows(&self, assets: impl Iterator<Item = AssetId>) -> Vec<PeekRow> {
+        let inner = self.lock();
+        let now = now_ms();
+        assets
+            .map(|id| {
+                let quote = inner.signals.last_quote(&id);
+                PeekRow {
+                    price: quote.map(|q| q.price.to_string()),
+                    change_pct: quote.map(|q| q.change_pct).filter(|c| c.is_finite()),
+                    delayed: quote.is_some_and(|q| q.delayed),
+                    closed: inner.signals.is_closed(&id, now),
+                    asset: id.to_string(),
+                }
+            })
+            .collect()
     }
 
     fn volume_statuses(&self, now: i64) -> BTreeMap<String, VolumeStatusInfo> {
@@ -849,17 +868,17 @@ mod tests {
         let s = Scenery::new("leek-field").unwrap();
         assert!(s.tick(1_000).params.is_empty(), "no data, no params");
         let id: AssetId = "TWSE:2330".parse().unwrap();
-        s.set_watchlist(vec![(id, Market::TwStock)]);
+        s.set_watchlist(vec![(id, Market::Crypto)]);
 
-        // +4% is 2.67 sigmas for a Taiwan stock: the first value applies at once.
-        s.ingest(quote("TWSE:2330", 4.0));
+        // +8% is 2.67 sigmas in a market that never closes: the first value applies at once.
+        s.ingest(quote("TWSE:2330", 8.0));
         let up = s.tick(2_000);
-        let high = 0.5 + 0.5 * (4.0f64 / 1.5 / 1.5).tanh();
+        let high = 0.5 + 0.5 * (8.0f64 / 3.0 / 1.5).tanh();
         assert!((up.params["growth"] - high).abs() < 1e-9);
         assert!(up.events.is_empty());
         // Then the 20 s smoothing eases toward the new value, and the crash
         // plays the harvest event at once.
-        s.ingest(quote("TWSE:2330", -4.0));
+        s.ingest(quote("TWSE:2330", -8.0));
         let down = s.tick(3_000);
         let low = 1.0 - high;
         let eased = high + (low - high) * (1.0 - (-1_000.0f64 / 20_000.0).exp());
@@ -879,13 +898,13 @@ mod tests {
     #[test]
     fn switching_theme_drops_old_params() {
         let s = Scenery::new("leek-field").unwrap();
-        s.set_watchlist(vec![("TWSE:2330".parse().unwrap(), Market::TwStock)]);
-        s.ingest(quote("TWSE:2330", 5.0));
+        s.set_watchlist(vec![("TWSE:2330".parse().unwrap(), Market::Crypto)]);
+        s.ingest(quote("TWSE:2330", 10.0));
         s.tick(2_000);
         assert_eq!(s.apply_theme("aquarium", None), Ok("aquarium"));
         assert!(s.lock().params.is_empty());
         let f = s.tick(3_000);
-        let expected = 0.5 + 0.5 * (5.0f64 / 1.5 / 1.5).tanh();
+        let expected = 0.5 + 0.5 * (10.0f64 / 3.0 / 1.5).tanh();
         assert!((f.params["buoyancy"] - expected).abs() < 1e-9);
         assert!(!f.params.contains_key("growth"));
         assert!(s.apply_theme("nope", None).is_err());

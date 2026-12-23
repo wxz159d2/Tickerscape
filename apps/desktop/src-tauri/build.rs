@@ -35,6 +35,12 @@ const COMMANDS: &[&str] = &[
     "set_boss_hotkey",
     "set_boss_hotkey_suspended",
     "set_freeze",
+    "get_peek_hotkey",
+    "set_peek_hotkey",
+    "get_peek",
+    "show_peek",
+    "get_autostart",
+    "set_autostart",
     "set_wallpaper_enabled",
     "set_quality",
 ];

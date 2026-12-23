@@ -148,6 +148,29 @@ export interface WallpaperPreviewResult {
   expiresAt: number | null;
 }
 
+export interface PeekHotkeyState {
+  accelerator: string | null;
+  conflict: boolean;
+}
+
+export interface PeekRow {
+  asset: string;
+  /** Kept as text for precision; `null` until the first quote. */
+  price: string | null;
+  changePct: number | null;
+  delayed: boolean;
+  closed: boolean;
+}
+
+/** What the decoder card shows. */
+export interface PeekCard {
+  source: SceneSource;
+  locale: string | null;
+  rows: PeekRow[];
+  /** Watched assets that do not fit. */
+  more: number;
+}
+
 export interface BossHotkeyState {
   accelerator: string | null;
   frozen: boolean;
@@ -243,6 +266,12 @@ export interface IpcCommands {
   get_boss_hotkey: { args: Record<string, never>; result: BossHotkeyState };
   set_boss_hotkey: { args: { accelerator: string }; result: void };
   set_boss_hotkey_suspended: { args: { suspended: boolean }; result: void };
+  get_peek_hotkey: { args: Record<string, never>; result: PeekHotkeyState };
+  set_peek_hotkey: { args: { accelerator: string }; result: void };
+  get_peek: { args: Record<string, never>; result: PeekCard };
+  show_peek: { args: Record<string, never>; result: void };
+  get_autostart: { args: Record<string, never>; result: boolean };
+  set_autostart: { args: { enabled: boolean }; result: void };
   set_freeze: { args: { on: boolean }; result: void };
   get_rotation: { args: Record<string, never>; result: ThemeRotation };
   set_rotation: { args: { rotation: ThemeRotation }; result: ThemeRotation };
