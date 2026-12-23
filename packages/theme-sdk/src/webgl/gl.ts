@@ -116,7 +116,10 @@ export function deleteTarget(gl: WebGL2RenderingContext, target: Target): void {
   gl.deleteTexture(target.tex);
 }
 
-/** Creates an RGBA16F + DEPTH24 multisampled render target (up to 4x MSAA). */
+/**
+ * Creates an RGBA16F + DEPTH24 multisampled render target (up to 4x MSAA). It is the largest
+ * buffer a theme has: 12 bytes for every sample of every pixel.
+ */
 export function createMultisampledTarget(
   gl: WebGL2RenderingContext,
   w: number,

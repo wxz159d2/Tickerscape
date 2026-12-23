@@ -263,17 +263,20 @@ export class PostPipeline {
   private readonly brightProg: Program;
   private readonly blurProg: Program;
 
+  private readonly samples: number;
   ms: MultisampledTarget;
   scene: Target;
-  dof: Target;
+  private dofTarget: Target | undefined;
   /** Made on first use; themes with their own lens never need it. */
   private dofHalf: Target | undefined;
   private halfScene?: Target;
   b1: Target;
   b2: Target;
 
-  constructor(gl: WebGL2RenderingContext, w: number, h: number) {
+  /** `samples`: 4 for hair-thin shapes, 2 where edges are few and large; memory grows with it. */
+  constructor(gl: WebGL2RenderingContext, w: number, h: number, samples: 2 | 4 = 4) {
     this.gl = gl;
+    this.samples = samples;
     this.dofProg = createProgram(gl, DOF_FS);
     this.copyProg = createProgram(gl, COPY_FS);
     this.dofMixProg = createProgram(gl, DOF_MIX_FS);
@@ -282,9 +285,8 @@ export class PostPipeline {
 
     const qw = Math.max(1, w >> 2);
     const qh = Math.max(1, h >> 2);
-    this.ms = createMultisampledTarget(gl, w, h);
+    this.ms = createMultisampledTarget(gl, w, h, samples);
     this.scene = createTarget(gl, w, h, false);
-    this.dof = createTarget(gl, w, h, false);
     this.b1 = createTarget(gl, qw, qh, false);
     this.b2 = createTarget(gl, qw, qh, false);
   }
@@ -294,17 +296,22 @@ export class PostPipeline {
     this.disposeTargets();
     const qw = Math.max(1, w >> 2);
     const qh = Math.max(1, h >> 2);
-    this.ms = createMultisampledTarget(this.gl, w, h);
+    this.ms = createMultisampledTarget(this.gl, w, h, this.samples);
     this.scene = createTarget(this.gl, w, h, false);
-    this.dof = createTarget(this.gl, w, h, false);
     this.b1 = createTarget(this.gl, qw, qh, false);
     this.b2 = createTarget(this.gl, qw, qh, false);
+  }
+
+  /** Full-size picture after the lens. Made on first use: it is large and not every theme needs it. */
+  get dof(): Target {
+    return (this.dofTarget ??= createTarget(this.gl, this.scene.w, this.scene.h, false));
   }
 
   private disposeTargets(): void {
     deleteMultisampledTarget(this.gl, this.ms);
     deleteTarget(this.gl, this.scene);
-    deleteTarget(this.gl, this.dof);
+    if (this.dofTarget) deleteTarget(this.gl, this.dofTarget);
+    this.dofTarget = undefined;
     if (this.dofHalf) deleteTarget(this.gl, this.dofHalf);
     this.dofHalf = undefined;
     if (this.halfScene) deleteTarget(this.gl, this.halfScene);
